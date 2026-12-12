@@ -157,21 +157,39 @@ export function detectPR(sessions, entry, excludeId) {
   return out;
 }
 
-// 次回の目安（ダブルプログレッション：8〜12回の範囲）
-export function suggestNext(last, equipment) {
+// 種目ごとの目標回数（未設定は8〜12回）
+export const DEFAULT_REP_RANGE = [8, 12];
+export function repRange(ex) {
+  const lo = Number(ex?.repLo), hi = Number(ex?.repHi);
+  return lo > 0 && hi >= lo ? [lo, hi] : DEFAULT_REP_RANGE;
+}
+// セットのRPE（主観的なきつさ 6〜10。未入力は null）
+export const setRpe = (s) => { const v = Number(s?.rpe); return s?.rpe != null && s.rpe !== '' && v >= 1 && v <= 10 ? v : null; };
+
+// 次回の目安（ダブルプログレッション：種目ごとの目標回数範囲。RPEがあれば考慮）
+// ex は種目オブジェクト（旧呼び出しの器具名文字列も受け付ける）
+export function suggestNext(last, ex) {
   if (!last || !last.sets.length) return null;
+  const equipment = typeof ex === 'string' ? ex : ex?.equipment;
+  const [lo, hi] = repRange(typeof ex === 'string' ? null : ex);
   const sets = last.sets.filter((s) => Number(s.reps) > 0);
   if (!sets.length) return null;
   const topW = Math.max(...sets.map((s) => Number(s.weight) || 0));
   const top = sets.filter((s) => (Number(s.weight) || 0) === topW);
   const minReps = Math.min(...top.map((s) => Number(s.reps)));
+  const rpes = top.map(setRpe).filter((x) => x != null);
+  const maxRpe = rpes.length ? Math.max(...rpes) : null;
   const n = sets.length;
-  if (topW === 0) return { text: `自重：各セット ${minReps + 1}回以上を目指す（${n}セット）`, weight: 0, reps: minReps + 1, sets: n };
-  if (minReps >= 12) {
-    const inc = equipment === 'ダンベル' ? 1 : equipment === 'マシン' || equipment === 'ケーブル' ? 2.5 : 2.5;
-    return { text: `全セット12回達成 → ${topW + inc}kg × 8回 × ${n}セットに挑戦`, weight: topW + inc, reps: 8, sets: n };
+  const rpeNote = maxRpe != null ? `（前回RPE最大${maxRpe}）` : '';
+  if (topW === 0) return { text: `自重：各セット ${minReps + 1}回以上を目指す（${n}セット）${rpeNote}`, weight: 0, reps: minReps + 1, sets: n };
+  if (minReps >= hi) {
+    if (maxRpe != null && maxRpe >= 10) return { text: `全セット${hi}回達成。ただし限界（RPE10）だったので ${topW}kg のまま${hi}回を余裕を持ってこなす`, weight: topW, reps: hi, sets: n };
+    const inc = equipment === 'ダンベル' ? 1 : 2.5;
+    return { text: `全セット${hi}回達成 → ${topW + inc}kg × ${lo}回 × ${n}セットに挑戦${rpeNote}`, weight: topW + inc, reps: lo, sets: n };
   }
-  return { text: `${topW}kg のまま、各セット ${minReps + 1}回を目指す（${n}セット）`, weight: topW, reps: minReps + 1, sets: n };
+  if (minReps < lo) return { text: `目標${lo}〜${hi}回の下限に届いていない → ${topW}kg のまま各セット${lo}回を目指す。2回続けて届かなければ重量を5〜10%下げる${rpeNote}`, weight: topW, reps: lo, sets: n };
+  if (maxRpe != null && maxRpe <= 7) return { text: `前回は余裕あり（RPE${maxRpe}）→ ${topW}kg で各セット ${Math.min(hi, minReps + 2)}回を目指す`, weight: topW, reps: Math.min(hi, minReps + 2), sets: n };
+  return { text: `${topW}kg のまま、各セット ${minReps + 1}回を目指す（目標${lo}〜${hi}回・${n}セット）${rpeNote}`, weight: topW, reps: minReps + 1, sets: n };
 }
 
 export async function monthlyStats(ym = monthKey(today())) {

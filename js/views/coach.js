@@ -1,0 +1,97 @@
+// 専属トレーナー専用画面（下部ナビ「コーチ」）：今日の評価・筋トレ指導・週次分析・評価の履歴
+import * as db from '../db.js';
+import { BODY_PARTS, lastRecord, suggestNext, setRpe } from '../data.js';
+import { h, esc, today, addDays, jpDate, weekStart, daysBetween } from '../util.js';
+import { evaluateDay, trainingOfDay, settingsFor, GRADE_LABEL } from '../trainer.js';
+import { loadTrainerContext, dailyCard, weeklyCard, defaultEvalDate } from '../trainerUI.js';
+
+const gradeCls = { excellent: 'green', good: 'blue', improve: 'warn', fail: 'red', na: 'muted', pending: 'muted' };
+const ST = { up: ['伸びた', 'green'], pr: ['自己ベスト', 'green'], same: ['維持', ''], down: ['後退', 'red'], mixed: ['重量↓回数↑', 'warn'], first: ['初回', 'muted'] };
+
+export async function renderCoach(c, params = {}) {
+  const ctx = await loadTrainerContext();
+  const t = today();
+  c.appendChild(h(`<div class="page-head"><div><h1>専属トレーナー</h1><p>記録された実績だけで判定。未記録は未記録として扱います</p></div></div>`));
+
+  // 1. 毎日の評価（履歴から選んだ日も表示）
+  const dayHolder = h('<div></div>');
+  c.appendChild(dayHolder);
+  const showDay = async (d) => {
+    const card = await dailyCard(ctx, d);
+    if (d !== t && d !== addDays(t, -1)) card.querySelector('.tday')?.insertAdjacentHTML('afterbegin', `<button class="active">${jpDate(d)}</button>`);
+    dayHolder.replaceChildren(card);
+  };
+  await showDay(params.date && params.date <= t ? params.date : defaultEvalDate(ctx));
+
+  // 2. 筋トレ指導
+  c.appendChild(trainingCoach(ctx, t));
+
+  // 3. 週次分析
+  const wkHolder = h('<div class="section-gap"></div>');
+  const showWk = (wk) => wkHolder.replaceChildren(weeklyCard(ctx, wk, { onNav: showWk }));
+  showWk(weekStart(t));
+  c.appendChild(wkHolder);
+
+  // 4. 評価の履歴
+  c.appendChild(historyCard(ctx, t, async (d) => { await showDay(d); dayHolder.scrollIntoView({ behavior: 'smooth', block: 'start' }); }));
+}
+
+function trainingCoach(ctx, t) {
+  const dates = ctx.sessions.map((s) => s.date).filter((d) => d <= t).sort();
+  const lastDate = dates[dates.length - 1] || null;
+  const card = h(`<div class="card trainer section-gap"><div class="who">TRAINER ／ 筋トレ指導</div><div class="tc-body"></div></div>`);
+  const body = card.querySelector('.tc-body');
+  if (!lastDate) { body.innerHTML = '<p class="muted">筋トレの記録がまだありません。最初の1回を記録すると、前回比較・次回の目安・部位の回復状況をここに出します。</p><a class="btn btn-sm btn-primary" href="#training?new=1">＋ トレーニングを記録</a>'; return card; }
+  const tr = trainingOfDay(ctx, lastDate, settingsFor(ctx, lastDate));
+  const rows = tr.entries.map((e) => {
+    const [lbl, cls] = ST[e.status] || ['—', ''];
+    const ex = ctx.exMap[e.exerciseId];
+    const sug = suggestNext(lastRecord(ctx.sessions, e.exerciseId), ex);
+    const sess = (ctx.sessionsBy[lastDate] || []).flatMap((s) => s.entries || []).find((x) => x.exerciseId === e.exerciseId);
+    const rpes = (sess?.sets || []).map(setRpe).filter((x) => x != null);
+    return `<div class="tc-row"><div class="row" style="justify-content:space-between;gap:6px"><b>${esc(e.name)}</b><span class="badge ${cls}">${lbl}${e.stall ? '・停滞' : ''}</span></div>
+      <div class="small">今回 ${e.cur.topW ? e.cur.topW + 'kg' : '自重'} 合計${e.cur.reps}回${rpes.length ? `・RPE最大${Math.max(...rpes)}` : ''}${e.prev ? `<span class="muted">／前回 ${e.prev.topW ? e.prev.topW + 'kg' : '自重'} 合計${e.prev.reps}回（${jpDate(e.prev.date)}）</span>` : ''}</div>
+      ${sug ? `<div class="small">次回の目安 <span class="badge badge-pred">提案</span> <span class="blue">${esc(sug.text)}</span></div>` : ''}</div>`;
+  }).join('');
+  // 部位ごとの回復状況（最後に鍛えた日・今日の筋肉痛）
+  const lastPart = {};
+  for (const s of ctx.sessions) for (const e of s.entries || []) { const p = ctx.exMap[e.exerciseId]?.part; if (p && s.date <= t && (!lastPart[p] || s.date > lastPart[p])) lastPart[p] = s.date; }
+  const rec = ctx.recoveryBy[t];
+  const soreParts = rec && rec.soreness >= 3 ? rec.soreParts || [] : [];
+  const pains = rec?.pain ? rec.painParts || [] : [];
+  const chips = BODY_PARTS.filter((p) => p !== '全身').map((p) => {
+    const d = lastPart[p] ? daysBetween(lastPart[p], t) : null;
+    let st = d === null ? ['未実施', 'st-none'] : d < 2 ? ['回復中', 'st-short'] : d <= 3 ? ['回復済み', 'st-ok'] : ['間隔あき', 'st-min'];
+    if (soreParts.includes(p)) st = ['筋肉痛', 'st-short'];
+    if (pains.includes(p)) st = ['痛み・中止', 'st-short'];
+    return `<div class="tchip ${st[1]}"><span>${p}</span><b>${d === null ? '—' : d === 0 ? '今日' : `${d}日前`}</b><small>${st[0]}</small></div>`;
+  }).join('');
+  const days30 = new Set(ctx.sessions.filter((s) => s.date > addDays(t, -28) && s.date <= t).map((s) => s.date)).size;
+  body.innerHTML = `<p class="small muted" style="margin:0 0 6px">直近のトレーニング：${jpDate(lastDate)}（${daysBetween(lastDate, t) === 0 ? '今日' : `${daysBetween(lastDate, t)}日前`}）・直近4週 ${days30}回（週${(days30 / 4).toFixed(1)}回）</p>
+    ${rows}
+    <h4 style="margin:12px 0 6px">部位別の回復状況</h4><div class="tchips tc-parts">${chips}</div>
+    <p class="small muted" style="margin:6px 0 0">目安：同じ部位は48〜72時間空ける（推測値）。筋肉痛・痛みは今日の「回復・体調」の記録を反映します。</p>`;
+  return card;
+}
+
+function historyCard(ctx, t, onPick) {
+  // 最初の記録日から昨日まで（最大28日）。保存済みの判定はその内容、未保存の日はその日の記録から計算
+  const firsts = [ctx.weights[0]?.date, ctx.sessions[0]?.date, Object.keys(ctx.mealsBy).sort()[0], Object.keys(ctx.recoveryBy).sort()[0]].filter(Boolean).sort();
+  const start = firsts[0];
+  const card = h(`<div class="card section-gap"><h2><span>評価の履歴</span><span class="small muted">タップでその日の評価を表示</span></h2><div class="hist-grid"></div><div class="hist-sum small muted"></div></div>`);
+  const grid = card.querySelector('.hist-grid');
+  if (!start) { grid.innerHTML = '<div class="empty">記録がまだありません</div>'; return card; }
+  const days = [];
+  for (let d = addDays(t, -1); d >= start && days.length < 28; d = addDays(d, -1)) days.push(d);
+  const count = {};
+  for (const d of days) {
+    const log = ctx.logs[d];
+    const grade = log ? log.grade : evaluateDay(ctx, d, { final: true }).grade;
+    count[grade] = (count[grade] || 0) + 1;
+    const el = h(`<button class="hist-day"><span>${jpDate(d)}</span><b class="${gradeCls[grade]}">${GRADE_LABEL[grade]}</b></button>`);
+    el.onclick = () => onPick(d);
+    grid.appendChild(el);
+  }
+  card.querySelector('.hist-sum').innerHTML = `${days.length}日分：${['excellent', 'good', 'improve', 'fail', 'na'].filter((g) => count[g]).map((g) => `${GRADE_LABEL[g]} ${count[g]}日`).join('・')}。「判定不可」は基本4項目（カロリー・タンパク質・睡眠・体重）のうち2つ以上が未記録の日です。`;
+  return card;
+}

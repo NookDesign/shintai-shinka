@@ -131,3 +131,49 @@ export function barList(container, items, unit = '') {
     <div class="bar-row"><span class="bar-label">${esc(i.label)}</span><div class="bar-track"><div class="bar-fill" style="width:${(i.value / max) * 100}%"></div></div><span class="bar-val">${i.value}${esc(unit)}</span></div>`).join('')
     : '<div class="chart-empty">データがありません</div>';
 }
+
+/**
+ * 縦棒グラフ（週次・月次の比較用）。値が null の棒は「未記録」として空欄（0として描かない）。
+ * barChart(container, { bars:[{label, value, note, highlight}], unit, digits, height, target:{value,label}, emptyText })
+ */
+export function barChart(container, opts) {
+  const { bars = [], unit = '', digits = 0, height = 180, target = null, emptyText = 'まだ記録がありません', color = '#7CC0E8' } = opts;
+  container.innerHTML = '';
+  container.classList.add('chart');
+  if (!bars.some((b) => b.value != null)) { container.innerHTML = `<div class="chart-empty">${esc(emptyText)}</div>`; return; }
+  const W = Math.max(container.clientWidth || 320, 260), H = height;
+  const pad = { l: 40, r: 10, t: 16, b: 24 };
+  const vals = bars.filter((b) => b.value != null).map((b) => b.value);
+  if (target && Number.isFinite(target.value)) vals.push(target.value);
+  const y1 = Math.max(...vals, 0) * 1.15 || 1;
+  const sy = (v) => pad.t + (1 - v / y1) * (H - pad.t - pad.b);
+  const n = bars.length, slot = (W - pad.l - pad.r) / n, bw = Math.min(30, slot * 0.6);
+  const id = `b${++gid}`;
+  let grid = '';
+  for (let i = 0; i <= 3; i++) { const v = (y1 * i) / 3, y = sy(v); grid += `<line x1="${pad.l}" x2="${W - pad.r}" y1="${y}" y2="${y}" class="grid"/><text x="${pad.l - 6}" y="${y + 4}" class="axis" text-anchor="end">${v >= 10000 ? Math.round(v / 1000) + 'k' : v.toFixed(v < 10 ? 1 : 0)}</text>`; }
+  const every = Math.ceil(n / 6);
+  const rects = bars.map((b, i) => {
+    const cx = pad.l + slot * i + slot / 2;
+    const lbl = i % every === 0 || i === n - 1 ? `<text x="${cx}" y="${H - 6}" class="axis" text-anchor="middle">${esc(b.label)}</text>` : '';
+    if (b.value == null) return `${lbl}<rect x="${cx - bw / 2}" y="${H - pad.b - 3}" width="${bw}" height="3" rx="1.5" class="bar-none"/>`;
+    const y = sy(b.value), hh = Math.max(2, H - pad.b - y);
+    return `${lbl}<rect x="${cx - bw / 2}" y="${H - pad.b - hh}" width="${bw}" height="${hh}" rx="5" fill="url(#${id})" class="bar${b.highlight ? ' bar-hl' : ''}" data-i="${i}"/>`;
+  }).join('');
+  const tl = target && Number.isFinite(target.value) ? `<line x1="${pad.l}" x2="${W - pad.r}" y1="${sy(target.value)}" y2="${sy(target.value)}" class="goal-line"/><text x="${W - pad.r}" y="${sy(target.value) - 5}" class="goal-text" text-anchor="end">${esc(target.label || '目標')} ${target.value.toLocaleString()}${esc(unit)}</text>` : '';
+  container.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}" preserveAspectRatio="none" role="img">
+    <defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="${color}" stop-opacity="0.95"/><stop offset="100%" stop-color="${color}" stop-opacity="0.35"/></linearGradient></defs>
+    ${grid}${rects}${tl}</svg><div class="chart-tip" style="display:none"></div>`;
+  const svg = container.querySelector('svg'), tip = container.querySelector('.chart-tip');
+  const show = (clientX) => {
+    const rect = svg.getBoundingClientRect();
+    const i = Math.max(0, Math.min(n - 1, Math.floor((((clientX - rect.left) / rect.width) * W - pad.l) / slot)));
+    const b = bars[i];
+    svg.querySelectorAll('.bar').forEach((r) => r.classList.toggle('bar-on', Number(r.dataset.i) === i));
+    tip.innerHTML = `<b>${b.value == null ? '未記録' : b.value.toLocaleString(undefined, { maximumFractionDigits: digits }) + esc(unit)}</b><span>${esc(b.full || b.label)}${b.note ? ' ・' + esc(b.note) : ''}</span>`;
+    tip.style.display = '';
+    tip.style.left = `${Math.min(Math.max(((pad.l + slot * i + slot / 2) / W) * rect.width, 60), rect.width - 60)}px`;
+  };
+  svg.addEventListener('pointermove', (e) => show(e.clientX));
+  svg.addEventListener('pointerdown', (e) => show(e.clientX));
+  svg.addEventListener('pointerleave', () => { tip.style.display = 'none'; svg.querySelectorAll('.bar').forEach((r) => r.classList.remove('bar-on')); });
+}

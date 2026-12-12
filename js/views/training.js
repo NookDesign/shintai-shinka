@@ -1,5 +1,5 @@
 import * as db from '../db.js';
-import { BODY_PARTS, EQUIPMENT, exerciseMap, lastRecord, personalBest, suggestNext, detectPR, entryVolume, sessionVolume, monthlyStats, partFrequency, lastTrainedByPart, epley } from '../data.js';
+import { BODY_PARTS, EQUIPMENT, exerciseMap, lastRecord, personalBest, suggestNext, detectPR, entryVolume, sessionVolume, monthlyStats, partFrequency, lastTrainedByPart, epley, repRange, setRpe } from '../data.js';
 import { h, esc, today, addDays, jpDate, num, toast, modal, confirmDialog, daysBetween } from '../util.js';
 import { periodChart, barList } from '../charts.js';
 
@@ -104,30 +104,33 @@ async function editor(c, editId) {
       const ex = exMap[entry.exerciseId] || { name: '削除された種目', part: '', equipment: '' };
       const last = lastRecord(sessions, entry.exerciseId, { beforeDate: state.date, excludeId: original?.id });
       const pb = personalBest(sessions, entry.exerciseId, { excludeId: original?.id });
-      const sug = suggestNext(last, ex.equipment);
+      const sug = suggestNext(last, ex);
+      const [rLo, rHi] = repRange(ex);
       const card = h(`<div class="ex-card"><div class="ex-head"><span class="name">${esc(ex.name)}</span><span class="badge">${esc(ex.part)}</span><span class="badge">${esc(ex.equipment)}</span><button class="icon-btn" data-a="rm" aria-label="種目を外す">✕</button></div>
-        <div class="ex-info">${last ? `前回（${jpDate(last.date)}）：<b>${last.sets.map((s) => `${s.weight ? s.weight + 'kg' : '自重'}×${s.reps}`).join(' / ')}</b>` : '前回の記録：なし（初回）'}
+        <div class="ex-info">${last ? `前回（${jpDate(last.date)}）：<b>${last.sets.map((s) => `${s.weight ? s.weight + 'kg' : '自重'}×${s.reps}${setRpe(s) != null ? `@${setRpe(s)}` : ''}`).join(' / ')}</b>` : '前回の記録：なし（初回）'}
+        <br>目標回数：<b>${rLo}〜${rHi}回</b>${ex.repLo ? '' : '<span class="muted">（初期値・種目管理で変更可）</span>'}
         ${pb ? `<br>自己ベスト：<b>${pb.maxWeight ? pb.maxWeight + 'kg' : '自重'}×${pb.repsAtMax}回</b>・最大回数 <b>${pb.maxReps}回</b>` : ''}
         ${sug ? `<br>次回の目安 <span class="badge badge-pred">提案</span>：<b class="blue">${esc(sug.text)}</b>` : ''}</div>
         <div class="row" style="margin-bottom:10px">${last ? '<button class="btn btn-sm" data-a="copy">前回をコピー</button>' : ''}${sug ? '<button class="btn btn-sm" data-a="sug">目安を入力</button>' : ''}</div>
-        <div class="set-head"><span>SET</span><span>重量(kg)</span><span>回数</span><span></span></div><div class="sets"></div>
-        <button class="btn btn-sm btn-ghost" data-a="addset">＋ セット追加</button><span class="small muted vol" style="margin-left:10px"></span></div>`);
+        <div class="set-head"><span>SET</span><span>重量(kg)</span><span>回数</span><span>RPE</span><span></span></div><div class="sets"></div>
+        <button class="btn btn-sm btn-ghost" data-a="addset">＋ セット追加</button><span class="small muted vol" style="margin-left:10px"></span>
+        <p class="small muted" style="margin:6px 0 0">RPE＝きつさ（10＝限界・9＝あと1回・8＝あと2回）。任意。</p></div>`);
       const setsEl = card.querySelector('.sets');
       const updVol = () => { card.querySelector('.vol').textContent = `ボリューム ${Math.round(entryVolume(entry)).toLocaleString()}kg`; };
       const drawSets = () => {
         setsEl.innerHTML = '';
         entry.sets.forEach((s, si) => {
-          const r = h(`<div class="set-row"><span class="no">${si + 1}</span><input class="inp" type="number" inputmode="decimal" step="0.25" value="${s.weight ?? ''}" placeholder="0=自重"><input class="inp" type="number" inputmode="numeric" value="${s.reps ?? ''}" placeholder="回"><button class="icon-btn">✕</button></div>`);
-          const [wI, rI] = r.querySelectorAll('input');
-          wI.oninput = () => { s.weight = num(wI.value); updVol(); }; rI.oninput = () => { s.reps = num(rI.value); updVol(); };
+          const r = h(`<div class="set-row"><span class="no">${si + 1}</span><input class="inp" type="number" inputmode="decimal" step="0.25" value="${s.weight ?? ''}" placeholder="0=自重"><input class="inp" type="number" inputmode="numeric" value="${s.reps ?? ''}" placeholder="回"><input class="inp rpe" type="number" inputmode="decimal" step="0.5" min="5" max="10" value="${s.rpe ?? ''}" placeholder="任意"><button class="icon-btn">✕</button></div>`);
+          const [wI, rI, pI] = r.querySelectorAll('input');
+          wI.oninput = () => { s.weight = num(wI.value); updVol(); }; rI.oninput = () => { s.reps = num(rI.value); updVol(); }; pI.oninput = () => { s.rpe = num(pI.value); };
           r.querySelector('button').onclick = () => { entry.sets.splice(si, 1); drawSets(); };
           setsEl.appendChild(r);
         });
         updVol();
       };
       card.querySelector('[data-a=rm]').onclick = () => { state.entries.splice(idx, 1); draw(); };
-      card.querySelector('[data-a=addset]').onclick = () => { const p = entry.sets[entry.sets.length - 1]; entry.sets.push(p ? { ...p } : { weight: null, reps: null }); drawSets(); };
-      const cp = card.querySelector('[data-a=copy]'); if (cp) cp.onclick = () => { entry.sets = last.sets.map((s) => ({ weight: s.weight, reps: s.reps })); drawSets(); toast('前回の内容をコピーしました'); };
+      card.querySelector('[data-a=addset]').onclick = () => { const p = entry.sets[entry.sets.length - 1]; entry.sets.push(p ? { weight: p.weight, reps: p.reps, rpe: null } : { weight: null, reps: null, rpe: null }); drawSets(); };
+      const cp = card.querySelector('[data-a=copy]'); if (cp) cp.onclick = () => { entry.sets = last.sets.map((s) => ({ weight: s.weight, reps: s.reps, rpe: null })); drawSets(); toast('前回の内容をコピーしました'); };
       const sg = card.querySelector('[data-a=sug]'); if (sg) sg.onclick = () => { entry.sets = Array.from({ length: sug.sets }, () => ({ weight: sug.weight, reps: sug.reps })); drawSets(); toast('目安を入力しました。実際の結果に合わせて修正してください'); };
       drawSets();
       list.appendChild(card);
@@ -149,7 +152,8 @@ async function editor(c, editId) {
     state.note = meta.querySelector('[name=note]').value.trim();
     if (!state.date || state.date > today()) return toast('日付を正しく入力してください', 'err');
     if (state.durationMin !== null && (state.durationMin <= 0 || state.durationMin > 600)) return toast('トレーニング時間を確認してください', 'err');
-    const entries = state.entries.map((e) => ({ ...e, sets: e.sets.filter((s) => Number(s.reps) > 0).map((s) => ({ weight: Number(s.weight) || 0, reps: Number(s.reps) })) })).filter((e) => e.sets.length);
+    for (const e of state.entries) for (const s of e.sets) if (s.rpe != null && (s.rpe < 1 || s.rpe > 10)) return toast('RPEは1〜10で入力してください', 'err');
+    const entries = state.entries.map((e) => ({ ...e, sets: e.sets.filter((s) => Number(s.reps) > 0).map((s) => (s.rpe != null ? { weight: Number(s.weight) || 0, reps: Number(s.reps), rpe: Number(s.rpe) } : { weight: Number(s.weight) || 0, reps: Number(s.reps) })) })).filter((e) => e.sets.length);
     if (!entries.length) return toast('回数が入力されたセットがありません', 'err');
     const prs = entries.flatMap((e) => detectPR(sessions, e, original?.id).map((p) => `${exMap[e.exerciseId]?.name}：${p}`));
     await db.put('sessions', { ...state, entries });
@@ -192,6 +196,9 @@ async function exerciseForm(existing = null) {
   const body = h(`<div><div class="field"><label>種目名</label><input name="name" value="${esc(e.name)}" placeholder="例 ケーブルフライ"></div>
     <div class="row"><div class="field"><label>部位</label><select name="part">${BODY_PARTS.map((p) => `<option ${p === e.part ? 'selected' : ''}>${p}</option>`).join('')}</select></div>
     <div class="field"><label>使用器具</label><select name="eq">${EQUIPMENT.map((p) => `<option ${p === e.equipment ? 'selected' : ''}>${p}</option>`).join('')}</select></div></div>
+    <div class="row"><div class="field"><label>目標回数（下限）</label><input type="number" inputmode="numeric" name="lo" value="${e.repLo ?? ''}" placeholder="8"></div>
+    <div class="field"><label>目標回数（上限）</label><input type="number" inputmode="numeric" name="hi" value="${e.repHi ?? ''}" placeholder="12"></div></div>
+    <p class="small muted" style="margin-top:0">上限に全セット届いたら重量を上げる目安にします。空欄なら8〜12回。</p>
     <p class="small red form-err" style="display:none"></p></div>`);
   let saved = null;
   await modal({ title: existing ? '種目を編集' : '新しい種目', body, actions: [{ label: 'キャンセル' }, { label: '保存', cls: 'btn-primary', onClick: async (w) => {
@@ -200,7 +207,9 @@ async function exerciseForm(existing = null) {
     if (!name) { err.textContent = '種目名を入力してください'; err.style.display = ''; return false; }
     const all = await db.getAll('exercises');
     if (all.some((x) => x.name === name && x.id !== existing?.id)) { err.textContent = '同じ名前の種目が既にあります'; err.style.display = ''; return false; }
-    saved = await db.put('exercises', { ...(existing || { builtin: false }), name, part: w.querySelector('[name=part]').value, equipment: w.querySelector('[name=eq]').value });
+    const lo = num(w.querySelector('[name=lo]').value), hi = num(w.querySelector('[name=hi]').value);
+    if ((lo == null) !== (hi == null) || (lo != null && (lo < 1 || hi > 50 || lo > hi || !Number.isInteger(lo) || !Number.isInteger(hi)))) { err.textContent = '目標回数は下限・上限を両方、整数で入力してください（下限≦上限）'; err.style.display = ''; return false; }
+    saved = await db.put('exercises', { ...(existing || { builtin: false }), name, part: w.querySelector('[name=part]').value, equipment: w.querySelector('[name=eq]').value, repLo: lo, repHi: hi });
   } }] });
   return saved;
 }
@@ -213,7 +222,7 @@ async function exerciseManager(c) {
   c.querySelector('[data-a=new]').onclick = async () => { if (await exerciseForm()) { c.innerHTML = ''; exerciseManager(c); } };
   const card = h('<div class="card"><div class="list"></div></div>');
   list.forEach((e) => {
-    const r = h(`<div class="li"><div class="grow"><div class="t">${esc(e.name)}</div><div class="s">${esc(e.part)}・${esc(e.equipment)}${used.has(e.id) ? '・記録あり' : ''}</div></div><button class="icon-btn" data-a="e">✎</button>${used.has(e.id) ? '' : '<button class="icon-btn" data-a="d">🗑</button>'}</div>`);
+    const r = h(`<div class="li"><div class="grow"><div class="t">${esc(e.name)}</div><div class="s">${esc(e.part)}・${esc(e.equipment)}・目標${repRange(e).join('〜')}回${e.repLo ? '' : '（初期値）'}${used.has(e.id) ? '・記録あり' : ''}</div></div><button class="icon-btn" data-a="e">✎</button>${used.has(e.id) ? '' : '<button class="icon-btn" data-a="d">🗑</button>'}</div>`);
     r.querySelector('[data-a=e]').onclick = async () => { if (await exerciseForm(e)) { c.innerHTML = ''; exerciseManager(c); } };
     const d = r.querySelector('[data-a=d]');
     if (d) d.onclick = async () => { if (await confirmDialog('種目を削除', `「${e.name}」を削除します。`)) { await db.del('exercises', e.id); c.innerHTML = ''; exerciseManager(c); } };

@@ -98,11 +98,13 @@ export async function renderHome(c) {
 
   grid.appendChild(h(`<div class="card stat"><h2><span>最新の自己ベスト</span></h2>
     ${latestPB ? `<div class="label">${esc(latestPB.ex?.name || '種目')}</div><div class="value" style="font-size:26px">${latestPB.pb.maxWeight ? `${latestPB.pb.maxWeight}<small>kg × ${latestPB.pb.repsAtMax}回</small>` : `${latestPB.pb.repsAtMax}<small>回（自重）</small>`}</div><div class="sub">${jpDate(latestPB.pb.maxWeightDate)}</div>`
-    : '<div class="value muted">—</div><div class="sub">筋トレを記録すると表示されます</div>'}</div>`));
+    : '<div class="value muted">—</div><div class="sub">筋トレを記録すると表示されます</div>'}<p class="small" style="margin:8px 0 0"><a href="#achievements">達成記録を見る →</a></p></div>`));
 
   // 専属トレーナー（毎日の評価・週次分析）
   const ctx = await loadTrainerContext();
-  grid.appendChild(await dailyCard(ctx, defaultEvalDate(ctx)));
+  const dc = await dailyCard(ctx, defaultEvalDate(ctx));
+  dc.insertAdjacentHTML('beforeend', '<p class="small" style="margin:8px 0 0"><a href="#coach">コーチ画面で筋トレ指導・評価の履歴を見る →</a></p>');
+  grid.appendChild(dc);
   grid.appendChild(weeklyCard(ctx, weekStart(t), { compact: true }));
   c.appendChild(grid);
 }
