@@ -49,6 +49,7 @@ export async function renderRoadmap(c) {
           <div class="rm-stage">${esc(STAGE(i, ph))}<em>${STATUS[status]}${p.overdue ? `・${p.overdue}日超過` : ''}</em></div>
           <div class="rm-name">${esc(ph.name)}</div>
           <div class="rm-period">${esc(period)}</div>
+          <div class="rm-goal">${goalLine(ph, p)}</div>
           <div class="rm-bar"><div style="width:${p.pct}%"></div></div>
         </div>
         <div class="rm-pct">${p.pct}<small>%</small></div>
@@ -77,6 +78,17 @@ export async function renderRoadmap(c) {
   wrap.appendChild(sum);
   wrap.appendChild(h('<p class="rm-note">進捗は体重・筋トレ・食事・身体サイズの実際の記録だけから計算します。目標体重は開始体重と目標（設定画面）を結んだ「計画値」で、予測ではありません。</p>'));
   c.appendChild(wrap);
+}
+
+// カードに出す目標（体重＋主な条件）。達成済みの条件は緑
+function goalLine(ph, p) {
+  const c = ph.criteria || {};
+  const met = (k) => p.status !== 'locked' && p.items.find((x) => x.key === k)?.met;
+  const parts = [];
+  if (c.weight) parts.push(`<b class="${met('weight') || p.status === 'done' ? 'ok' : ''}">${Number(c.weight).toFixed(1)}kg</b>`);
+  const sub = c.prCount ? ['prCount', `自己ベスト${c.prCount}種目`] : c.trainDays ? ['trainDays', `筋トレ${c.trainDays}日`] : null;
+  if (sub) parts.push(`<span class="${met(sub[0]) || p.status === 'done' ? 'ok' : ''}">${esc(sub[1])}</span>`);
+  return parts.length ? `<i>目標</i>${parts.join('<span class="sep">・</span>')}` : '';
 }
 
 function remain(x) {

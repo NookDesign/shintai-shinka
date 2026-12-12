@@ -1,5 +1,5 @@
 // 身体進化 Service Worker — ネットワーク優先（更新を即反映）、オフライン時はキャッシュ
-const CACHE = 'shintai-shinka-v0.2.1';
+const CACHE = 'shintai-shinka-v0.2.2';
 const SHELL = ['./', './index.html', './css/app.css', './manifest.webmanifest',
   './js/app.js', './js/db.js', './js/util.js', './js/data.js', './js/charts.js', './js/forms.js',
   './js/views/home.js', './js/views/body.js', './js/views/training.js', './js/views/analysis.js', './js/views/settings.js', './js/views/meals.js', './js/views/recovery.js', './js/trainer.js', './js/trainerUI.js', './js/roadmap.js', './js/views/roadmap.js',
