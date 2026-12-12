@@ -43,12 +43,15 @@ export async function weightForm(existing = null) {
 
 export async function sizeForm(existing = null) {
   const rec = existing || { date: today() };
-  const body = h(`<div>
-    <div class="field"><label>測定日</label><input type="date" name="date" value="${esc(rec.date)}" max="${today()}"></div>
-    <p class="small muted">単位はcm。測った部位だけ入力してください（空欄は「未記録」として扱います）。</p>
-    <div class="row">${SIZE_FIELDS.map((f) => `<div class="field" style="flex:1 1 40%"><label>${f.label}</label><input type="number" inputmode="decimal" step="0.1" name="${f.k}" value="${rec[f.k] ?? ''}"></div>`).join('')}</div>
-    <div class="field"><label>メモ（任意）</label><input name="note" value="${esc(rec.note || '')}"></div>
-    <p class="small red form-err" style="display:none"></p></div>`);
+  const ROWS = [['胸囲', 'chest'], ['肩周り', 'shoulder'], ['上腕', 'armL', 'armR'], ['前腕', 'forearmL', 'forearmR'], ['ウエスト', 'waist'], ['太もも', 'thighL', 'thighR'], ['ふくらはぎ', 'calfL', 'calfR']];
+  const inp = (k, ph) => `<input class="inp" type="number" inputmode="decimal" step="0.1" name="${k}" placeholder="${ph}" value="${rec[k] ?? ''}">`;
+  const body = h(`<div class="compact">
+    <div class="row" style="gap:8px"><div class="field" style="flex:1 1 45%"><label>測定日</label><input type="date" name="date" value="${esc(rec.date)}" max="${today()}"></div>
+    <div class="field" style="flex:1 1 45%"><label>メモ（任意）</label><input name="note" value="${esc(rec.note || '')}"></div></div>
+    <div class="size-grid"><span></span><span class="muted small">左</span><span class="muted small">右</span>
+    ${ROWS.map(([label, a, b]) => `<label>${label}</label>${b ? inp(a, '左') + inp(b, '右') : `<div class="span-lr">${inp(a, 'cm')}</div>`}`).join('')}</div>
+    <p class="small muted" style="margin:6px 0 0">測った部位だけ入力（空欄は未記録）</p>
+    <p class="small red form-err" style="display:none;margin:4px 0 0"></p></div>`);
   return modal({
     title: existing ? '身体サイズを編集' : '身体サイズを記録', body,
     actions: [{ label: 'キャンセル', value: null }, {
