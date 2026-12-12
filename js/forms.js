@@ -1,0 +1,74 @@
+// 入力フォーム（モーダル）— ホームのワンタップ入力と各画面で共用
+import * as db from './db.js';
+import { today, num, esc, modal, toast, h, jpDateFull } from './util.js';
+
+export const SIZE_FIELDS = [
+  { k: 'chest', label: '胸囲' }, { k: 'shoulder', label: '肩周り' },
+  { k: 'armL', label: '上腕（左）' }, { k: 'armR', label: '上腕（右）' },
+  { k: 'forearmL', label: '前腕（左）' }, { k: 'forearmR', label: '前腕（右）' },
+  { k: 'waist', label: 'ウエスト' },
+  { k: 'thighL', label: '太もも（左）' }, { k: 'thighR', label: '太もも（右）' },
+  { k: 'calfL', label: 'ふくらはぎ（左）' }, { k: 'calfR', label: 'ふくらはぎ（右）' },
+];
+
+function errBox(wrap, msg) { const e = wrap.querySelector('.form-err'); e.textContent = msg; e.style.display = msg ? '' : 'none'; }
+
+export async function weightForm(existing = null) {
+  const rec = existing || { date: today(), weight: '', note: '' };
+  const body = h(`<div>
+    <div class="row"><div class="field"><label>日付</label><input type="date" name="date" value="${esc(rec.date)}" max="${today()}"></div>
+    <div class="field"><label>体重（kg）</label><input type="number" name="weight" inputmode="decimal" step="0.1" placeholder="例 53.6" value="${rec.weight ?? ''}"></div></div>
+    <div class="field"><label>メモ（任意）</label><input name="note" placeholder="例 起床後・トイレ後" value="${esc(rec.note || '')}"></div>
+    <p class="small muted">実際に測った値だけを入力してください。1日1件まで記録できます。</p>
+    <p class="small red form-err" style="display:none"></p></div>`);
+  return modal({
+    title: existing ? '体重を編集' : '体重を記録', body,
+    actions: [{ label: 'キャンセル', value: null }, {
+      label: '保存', cls: 'btn-primary', value: true,
+      onClick: async (wrap) => {
+        const date = wrap.querySelector('[name=date]').value;
+        const weight = num(wrap.querySelector('[name=weight]').value);
+        const note = wrap.querySelector('[name=note]').value.trim();
+        if (!date) return errBox(wrap, '日付を入力してください'), false;
+        if (date > today()) return errBox(wrap, '未来の日付は記録できません'), false;
+        if (weight === null || weight < 20 || weight > 300) return errBox(wrap, '体重を正しく入力してください（20〜300kg）'), false;
+        const same = (await db.getByDate('weights', date)).filter((w) => !existing || w.id !== existing.id);
+        if (same.length) return errBox(wrap, `${jpDateFull(date)}の体重は既に記録されています（${same[0].weight}kg）。重複を防ぐため、履歴から編集してください。`), false;
+        await db.put('weights', { ...(existing || {}), date, weight: Math.round(weight * 10) / 10, note, source: 'measured' });
+        toast(existing ? '体重を更新しました' : `体重 ${weight.toFixed(1)}kg を記録しました`);
+      },
+    }],
+  });
+}
+
+export async function sizeForm(existing = null) {
+  const rec = existing || { date: today() };
+  const body = h(`<div>
+    <div class="field"><label>測定日</label><input type="date" name="date" value="${esc(rec.date)}" max="${today()}"></div>
+    <p class="small muted">単位はcm。測った部位だけ入力してください（空欄は「未記録」として扱います）。</p>
+    <div class="row">${SIZE_FIELDS.map((f) => `<div class="field" style="flex:1 1 40%"><label>${f.label}</label><input type="number" inputmode="decimal" step="0.1" name="${f.k}" value="${rec[f.k] ?? ''}"></div>`).join('')}</div>
+    <div class="field"><label>メモ（任意）</label><input name="note" value="${esc(rec.note || '')}"></div>
+    <p class="small red form-err" style="display:none"></p></div>`);
+  return modal({
+    title: existing ? '身体サイズを編集' : '身体サイズを記録', body,
+    actions: [{ label: 'キャンセル', value: null }, {
+      label: '保存', cls: 'btn-primary', value: true,
+      onClick: async (wrap) => {
+        const date = wrap.querySelector('[name=date]').value;
+        if (!date || date > today()) return errBox(wrap, '日付を正しく入力してください'), false;
+        const out = { ...(existing || {}), date, note: wrap.querySelector('[name=note]').value.trim(), source: 'measured' };
+        let n = 0;
+        for (const f of SIZE_FIELDS) {
+          const v = num(wrap.querySelector(`[name=${f.k}]`).value);
+          if (v !== null && (v < 10 || v > 200)) return errBox(wrap, `${f.label}の値を確認してください（10〜200cm）`), false;
+          out[f.k] = v; if (v !== null) n++;
+        }
+        if (!n) return errBox(wrap, '少なくとも1つの部位を入力してください'), false;
+        const same = (await db.getByDate('measurements', date)).filter((m) => !existing || m.id !== existing.id);
+        if (same.length) return errBox(wrap, 'この日付の測定は既にあります。履歴から編集してください。'), false;
+        await db.put('measurements', out);
+        toast('身体サイズを記録しました');
+      },
+    }],
+  });
+}

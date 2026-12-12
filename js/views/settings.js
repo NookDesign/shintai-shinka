@@ -1,0 +1,123 @@
+import * as db from '../db.js';
+import { getProfile, getGoals, exerciseMap } from '../data.js';
+import { h, esc, num, toast, jpDateFull, download, today, modal, confirmDialog } from '../util.js';
+import { SIZE_FIELDS } from '../forms.js';
+import { APP_VERSION } from '../app.js';
+
+export async function renderSettings(c) {
+  const profile = await getProfile();
+  const goals = await getGoals();
+  const timeGoal = await db.getSetting('trainingTimeGoalMin', null);
+  const lastBackup = await db.getSetting('lastBackupAt', null);
+  c.appendChild(h(`<div class="page-head"><div><h1>設定</h1><p>目標・身体情報・バックアップ</p></div></div>`));
+  const g = h('<div class="grid g2"></div>');
+
+  // プロフィール
+  const pf = h(`<div class="card"><h2><span>身体情報</span><span class="badge badge-init">初期設定値</span></h2>
+    <div class="row"><div class="field"><label>身長（cm）</label><input name="height" type="number" inputmode="decimal" value="${profile.heightCm ?? ''}"></div>
+    <div class="field"><label>開始体重（kg）</label><input name="start" type="number" inputmode="decimal" step="0.1" value="${profile.startWeight ?? ''}"></div></div>
+    <div class="field"><label>開始日（任意）</label><input name="sdate" type="date" value="${profile.startDate || ''}"></div>
+    <p class="small muted">開始体重は達成率の基準です。実測の体重記録とは別に管理されます。</p>
+    <button class="btn btn-primary">保存</button></div>`);
+  pf.querySelector('button').onclick = async () => {
+    const heightCm = num(pf.querySelector('[name=height]').value), startWeight = num(pf.querySelector('[name=start]').value);
+    if (!heightCm || heightCm < 100 || heightCm > 250) return toast('身長を確認してください', 'err');
+    if (!startWeight || startWeight < 20 || startWeight > 300) return toast('開始体重を確認してください', 'err');
+    await db.setSetting('profile', { heightCm, startWeight, startDate: pf.querySelector('[name=sdate]').value || null });
+    toast('身体情報を保存しました');
+  };
+  g.appendChild(pf);
+
+  // 目標
+  const gc = h(`<div class="card"><h2><span>体重目標</span><button class="btn btn-sm" data-a="add">＋ 追加</button></h2><div class="list"></div>
+    <p class="small muted" style="margin-bottom:0">70kgは通過点。達成後も新しい目標を追加して使い続けられます。</p></div>`);
+  const gl = gc.querySelector('.list');
+  if (!goals.length) gl.innerHTML = '<div class="empty">目標がありません</div>';
+  goals.forEach((go) => {
+    const r = h(`<div class="li"><div class="grow"><div class="t">${go.weight}kg ${go.label ? `<span class="small muted">${esc(go.label)}</span>` : ''}</div><div class="s">${go.date ? jpDateFull(go.date) + 'まで' : '期限なし'}</div></div><button class="icon-btn" data-a="e">✎</button><button class="icon-btn" data-a="d">🗑</button></div>`);
+    r.querySelector('[data-a=e]').onclick = () => goalForm(go).then((ok) => ok && rerender(c));
+    r.querySelector('[data-a=d]').onclick = async () => { if (await confirmDialog('目標を削除', `${go.weight}kg の目標を削除します。`)) { await db.setSetting('goals', goals.filter((x) => x.id !== go.id)); rerender(c); } };
+    gl.appendChild(r);
+  });
+  gc.querySelector('[data-a=add]').onclick = () => goalForm().then((ok) => ok && rerender(c));
+  g.appendChild(gc);
+
+  // トレーニング時間目標
+  const tc = h(`<div class="card"><h2><span>トレーニング時間の目標</span><span class="badge ${timeGoal ? 'badge-init' : 'badge-todo'}">${timeGoal ? `${timeGoal}分/回` : '未設定'}</span></h2>
+    <p class="small muted">未設定の間は、時間の達成率や未達成の判定を表示しません。成長は種目・重量・回数・セット数・継続で評価します。</p>
+    <div class="row"><div class="field"><label>1回あたりの目標（分）</label><input name="tg" type="number" inputmode="numeric" value="${timeGoal ?? ''}" placeholder="未設定"></div>
+    <button class="btn btn-primary" data-a="s" style="margin-bottom:12px">保存</button>${timeGoal ? '<button class="btn" data-a="c" style="margin-bottom:12px">未設定に戻す</button>' : ''}</div></div>`);
+  tc.querySelector('[data-a=s]').onclick = async () => { const v = num(tc.querySelector('[name=tg]').value); if (v !== null && (v <= 0 || v > 600)) return toast('1〜600分で入力してください', 'err'); await db.setSetting('trainingTimeGoalMin', v); toast(v ? `目標 ${v}分 を設定しました` : '未設定にしました'); rerender(c); };
+  const cl = tc.querySelector('[data-a=c]'); if (cl) cl.onclick = async () => { await db.setSetting('trainingTimeGoalMin', null); rerender(c); };
+  g.appendChild(tc);
+
+  // バックアップ
+  const days = lastBackup ? Math.floor((Date.now() - new Date(lastBackup)) / 86400000) : null;
+  const bc = h(`<div class="card"><h2><span>バックアップ・復元</span></h2>
+    <p class="small ${days === null || days > 7 ? 'red' : 'muted'}">最終バックアップ：${lastBackup ? `${new Date(lastBackup).toLocaleString('ja-JP')}（${days}日前）` : 'まだ一度もありません'}</p>
+    <p class="small muted">データはこのiPhoneのブラウザ内にだけ保存されます。機種変更やブラウザのデータ消去に備えて、週1回はJSONを書き出し、ファイルアプリやiCloud Driveに保存してください。</p>
+    <div class="row"><button class="btn btn-primary" data-a="json">JSONで書き出す</button><button class="btn" data-a="csv">CSVで書き出す</button><label class="btn">JSONから復元<input type="file" accept="application/json,.json" hidden></label></div>
+    <p class="small muted" style="margin-bottom:0">復元は「追加・上書き」方式です。同じ記録は上書きされ、端末にだけある記録は消えません。</p></div>`);
+  bc.querySelector('[data-a=json]').onclick = async () => {
+    const data = await db.exportAll();
+    download(`shintai-shinka-backup-${today()}.json`, JSON.stringify(data, null, 1));
+    await db.setSetting('lastBackupAt', new Date().toISOString());
+    toast('バックアップを書き出しました'); rerender(c);
+  };
+  bc.querySelector('[data-a=csv]').onclick = () => exportCSV();
+  bc.querySelector('input[type=file]').onchange = async (e) => {
+    const f = e.target.files[0]; if (!f) return;
+    try {
+      const json = JSON.parse(await f.text());
+      const n = Object.values(json.data || {}).reduce((a, x) => a + (Array.isArray(x) ? x.length : 0), 0);
+      const ok = await confirmDialog('バックアップから復元', `${json.exportedAt ? new Date(json.exportedAt).toLocaleString('ja-JP') : '日時不明'} のバックアップ（${n}件）を読み込みます。同じIDの記録は上書きされます。`, '復元する');
+      if (!ok) return;
+      const cnt = await db.importAll(json);
+      toast(`${cnt}件を復元しました`); rerender(c);
+    } catch (err) { toast(`復元できません：${err.message}`, 'err'); }
+    e.target.value = '';
+  };
+  g.appendChild(bc);
+
+  // 機能の状態
+  g.appendChild(h(`<div class="card span2"><h2><span>機能の公開状況</span><span class="small muted">v${APP_VERSION}</span></h2>
+    ${[['ホーム・体重記録・目標管理', 'ready'], ['体重グラフ・成長分析（基本）', 'ready'], ['筋トレ記録・種目管理・自己ベスト', 'ready'], ['身体サイズ記録', 'ready'], ['食事・栄養', 'ready'], ['身体イラスト・写真管理', 'todo'], ['睡眠・回復管理', 'todo'], ['専属トレーナー（本格版）・毎日/週次分析', 'partial'], ['成長ロードマップ・達成記録', 'todo']]
+      .map(([n, s]) => `<div class="kv"><span>${n}</span><span><span class="badge ${s === 'ready' ? 'badge-real' : s === 'partial' ? 'badge-est' : 'badge-todo'}">${s === 'ready' ? '利用可' : s === 'partial' ? '簡易版' : '未実装'}</span></span></div>`).join('')}
+    <p class="small muted" style="margin-bottom:0">バッジの意味：<span class="badge badge-real">実測</span> 本人が測った値／<span class="badge badge-est">推定</span> 計算式などによる推定／<span class="badge badge-pred">予測・提案</span> 今後の見込み／<span class="badge badge-init">初期設定値</span> 設定した基準値</p></div>`));
+  c.appendChild(g);
+}
+
+function goalForm(existing = null) {
+  const go = existing || { weight: '', date: '', label: '' };
+  const body = h(`<div><div class="row"><div class="field"><label>目標体重（kg）</label><input name="w" type="number" inputmode="decimal" step="0.1" value="${go.weight}"></div>
+    <div class="field"><label>目標日（任意）</label><input name="d" type="date" value="${go.date || ''}"></div></div>
+    <div class="field"><label>名前（任意）</label><input name="l" value="${esc(go.label || '')}" placeholder="例 中間目標"></div><p class="small red form-err" style="display:none"></p></div>`);
+  return modal({ title: existing ? '目標を編集' : '目標を追加', body, actions: [{ label: 'キャンセル', value: false }, { label: '保存', cls: 'btn-primary', value: true, onClick: async (w) => {
+    const weight = num(w.querySelector('[name=w]').value);
+    if (!weight || weight < 20 || weight > 300) { const e = w.querySelector('.form-err'); e.textContent = '目標体重を確認してください'; e.style.display = ''; return false; }
+    const goals = await db.getSetting('goals', []);
+    const rec = { id: existing?.id || db.uid(), weight, date: w.querySelector('[name=d]').value || null, label: w.querySelector('[name=l]').value.trim() };
+    await db.setSetting('goals', existing ? goals.map((x) => (x.id === existing.id ? rec : x)) : [...goals, rec]);
+    toast('目標を保存しました');
+  } }] });
+}
+
+async function exportCSV() {
+  const q = (v) => (v === null || v === undefined ? '' : /[",\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v));
+  const lines = (rows) => rows.map((r) => r.map(q).join(',')).join('\r\n');
+  const weights = await db.getAll('weights');
+  const meas = await db.getAll('measurements');
+  const sessions = await db.getAll('sessions');
+  const exMap = await exerciseMap();
+  const meals = await db.getAll('meals');
+  const parts = [
+    '# 体重', lines([['日付', '体重kg', 'メモ'], ...weights.map((w) => [w.date, w.weight, w.note])]), '',
+    '# 身体サイズ(cm)', lines([['日付', ...SIZE_FIELDS.map((f) => f.label), 'メモ'], ...meas.map((m) => [m.date, ...SIZE_FIELDS.map((f) => m[f.k]), m.note])]), '',
+    '# 筋トレ', lines([['日付', '種目', '部位', 'セット', '重量kg', '回数', '時間(分)'], ...sessions.flatMap((s) => (s.entries || []).flatMap((e) => e.sets.map((st, i) => [s.date, exMap[e.exerciseId]?.name, exMap[e.exerciseId]?.part, i + 1, st.weight, st.reps, i === 0 ? s.durationMin : ''])))]), '',
+    '# 食事', lines([['日付', '区分', '名前', 'kcal', 'P', 'F', 'C', '値の種類'], ...meals.map((m) => [m.date, m.mealType, m.name, m.kcal, m.p, m.f, m.c, m.source === 'label' ? '食品表示' : m.source === 'estimate' ? '推定' : m.source])]),
+  ];
+  download(`shintai-shinka-${today()}.csv`, '﻿' + parts.join('\r\n'), 'text/csv');
+  toast('CSVを書き出しました');
+}
+
+function rerender(c) { c.innerHTML = ''; renderSettings(c); }

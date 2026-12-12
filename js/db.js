@@ -1,0 +1,113 @@
+// 身体進化 — IndexedDB ラッパー
+// スキーマ変更は MIGRATIONS に追記するだけ（既存データは壊さない）。
+export const DB_NAME = 'shintai-shinka';
+
+const MIGRATIONS = [
+  // v1
+  (db) => {
+    db.createObjectStore('settings', { keyPath: 'key' });
+    const w = db.createObjectStore('weights', { keyPath: 'id' });
+    w.createIndex('date', 'date', { unique: false });
+    const m = db.createObjectStore('measurements', { keyPath: 'id' });
+    m.createIndex('date', 'date', { unique: false });
+    db.createObjectStore('exercises', { keyPath: 'id' });
+    const s = db.createObjectStore('sessions', { keyPath: 'id' });
+    s.createIndex('date', 'date', { unique: false });
+    const meals = db.createObjectStore('meals', { keyPath: 'id' });
+    meals.createIndex('date', 'date', { unique: false });
+    db.createObjectStore('mealTemplates', { keyPath: 'id' });
+  },
+];
+export const DB_VERSION = MIGRATIONS.length;
+export const STORES = ['settings', 'weights', 'measurements', 'exercises', 'sessions', 'meals', 'mealTemplates'];
+
+let dbPromise;
+export function openDB() {
+  if (dbPromise) return dbPromise;
+  dbPromise = new Promise((resolve, reject) => {
+    const req = indexedDB.open(DB_NAME, DB_VERSION);
+    req.onupgradeneeded = (e) => {
+      const db = req.result;
+      for (let v = e.oldVersion; v < DB_VERSION; v++) MIGRATIONS[v](db, req.transaction);
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+  return dbPromise;
+}
+
+function tx(store, mode, fn) {
+  return openDB().then((db) => new Promise((resolve, reject) => {
+    const t = db.transaction(store, mode);
+    const st = t.objectStore(store);
+    let result;
+    const r = fn(st);
+    if (r) r.onsuccess = () => { result = r.result; };
+    t.oncomplete = () => resolve(result);
+    t.onerror = () => reject(t.error);
+    t.onabort = () => reject(t.error);
+  }));
+}
+
+export const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+
+export async function getAll(store) {
+  const list = await tx(store, 'readonly', (st) => st.getAll());
+  return (list || []).sort((a, b) => (a.date || '').localeCompare(b.date || '') || (a.createdAt || '').localeCompare(b.createdAt || ''));
+}
+export function get(store, id) { return tx(store, 'readonly', (st) => st.get(id)); }
+export async function getByDate(store, date) {
+  return (await tx(store, 'readonly', (st) => st.index('date').getAll(date))) || [];
+}
+export async function put(store, obj) {
+  const now = new Date().toISOString();
+  if (store !== 'settings') {
+    if (!obj.id) obj.id = uid();
+    if (!obj.createdAt) obj.createdAt = now;
+    obj.updatedAt = now;
+  }
+  await tx(store, 'readwrite', (st) => st.put(obj));
+  notify(store);
+  return obj;
+}
+export async function del(store, id) {
+  await tx(store, 'readwrite', (st) => st.delete(id));
+  notify(store);
+}
+export async function clear(store) { await tx(store, 'readwrite', (st) => st.clear()); notify(store); }
+
+export async function getSetting(key, fallback = null) {
+  const r = await get('settings', key);
+  return r ? r.value : fallback;
+}
+export function setSetting(key, value) { return put('settings', { key, value }); }
+
+// 変更通知（他モジュールが再描画に使える）
+function notify(store) { window.dispatchEvent(new CustomEvent('db-change', { detail: { store } })); }
+
+// バックアップ
+export async function exportAll() {
+  const data = {};
+  for (const s of STORES) data[s] = await tx(s, 'readonly', (st) => st.getAll());
+  return { app: 'shintai-shinka', dbVersion: DB_VERSION, exportedAt: new Date().toISOString(), data };
+}
+// マージ方式（同じidは上書き、無いものは残す）
+export async function importAll(json) {
+  if (!json || json.app !== 'shintai-shinka' || !json.data) throw new Error('身体進化のバックアップファイルではありません');
+  const db = await openDB();
+  let count = 0;
+  await new Promise((resolve, reject) => {
+    const stores = STORES.filter((s) => Array.isArray(json.data[s]));
+    const t = db.transaction(stores, 'readwrite');
+    for (const s of stores) for (const rec of json.data[s]) { t.objectStore(s).put(rec); count++; }
+    t.oncomplete = resolve; t.onerror = () => reject(t.error);
+  });
+  STORES.forEach(notify);
+  return count;
+}
+
+// 永続ストレージの要求（ブラウザによる自動削除を防ぐ）
+export async function requestPersist() {
+  try { if (navigator.storage && navigator.storage.persist) return await navigator.storage.persist(); } catch (_) {}
+  return false;
+}

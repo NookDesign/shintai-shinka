@@ -1,0 +1,61 @@
+// 共通ユーティリティ
+const pad = (n) => String(n).padStart(2, '0');
+export const fmtDate = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+export const today = () => fmtDate(new Date());
+export const parseDate = (s) => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+export const addDays = (s, n) => { const d = parseDate(s); d.setDate(d.getDate() + n); return fmtDate(d); };
+export const daysBetween = (a, b) => Math.round((parseDate(b) - parseDate(a)) / 86400000);
+export const monthKey = (s) => s.slice(0, 7);
+export const jpDate = (s) => { if (!s) return '—'; const d = parseDate(s); return `${d.getMonth() + 1}/${d.getDate()}（${'日月火水木金土'[d.getDay()]}）`; };
+export const jpDateFull = (s) => { if (!s) return '—'; const d = parseDate(s); return `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日`; };
+// 週の開始（月曜）
+export const weekStart = (s) => { const d = parseDate(s); const dow = (d.getDay() + 6) % 7; d.setDate(d.getDate() - dow); return fmtDate(d); };
+
+export const num = (v) => { if (v === '' || v === null || v === undefined) return null; const n = Number(String(v).replace(',', '.')); return Number.isFinite(n) ? n : null; };
+export const r1 = (n) => (n === null || n === undefined || !Number.isFinite(n) ? null : Math.round(n * 10) / 10);
+export const fmt = (n, unit = '', digits = 1) => (n === null || n === undefined || !Number.isFinite(n) ? '—' : `${n.toFixed(digits)}${unit}`);
+export const signed = (n, unit = '', digits = 1) => (n === null || n === undefined || !Number.isFinite(n) ? '—' : `${n > 0 ? '+' : n < 0 ? '−' : '±'}${Math.abs(n).toFixed(digits)}${unit}`);
+export const avg = (arr) => { const a = arr.filter((x) => Number.isFinite(x)); return a.length ? a.reduce((s, x) => s + x, 0) / a.length : null; };
+
+export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+// DOM ヘルパ
+export function h(html) { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild; }
+
+// トースト
+export function toast(msg, type = 'ok') {
+  const el = h(`<div class="toast toast-${type}">${esc(msg)}</div>`);
+  document.body.appendChild(el);
+  requestAnimationFrame(() => el.classList.add('show'));
+  setTimeout(() => { el.classList.remove('show'); setTimeout(() => el.remove(), 300); }, 2200);
+}
+
+// モーダル（ブラウザ標準のconfirm/alertは使わない）
+export function modal({ title, body, actions = [] }) {
+  return new Promise((resolve) => {
+    const wrap = h(`<div class="modal-wrap"><div class="modal card"><h3>${esc(title)}</h3><div class="modal-body"></div><div class="modal-actions"></div></div></div>`);
+    const bodyEl = wrap.querySelector('.modal-body');
+    if (typeof body === 'string') bodyEl.innerHTML = body; else if (body) bodyEl.appendChild(body);
+    const close = (v) => { wrap.classList.remove('show'); setTimeout(() => wrap.remove(), 200); resolve(v); };
+    actions.forEach((a) => {
+      const b = h(`<button class="btn ${a.cls || ''}">${esc(a.label)}</button>`);
+      b.onclick = async () => { if (a.onClick) { const ok = await a.onClick(wrap); if (ok === false) return; } close(a.value); };
+      wrap.querySelector('.modal-actions').appendChild(b);
+    });
+    wrap.addEventListener('click', (e) => { if (e.target === wrap) close(null); });
+    document.body.appendChild(wrap);
+    requestAnimationFrame(() => wrap.classList.add('show'));
+  });
+}
+export const confirmDialog = (title, text, okLabel = '削除する') => modal({
+  title, body: `<p class="muted">${esc(text)}</p>`,
+  actions: [{ label: 'キャンセル', value: false }, { label: okLabel, cls: 'btn-danger', value: true }],
+});
+
+export function download(filename, content, mime = 'application/json') {
+  const blob = content instanceof Blob ? content : new Blob([content], { type: mime });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = filename;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}

@@ -1,0 +1,132 @@
+// 滑らかな曲線グラフ（SVG・単調3次ベジェ。実測点は変更せず、線は表示上の補間のみ）
+import { esc, jpDate, parseDate } from './util.js';
+
+let gid = 0;
+
+// Fritsch–Carlson 単調補間 → ベジェ制御点（オーバーシュートしない）
+function monotonePath(pts) {
+  const n = pts.length;
+  if (n === 0) return '';
+  if (n === 1) return `M${pts[0].x},${pts[0].y}`;
+  const dx = [], dy = [], m = [], t = new Array(n);
+  for (let i = 0; i < n - 1; i++) { dx[i] = pts[i + 1].x - pts[i].x; dy[i] = pts[i + 1].y - pts[i].y; m[i] = dx[i] === 0 ? 0 : dy[i] / dx[i]; }
+  t[0] = m[0]; t[n - 1] = m[n - 2];
+  for (let i = 1; i < n - 1; i++) t[i] = m[i - 1] * m[i] <= 0 ? 0 : (m[i - 1] + m[i]) / 2;
+  for (let i = 0; i < n - 1; i++) {
+    if (m[i] === 0) { t[i] = 0; t[i + 1] = 0; continue; }
+    const a = t[i] / m[i], b = t[i + 1] / m[i], s = a * a + b * b;
+    if (s > 9) { const k = 3 / Math.sqrt(s); t[i] = k * a * m[i]; t[i + 1] = k * b * m[i]; }
+  }
+  let d = `M${pts[0].x},${pts[0].y}`;
+  for (let i = 0; i < n - 1; i++) {
+    const h = dx[i] / 3;
+    d += ` C${pts[i].x + h},${pts[i].y + t[i] * h} ${pts[i + 1].x - h},${pts[i + 1].y - t[i + 1] * h} ${pts[i + 1].x},${pts[i + 1].y}`;
+  }
+  return d;
+}
+
+/**
+ * lineChart(container, { points:[{date:'YYYY-MM-DD', value:Number}], unit, goal:{value,label}, height, digits })
+ */
+export function lineChart(container, opts) {
+  const { points = [], unit = '', goal = null, height = 220, digits = 1, color = 'var(--blue)', emptyText = 'まだ記録がありません' } = opts;
+  container.innerHTML = '';
+  container.classList.add('chart');
+  if (!points.length) { container.innerHTML = `<div class="chart-empty">${esc(emptyText)}</div>`; return; }
+  const W = Math.max(container.clientWidth || 320, 260), H = height;
+  const pad = { l: 40, r: 16, t: 16, b: 26 };
+  const xs = points.map((p) => parseDate(p.date).getTime());
+  let x0 = Math.min(...xs), x1 = Math.max(...xs);
+  if (x0 === x1) { x0 -= 86400000 * 3; x1 += 86400000 * 3; }
+  const vals = points.map((p) => p.value);
+  if (goal && Number.isFinite(goal.value)) vals.push(goal.value);
+  let y0 = Math.min(...vals), y1 = Math.max(...vals);
+  const span = Math.max(y1 - y0, 1); y0 -= span * 0.15; y1 += span * 0.15;
+  const sx = (t) => pad.l + ((t - x0) / (x1 - x0)) * (W - pad.l - pad.r);
+  const sy = (v) => pad.t + (1 - (v - y0) / (y1 - y0)) * (H - pad.t - pad.b);
+  const pts = points.map((p, i) => ({ x: +sx(xs[i]).toFixed(1), y: +sy(p.value).toFixed(1), p }));
+  const line = monotonePath(pts);
+  const area = `${line} L${pts[pts.length - 1].x},${H - pad.b} L${pts[0].x},${H - pad.b} Z`;
+  const id = `g${++gid}`;
+  // 目盛
+  const ticks = 4; let grid = '';
+  for (let i = 0; i <= ticks; i++) {
+    const v = y0 + ((y1 - y0) * i) / ticks, y = sy(v);
+    grid += `<line x1="${pad.l}" x2="${W - pad.r}" y1="${y}" y2="${y}" class="grid"/><text x="${pad.l - 6}" y="${y + 4}" class="axis" text-anchor="end">${v.toFixed(span < 5 ? 1 : 0)}</text>`;
+  }
+  const first = points[0].date, last = points[points.length - 1].date;
+  const xl = `<text x="${pad.l}" y="${H - 6}" class="axis">${jpDate(first).replace(/（.）/, '')}</text><text x="${W - pad.r}" y="${H - 6}" class="axis" text-anchor="end">${jpDate(last).replace(/（.）/, '')}</text>`;
+  const goalLine = goal && Number.isFinite(goal.value) ? `<line x1="${pad.l}" x2="${W - pad.r}" y1="${sy(goal.value)}" y2="${sy(goal.value)}" class="goal-line"/><text x="${W - pad.r}" y="${sy(goal.value) - 5}" class="goal-text" text-anchor="end">${esc(goal.label || '目標')} ${goal.value}${unit}</text>` : '';
+  const dots = pts.map((q, i) => `<circle cx="${q.x}" cy="${q.y}" r="${i === pts.length - 1 ? 0 : 2.5}" class="dot"/>`).join('');
+  const lp = pts[pts.length - 1];
+  container.innerHTML = `
+    <svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}" preserveAspectRatio="none" role="img">
+      <defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#7CC0E8" stop-opacity="0.35"/><stop offset="100%" stop-color="#7CC0E8" stop-opacity="0"/></linearGradient></defs>
+      ${grid}${xl}${goalLine}
+      <path d="${area}" fill="url(#${id})" class="area"/>
+      <path d="${line}" fill="none" stroke="${color}" stroke-width="2.5" stroke-linecap="round" class="line"/>
+      ${dots}
+      <circle cx="${lp.x}" cy="${lp.y}" r="9" class="last-halo"/><circle cx="${lp.x}" cy="${lp.y}" r="5" class="last-dot"/>
+      <line class="cursor" x1="0" x2="0" y1="${pad.t}" y2="${H - pad.b}" style="display:none"/>
+      <circle class="cursor-dot" r="5" style="display:none"/>
+    </svg>
+    <div class="chart-tip" style="display:none"></div>
+    <div class="chart-legend"><span><i class="lg-dot"></i>実測値</span><span><i class="lg-line"></i>曲線は表示上の補間</span></div>`;
+  const svg = container.querySelector('svg'), tip = container.querySelector('.chart-tip');
+  const cur = svg.querySelector('.cursor'), cd = svg.querySelector('.cursor-dot');
+  const show = (clientX) => {
+    const rect = svg.getBoundingClientRect();
+    const x = ((clientX - rect.left) / rect.width) * W;
+    let best = pts[0];
+    for (const q of pts) if (Math.abs(q.x - x) < Math.abs(best.x - x)) best = q;
+    cur.setAttribute('x1', best.x); cur.setAttribute('x2', best.x); cur.style.display = '';
+    cd.setAttribute('cx', best.x); cd.setAttribute('cy', best.y); cd.style.display = '';
+    tip.innerHTML = `<b>${best.p.value.toFixed(digits)}${esc(unit)}</b><span>${jpDate(best.p.date)}${best.p.note ? ' ・' + esc(best.p.note) : ''}</span>`;
+    tip.style.display = '';
+    const left = (best.x / W) * rect.width;
+    tip.style.left = `${Math.min(Math.max(left, 60), rect.width - 60)}px`;
+  };
+  const hide = () => { cur.style.display = 'none'; cd.style.display = 'none'; tip.style.display = 'none'; };
+  svg.addEventListener('pointermove', (e) => show(e.clientX));
+  svg.addEventListener('pointerdown', (e) => show(e.clientX));
+  svg.addEventListener('pointerleave', hide);
+}
+
+// 期間切り替え付きチャート
+export const PERIODS = [
+  { id: '2w', label: '2週', days: 14 },
+  { id: '1m', label: '1か月', days: 31 },
+  { id: '3m', label: '3か月', days: 92 },
+  { id: 'all', label: '全期間', days: null },
+];
+export function periodChart(container, getOpts, initial = '1m') {
+  container.innerHTML = `<div class="seg period"></div><div class="chart-box"></div>`;
+  const seg = container.querySelector('.seg'), box = container.querySelector('.chart-box');
+  let current = initial;
+  const draw = () => {
+    seg.querySelectorAll('button').forEach((b) => b.classList.toggle('active', b.dataset.p === current));
+    const p = PERIODS.find((x) => x.id === current);
+    const o = getOpts();
+    let pts = o.points;
+    if (p.days && pts.length) {
+      const last = parseDate(pts[pts.length - 1].date).getTime();
+      pts = pts.filter((q) => parseDate(q.date).getTime() >= last - p.days * 86400000);
+    }
+    lineChart(box, { ...o, points: pts });
+  };
+  PERIODS.forEach((p) => {
+    const b = document.createElement('button'); b.textContent = p.label; b.dataset.p = p.id;
+    b.onclick = () => { current = p.id; draw(); };
+    seg.appendChild(b);
+  });
+  draw();
+  return { redraw: draw };
+}
+
+// 横棒（部位別頻度など）
+export function barList(container, items, unit = '') {
+  const max = Math.max(1, ...items.map((i) => i.value));
+  container.innerHTML = items.length ? items.map((i) => `
+    <div class="bar-row"><span class="bar-label">${esc(i.label)}</span><div class="bar-track"><div class="bar-fill" style="width:${(i.value / max) * 100}%"></div></div><span class="bar-val">${i.value}${esc(unit)}</span></div>`).join('')
+    : '<div class="chart-empty">データがありません</div>';
+}
