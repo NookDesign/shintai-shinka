@@ -15,6 +15,14 @@ const NUTRI = [
   { k: 'c', label: '炭水化物', unit: 'g' },
 ];
 const SCHEMA = 1;
+// ご飯1合あたりの推定値。日本食品標準成分表（八訂）「こめ［水稲めし］精白米 うるち米」100gあたり
+// 156kcal / P2.5g / F0.3g / C37.1g、1合（生米150g）の炊き上がりを約330gとして計算。あくまで推定値。
+const RICE_G_PER_GO = 330;
+const RICE_PER_100 = { kcal: 156, p: 2.5, f: 0.3, c: 37.1 };
+const riceFor = (go) => Object.fromEntries(Object.entries(RICE_PER_100).map(([k, v]) => [k, r1(v * RICE_G_PER_GO * go / 100)]));
+const riceGoOf = (m) => (m.mode === 'detail' ? (m.items || []).reduce((s, i) => s + (i.riceGo || 0), 0) : m.riceGo || 0);
+// 本人が口頭で示した1日の目安（ご飯4〜5合、プロテイン3回）。設定で変更可。
+const DEFAULT_HABITS = { riceMin: 4, riceMax: 5, proteinTimes: 3 };
 
 let root = null;
 let state = null;
@@ -62,6 +70,8 @@ function mealTotals(m) {
 function dayTotals(meals) {
   const parts = meals.map((m) => ({ ...mealTotals(m), source: mealTotals(m).estimated ? 'estimate' : 'label' }));
   const t = sumItems(parts);
+  t.riceGo = meals.reduce((s, m) => s + riceGoOf(m), 0);
+  t.proteinTimes = meals.filter((m) => m.proteinShake).length;
   t.protein = meals.reduce((s, m) => (m.proteinShake && m.proteinGrams != null ? (s ?? 0) + m.proteinGrams : s), null);
   return t;
 }
@@ -72,7 +82,7 @@ function emptyForm() {
   return {
     mode: 'simple', mealType: guessMealType(), name: '', amount: '',
     kcal: null, p: null, f: null, c: null, source: 'estimate',
-    items: [emptyItem()], proteinShake: false, proteinGrams: null, note: '',
+    items: [emptyItem()], riceGo: 0, proteinShake: false, proteinGrams: null, note: '',
   };
 }
 function guessMealType() {
@@ -88,7 +98,7 @@ function formFromMeal(m) {
     mode: m.mode, mealType: m.mealType, name: m.name || '', amount: m.amount || '',
     kcal: m.kcal ?? null, p: m.p ?? null, f: m.f ?? null, c: m.c ?? null, source: m.source || 'estimate',
     items: m.mode === 'detail' && m.items?.length ? m.items.map((i) => ({ ...i })) : [emptyItem()],
-    proteinShake: !!m.proteinShake, proteinGrams: m.proteinGrams ?? null, note: m.note || '',
+    riceGo: m.mode === 'simple' ? m.riceGo || 0 : 0, proteinShake: !!m.proteinShake, proteinGrams: m.proteinGrams ?? null, note: m.note || '',
   });
   return f;
 }
@@ -100,12 +110,13 @@ function switchMode(f, mode) {
     const hasSimple = f.name || NUTRI.some(({ k }) => f[k] !== null);
     const itemsEmpty = f.items.every((i) => !i.name && NUTRI.every(({ k }) => i[k] === null));
     if (hasSimple && itemsEmpty) {
-      f.items = [{ name: f.name, amount: f.amount, kcal: f.kcal, p: f.p, f: f.f, c: f.c, source: f.source }];
+      f.items = [{ name: f.name, amount: f.amount, kcal: f.kcal, p: f.p, f: f.f, c: f.c, source: f.source, riceGo: f.riceGo || 0 }];
     }
   } else {
     const t = sumItems(f.items.filter((i) => i.name || NUTRI.some(({ k }) => i[k] !== null)));
     if (!f.name) f.name = f.items.map((i) => i.name).filter(Boolean).join('・');
     for (const { k } of NUTRI) if (t[k] !== null) f[k] = r1(t[k]);
+    f.riceGo = r1(f.items.reduce((s, i) => s + (i.riceGo || 0), 0));
     if (f.items.length) f.source = t.estimated ? 'estimate' : 'label';
   }
   f.mode = mode;
@@ -121,7 +132,8 @@ export async function renderMeals(container) {
 }
 
 async function draw() {
-  const [meals, targets] = await Promise.all([getByDate('meals', state.date), getSetting('nutritionTargets')]);
+  const [meals, targets, habits] = await Promise.all([getByDate('meals', state.date), getSetting('nutritionTargets'), getSetting('mealHabitTargets')]);
+  state.habits = { ...DEFAULT_HABITS, ...(habits || {}) };
   meals.sort((a, b) => MEAL_TYPES.indexOf(a.mealType) - MEAL_TYPES.indexOf(b.mealType) || (a.createdAt < b.createdAt ? -1 : 1));
   const t = dayTotals(meals);
 
@@ -167,6 +179,12 @@ function summaryCard(t, count, targets) {
     <div class="ml-stats">${NUTRI.map(cell).join('')}</div>
     <div class="ml-row ml-sub">
       <span>プロテイン摂取量：${t.protein === null ? '未記録' : fmt(t.protein, 'g')}</span>
+    </div>
+    <div class="ml-habits">
+      ${habitBar('ご飯', t.riceGo, state.habits.riceMin, state.habits.riceMax, '合')}
+      ${habitBar('プロテイン', t.proteinTimes, state.habits.proteinTimes, null, '回')}
+    </div>
+    <div class="ml-row ml-sub">
       <span>${count}件${t.missing && count ? '・一部未入力あり' : ''}</span>
     </div>
     <div class="ml-row ml-sub">
@@ -174,6 +192,21 @@ function summaryCard(t, count, targets) {
       <button class="btn ml-link" data-act="targets">${tg ? '目標を変更' : '目標を設定'}</button>
     </div>
   </section>`;
+}
+
+function habitBar(label, v, min, max, unit) {
+  if (!min) return '';
+  const pct = Math.min(100, (v / min) * 100);
+  const done = v >= min;
+  const goal = max ? `${min}〜${max}${unit}` : `${min}${unit}`;
+  return `<div class="ml-habit"><span class="ml-muted">${label}</span><span><b class="${done ? 'ml-ok' : ''}">${r1(v)}${unit}</b><span class="ml-muted ml-small"> ／ 目安${goal}</span></span>
+    <div class="ml-bar"><i style="width:${pct}%" class="${done ? 'ok' : ''}"></i></div></div>`;
+}
+
+function riceRow() {
+  return `<div class="ml-rice"><span class="ml-muted ml-small">ご飯を追加（推定値）</span>
+    ${[0.5, 1, 1.5, 2].map((g) => `<button type="button" class="btn" data-act="addRice" data-v="${g}">${g}合</button>`).join('')}
+    ${state.form.mode === 'simple' && state.form.riceGo ? `<span class="ml-small">この食事：ご飯${state.form.riceGo}合 <button type="button" class="btn ml-x" data-act="resetRice">取消</button></span>` : ''}</div>`;
 }
 
 function numInput(path, val, unit, label) {
@@ -219,6 +252,7 @@ function formCard() {
       </div>
     </div>
     <div class="ml-chips">${MEAL_TYPES.map((m) => `<button type="button" class="${f.mealType === m ? 'on' : ''}" data-act="mealType" data-v="${m}">${m}</button>`).join('')}</div>
+    ${riceRow()}
     ${state.editingId ? '' : `<div class="ml-quick">
       <button type="button" class="btn" data-act="panel" data-v="copy">過去の食事をコピー</button>
       <button type="button" class="btn" data-act="panel" data-v="fav">お気に入り・よく食べる</button>
@@ -226,7 +260,7 @@ function formCard() {
     ${f.mode === 'simple' ? simple : detail}
     <details class="ml-more" ${f.proteinShake || f.note ? 'open' : ''}>
       <summary>プロテイン・メモ</summary>
-      <label class="ml-check"><input type="checkbox" data-f="proteinShake" ${f.proteinShake ? 'checked' : ''}> プロテイン（サプリ）を含む</label>
+      <label class="ml-check"><input type="checkbox" data-f="proteinShake" ${f.proteinShake ? 'checked' : ''}> プロテインを飲んだ（1回として数える）</label>
       ${f.proteinShake ? numInput('proteinGrams', f.proteinGrams, 'g', 'プロテイン由来のタンパク質') : ''}
       <label class="field"><span>メモ</span><input data-f="note" value="${esc(f.note)}"></label>
     </details>
@@ -251,7 +285,7 @@ function listCard(meals) {
         return `<li>
           <div class="ml-row"><span><span class="ml-tag">${m.mealType}</span><b>${esc(title)}</b>${m.amount ? `<span class="ml-muted"> ${esc(m.amount)}</span>` : ''}</span>
             ${t.estimated ? '<span class="badge-est">推定</span>' : '<span class="badge-real">表示値</span>'}</div>
-          <div class="ml-muted ml-small">${NUTRI.map(({ k, unit }) => fmt(t[k], unit)).join(' / ')}　${m.mode === 'detail' ? `詳細 ${m.items.length}品` : '簡単入力'}${m.proteinShake ? `・プロテイン ${fmt(m.proteinGrams, 'g')}` : ''}</div>
+          <div class="ml-muted ml-small">${NUTRI.map(({ k, unit }) => fmt(t[k], unit)).join(' / ')}　${m.mode === 'detail' ? `詳細 ${m.items.length}品` : '簡単入力'}${riceGoOf(m) ? `・ご飯${riceGoOf(m)}合` : ''}${m.proteinShake ? `・プロテイン${m.proteinGrams != null ? ' ' + fmt(m.proteinGrams, 'g') : ''}` : ''}</div>
           <div class="ml-li-act">
             <button class="btn" data-act="edit" data-id="${m.id}">編集</button>
             <button class="btn" data-act="dup" data-id="${m.id}">フォームにコピー</button>
@@ -328,9 +362,15 @@ async function drawPanel() {
       ${freq.length ? `<ul class="ml-pick">${freq.map((e) => pickRow(e.latest, `${e.count}回記録`, 'copyMeal')).join('')}</ul>` : '<p class="ml-muted ml-small">同じ食事名で2回以上記録すると自動で表示されます。</p>'}`;
   } else if (state.panel === 'targets') {
     const tg = (await getSetting('nutritionTargets')) || {};
-    el.innerHTML = `<div class="ml-row"><h2>1日の栄養目標</h2><button class="btn" data-act="closePanel">閉じる</button></div>
+    el.innerHTML = `<div class="ml-row"><h2>1日の栄養目標・目安</h2><button class="btn" data-act="closePanel">閉じる</button></div>
       <p class="ml-muted ml-small">空欄の項目は「未設定」として扱い、目標との差を表示しません。</p>
       <div class="ml-grid4">${NUTRI.map(({ k, label, unit }) => `<label class="field ml-num"><span>${label}</span><div class="ml-inwrap"><input inputmode="decimal" data-tg="${k}" value="${tg[k] ?? ''}" placeholder="未設定"><em>${unit}</em></div></label>`).join('')}</div>
+      <h3>食事の習慣の目安</h3>
+      <div class="ml-grid4">
+        <label class="field ml-num"><span>ご飯（下限）</span><div class="ml-inwrap"><input inputmode="decimal" data-hb="riceMin" value="${state.habits.riceMin ?? ''}" placeholder="なし"><em>合</em></div></label>
+        <label class="field ml-num"><span>ご飯（上限）</span><div class="ml-inwrap"><input inputmode="decimal" data-hb="riceMax" value="${state.habits.riceMax ?? ''}" placeholder="なし"><em>合</em></div></label>
+        <label class="field ml-num"><span>プロテイン</span><div class="ml-inwrap"><input inputmode="decimal" data-hb="proteinTimes" value="${state.habits.proteinTimes ?? ''}" placeholder="なし"><em>回</em></div></label>
+      </div>
       <p class="ml-err" id="ml-tg-err"></p>
       <div class="ml-actions"><button class="btn btn-primary" data-act="saveTargets">保存</button></div>`;
   }
@@ -399,6 +439,30 @@ async function onAct(act, el) {
       el.parentElement.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === el));
       return;
     case 'addItem': f.items.push(emptyItem()); return draw();
+    case 'addRice': {
+      const go = Number(el.dataset.v), v = riceFor(go);
+      if (f.mode === 'simple') {
+        // 何も入力していない場合はご飯の値をそのまま入れる。入力済みの場合、空欄の項目は「未記録」のまま残す（ご飯分だけで埋めない）
+        const allBlank = NUTRI.every(({ k }) => typeof f[k] !== 'number');
+        for (const k of Object.keys(v)) if (allBlank || typeof f[k] === 'number') f[k] = r1((typeof f[k] === 'number' ? f[k] : 0) + v[k]);
+        f.riceGo = r1((f.riceGo || 0) + go);
+        f.source = 'estimate';
+        if (!f.name) f.name = 'ご飯';
+        else if (!f.name.includes('ご飯')) f.name += '＋ご飯';
+      } else {
+        const blank = f.items.length === 1 && !f.items[0].name && NUTRI.every(({ k }) => f.items[0][k] === null);
+        const item = { name: 'ご飯（精白米）', amount: `${go}合（約${Math.round(RICE_G_PER_GO * go)}g）`, ...v, source: 'estimate', riceGo: go };
+        if (blank) f.items[0] = item; else f.items.push(item);
+      }
+      return draw();
+    }
+    case 'resetRice': {
+      const v = riceFor(f.riceGo || 0);
+      for (const k of Object.keys(v)) if (typeof f[k] === 'number') { const n = r1(f[k] - v[k]); f[k] = n > 0 ? n : null; }
+      f.riceGo = 0;
+      if (f.name === 'ご飯') f.name = ''; else f.name = f.name.replace('＋ご飯', '');
+      return draw();
+    }
     case 'rmItem': f.items.splice(Number(el.dataset.i), 1); return draw();
     case 'clear': state.form = emptyForm(); return draw();
     case 'cancelEdit': state.editingId = null; state.form = emptyForm(); return draw();
@@ -455,6 +519,13 @@ async function onAct(act, el) {
         if (Number.isNaN(v)) { root.querySelector('#ml-tg-err').textContent = '数値で入力してください。'; return; }
         tg[inp.dataset.tg] = v;
       }
+      const hb = {};
+      for (const inp of root.querySelectorAll('[data-hb]')) {
+        const v = num(inp.value);
+        if (Number.isNaN(v)) { root.querySelector('#ml-tg-err').textContent = '数値で入力してください。'; return; }
+        hb[inp.dataset.hb] = v;
+      }
+      await setSetting('mealHabitTargets', hb);
       await setSetting('nutritionTargets', NUTRI.every(({ k }) => tg[k] === null) ? null : tg);
       state.panel = null; return draw();
     }
@@ -474,14 +545,15 @@ function buildRecord() {
   if (f.mode === 'simple') {
     if (!rec.name) err('食事名を入力してください。');
     for (const { k, label } of NUTRI) rec[k] = chk(f[k], label);
-    rec.source = f.source; rec.items = [];
+    rec.source = f.source; rec.items = []; rec.riceGo = f.riceGo || 0;
   } else {
     const items = f.items
-      .map((i) => ({ name: i.name.trim(), amount: i.amount.trim(), source: i.source, ...Object.fromEntries(NUTRI.map(({ k, label }) => [k, chk(i[k], `${i.name || '食品'}の${label}`)])) }))
+      .map((i) => ({ name: i.name.trim(), amount: i.amount.trim(), source: i.source, riceGo: i.riceGo || 0, ...Object.fromEntries(NUTRI.map(({ k, label }) => [k, chk(i[k], `${i.name || '食品'}の${label}`)])) }))
       .filter((i) => i.name || NUTRI.some(({ k }) => i[k] !== null));
     if (!items.length) err('食品を1つ以上入力してください。');
     if (items.some((i) => !i.name)) err('食品名が空の行があります。');
     rec.items = items;
+    rec.riceGo = r1(items.reduce((s, i) => s + (i.riceGo || 0), 0));
     // 詳細入力の合計は保存時に計算して持つ（分析・他画面から参照しやすくするため）。元の値は items に保持。
     const t = sumItems(items);
     for (const { k } of NUTRI) rec[k] = t[k] === null ? null : r1(t[k]);
@@ -559,6 +631,10 @@ function injectStyle() {
   .ml-chips{display:flex;gap:6px;flex-wrap:wrap}.ml-chips button{border:1px solid var(--border)}.ml-chips button.on{border-color:var(--blue);color:var(--blue)}
   .ml-src{display:flex;border:1px solid var(--border);border-radius:8px}.ml-src button{padding:6px 10px;font-size:13px}.ml-src button.on{background:var(--border);color:var(--text)}
   .ml-quick{display:flex;gap:8px;flex-wrap:wrap}
+  .ml-rice{display:flex;gap:6px;flex-wrap:wrap;align-items:center}.ml-rice .btn{padding:6px 10px;font-size:13px}
+  .ml-habits{display:grid;grid-template-columns:1fr 1fr;gap:10px}.ml-habit{font-size:13px;display:flex;flex-direction:column;gap:4px;background:rgba(124,192,232,.06);border:1px solid var(--border);border-radius:12px;padding:10px}.ml-habit b{font-size:20px}
+  .ml-bar{height:6px;background:var(--bg);border-radius:99px;overflow:hidden}.ml-bar i{display:block;height:100%;background:var(--blue);transition:width .4s}.ml-bar i.ok{background:var(--green)}
+  .ml-ok{color:var(--green)}
   .ml .field{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted)}
   .ml .field input{background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:10px;padding:10px;font-size:16px;width:100%;box-sizing:border-box}
   .ml-inwrap{position:relative}.ml-inwrap em{position:absolute;right:10px;top:50%;transform:translateY(-50%);font-style:normal;font-size:12px;color:var(--muted)}
