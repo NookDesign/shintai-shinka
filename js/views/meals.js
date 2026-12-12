@@ -22,6 +22,9 @@ const RICE_PER_100 = { kcal: 156, p: 2.5, f: 0.3, c: 37.1 };
 const riceFor = (go) => Object.fromEntries(Object.entries(RICE_PER_100).map(([k, v]) => [k, r1(v * RICE_G_PER_GO * go / 100)]));
 const riceGoOf = (m) => (m.mode === 'detail' ? (m.items || []).reduce((s, i) => s + (i.riceGo || 0), 0) : m.riceGo || 0);
 // 本人が口頭で示した1日の目安（ご飯4〜5合、プロテイン3回）。設定で変更可。
+// 栄養目標の初期値（推定）。トレーナー判定ルール仕様書の「目標日ペース」：約3,550kcal、P約107g（2.0g/kg）、脂質27g以上。
+// 設定が一度も保存されていない場合だけ書き込む。本人が消した・変えた場合は再設定しない。
+const SEED_TARGETS = { kcal: 3550, p: 107, f: 27, c: null, fIsMin: true, estimated: true, basis: 'トレーナー判定ルール（目標日ペース・推定の初期値）' };
 const DEFAULT_HABITS = { riceMin: 4, riceMax: 5, proteinTimes: 3 };
 
 let root = null;
@@ -131,8 +134,16 @@ export async function renderMeals(container) {
   await draw();
 }
 
+async function seedTargets() {
+  if (await getSetting('nutritionTargetsSeeded')) return;
+  if ((await getSetting('nutritionTargets')) === null) await setSetting('nutritionTargets', { ...SEED_TARGETS });
+  await setSetting('nutritionTargetsSeeded', true);
+}
+
 async function draw() {
-  const [meals, targets, habits] = await Promise.all([getByDate('meals', state.date), getSetting('nutritionTargets'), getSetting('mealHabitTargets')]);
+  await seedTargets();
+  const [meals, targets, habits, completeMap] = await Promise.all([getByDate('meals', state.date), getSetting('nutritionTargets'), getSetting('mealHabitTargets'), getSetting('mealDayComplete')]);
+  state.dayComplete = !!completeMap?.[state.date];
   state.habits = { ...DEFAULT_HABITS, ...(habits || {}) };
   meals.sort((a, b) => MEAL_TYPES.indexOf(a.mealType) - MEAL_TYPES.indexOf(b.mealType) || (a.createdAt < b.createdAt ? -1 : 1));
   const t = dayTotals(meals);
@@ -165,10 +176,11 @@ function summaryCard(t, count, targets) {
     const v = t[k];
     const goal = tg?.[k] ?? null;
     let diff = '';
+    const gl = `目標${fmt(goal, unit)}${k === 'f' && tg?.fIsMin ? '以上' : ''}`;
     if (goal !== null && v !== null) {
       const d = v - goal;
-      diff = `<div class="ml-diff ${d >= 0 ? 'ok' : 'ng'}">目標${fmt(goal, unit)}／${d >= 0 ? '+' : ''}${r1(d)}${unit}</div>`;
-    } else if (goal !== null) diff = `<div class="ml-diff">目標${fmt(goal, unit)}</div>`;
+      diff = `<div class="ml-diff ${d >= 0 ? 'ok' : 'ng'}">${gl}／${d >= 0 ? '+' : ''}${r1(d)}${unit}</div>`;
+    } else if (goal !== null) diff = `<div class="ml-diff">${gl}</div>`;
     return `<div class="ml-stat"><div class="ml-stat-l">${label}</div><div class="ml-stat-v">${v === null ? '<span class="ml-muted">未記録</span>' : `${r1(v).toLocaleString('ja-JP')}<small>${unit}</small>`}</div>${diff}</div>`;
   };
   const badge = count === 0 ? '' : t.estimated ? '<span class="badge-est">推定を含む</span>' : '<span class="badge-real">食品表示値のみ</span>';
@@ -186,9 +198,10 @@ function summaryCard(t, count, targets) {
     </div>
     <div class="ml-row ml-sub">
       <span>${count}件${t.missing && count ? '・一部未入力あり' : ''}</span>
+      <label class="ml-check ml-complete"><input type="checkbox" data-act="dayComplete" ${state.dayComplete ? 'checked' : ''}> この日の食事はすべて記録した</label>
     </div>
     <div class="ml-row ml-sub">
-      <span>${tg ? '' : '栄養目標：未設定（差分は表示しません）'}</span>
+      <span>${!tg ? '栄養目標：未設定（差分は表示しません）' : tg.estimated ? '<span class="badge-est">目標は推定の初期値</span>' : '栄養目標：本人設定'}</span>
       <button class="btn ml-link" data-act="targets">${tg ? '目標を変更' : '目標を設定'}</button>
     </div>
   </section>`;
@@ -363,7 +376,7 @@ async function drawPanel() {
   } else if (state.panel === 'targets') {
     const tg = (await getSetting('nutritionTargets')) || {};
     el.innerHTML = `<div class="ml-row"><h2>1日の栄養目標・目安</h2><button class="btn" data-act="closePanel">閉じる</button></div>
-      <p class="ml-muted ml-small">空欄の項目は「未設定」として扱い、目標との差を表示しません。</p>
+      <p class="ml-muted ml-small">空欄の項目は「未設定」として扱い、目標との差を表示しません。${tg.estimated ? `<br>現在の値は${esc(tg.basis)}です。脂質は「以上」の目安です。` : ''}</p>
       <div class="ml-grid4">${NUTRI.map(({ k, label, unit }) => `<label class="field ml-num"><span>${label}</span><div class="ml-inwrap"><input inputmode="decimal" data-tg="${k}" value="${tg[k] ?? ''}" placeholder="未設定"><em>${unit}</em></div></label>`).join('')}</div>
       <h3>食事の習慣の目安</h3>
       <div class="ml-grid4">
@@ -512,6 +525,13 @@ async function onAct(act, el) {
       if (!confirm('お気に入りから外しますか？（過去の記録は消えません）')) return;
       await del('mealTemplates', el.dataset.id); return draw();
     }
+    case 'dayComplete': {
+      const map = (await getSetting('mealDayComplete')) || {};
+      if (el.checked) map[state.date] = true; else delete map[state.date];
+      await setSetting('mealDayComplete', map);
+      state.dayComplete = el.checked;
+      return;
+    }
     case 'saveTargets': {
       const tg = {};
       for (const inp of root.querySelectorAll('[data-tg]')) {
@@ -526,6 +546,11 @@ async function onAct(act, el) {
         hb[inp.dataset.hb] = v;
       }
       await setSetting('mealHabitTargets', hb);
+      const prev = (await getSetting('nutritionTargets')) || {};
+      const same = NUTRI.every(({ k }) => (prev[k] ?? null) === tg[k]);
+      // 値を変えたら「本人設定」。変えずに保存した場合は推定の初期値のまま
+      if (same && prev.estimated) Object.assign(tg, { fIsMin: prev.fIsMin, estimated: true, basis: prev.basis });
+      else tg.fIsMin = !!prev.fIsMin && tg.f === prev.f;
       await setSetting('nutritionTargets', NUTRI.every(({ k }) => tg[k] === null) ? null : tg);
       state.panel = null; return draw();
     }
@@ -645,7 +670,7 @@ function injectStyle() {
   .ml-x{padding:4px 10px!important}.ml-wide{width:100%}
   .ml-total{font-size:13px;color:var(--text);background:rgba(168,85,247,.08);border:1px solid rgba(168,85,247,.3);border-radius:10px;padding:10px;line-height:1.7}
   .ml-more summary{cursor:pointer;color:var(--muted);font-size:13px}.ml-more[open]{display:flex;flex-direction:column;gap:8px}
-  .ml-check{display:flex;gap:8px;align-items:center;font-size:14px;margin-top:8px}
+  .ml-check{display:flex;gap:8px;align-items:center;font-size:14px;margin-top:8px}.ml-complete{margin-top:0;font-size:13px;color:var(--text)}
   .ml-err{color:var(--danger);margin:0;font-size:13px;min-height:1em}
   .ml-actions{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
   .ml-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px}
