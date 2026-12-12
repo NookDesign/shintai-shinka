@@ -86,7 +86,7 @@ export async function renderHome(c) {
     <div class="sub">${lastSession ? `前回：${jpDate(lastSession.date)}` : 'まだ記録がありません'}</div></div>`));
 
   grid.appendChild(h(`<div class="card stat"><h2><span>食事・栄養（今日）</span><a href="#meals" class="small">記録へ</a></h2>
-    ${nut ? `<div class="value">${Math.round(nut.kcal)}<small>kcal</small></div><div class="sub">タンパク質 ${fmt(nut.protein, 'g', 0)}${nutTargets?.p ? ` / 目標 ${nutTargets.p}g` : ''}・${nut.count}件</div>`
+    ${nut ? `<div class="value">${Math.round(nut.kcal)}<small>kcal</small></div><div class="sub">タンパク質 ${fmt(nut.protein, 'g', 0)}${nutTargets?.p ? ` / 目標 ${nutTargets.p}g${nutTargets.estimated ? " <span class=\"badge badge-est\">推定</span>" : ""}` : ''}・${nut.count}件</div>`
     : '<div class="value muted">—</div><div class="sub">今日の食事は未記録です</div>'}</div>`));
 
   grid.appendChild(h(`<div class="card stat"><h2><span>最新の自己ベスト</span></h2>
