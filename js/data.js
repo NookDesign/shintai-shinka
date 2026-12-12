@@ -3,7 +3,7 @@ import * as db from './db.js';
 import { today, addDays, monthKey, avg, parseDate, weekStart } from './util.js';
 
 // ---- 初期設定値（ユーザー提供。実測記録ではない） ----
-export const DEFAULT_PROFILE = { heightCm: 177, startWeight: 53, startDate: null };
+export const DEFAULT_PROFILE = { heightCm: 177, startWeight: 52.1, startDate: '2026-12-06' };
 export const DEFAULT_GOALS = [
   { id: 'goal-60', weight: 60, date: '2027-01-31', label: '中間目標' },
   { id: 'goal-70', weight: 70, date: '2027-03-31', label: '第1目標' },
@@ -32,6 +32,17 @@ export async function initDefaults() {
   if ((await db.get('settings', 'seededReportedWeights')) == null) {
     if (!(await db.getByDate('weights', '2026-12-11')).length) await db.put('weights', { date: '2026-12-11', weight: 53.6, note: '本人報告の実測値', source: 'measured' });
     await db.setSetting('seededReportedWeights', true);
+  }
+  // 本人報告の実測値（2026/12/6〜12/11）。同じ日付の記録が既にあれば追加しない。1度だけ実行。
+  if ((await db.get('settings', 'seededReportedWeights2')) == null) {
+    const reported = [['2026-12-06', 52.1], ['2026-12-07', 53.0], ['2026-12-08', 52.9], ['2026-12-09', 53.3], ['2026-12-10', 52.6], ['2026-12-11', 53.6]];
+    for (const [date, weight] of reported) {
+      if (!(await db.getByDate('weights', date)).length) await db.put('weights', { date, weight, note: '本人報告の実測値', source: 'measured' });
+    }
+    // 開始体重を本人報告の 52.1kg（12/6）へ。手動で変更済みなら触らない。
+    const pf = await db.getSetting('profile', null);
+    if (pf && pf.startWeight === 53 && !pf.startDate) await db.setSetting('profile', { ...pf, startWeight: 52.1, startDate: '2026-12-06' });
+    await db.setSetting('seededReportedWeights2', true);
   }
 }
 
