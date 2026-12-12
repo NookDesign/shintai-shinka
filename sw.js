@@ -1,8 +1,8 @@
 // 身体進化 Service Worker — ネットワーク優先（更新を即反映）、オフライン時はキャッシュ
-const CACHE = 'shintai-shinka-v0.2.0';
+const CACHE = 'shintai-shinka-v0.2.1';
 const SHELL = ['./', './index.html', './css/app.css', './manifest.webmanifest',
   './js/app.js', './js/db.js', './js/util.js', './js/data.js', './js/charts.js', './js/forms.js',
-  './js/views/home.js', './js/views/body.js', './js/views/training.js', './js/views/analysis.js', './js/views/settings.js', './js/views/meals.js', './js/views/recovery.js', './js/trainer.js', './js/trainerUI.js',
+  './js/views/home.js', './js/views/body.js', './js/views/training.js', './js/views/analysis.js', './js/views/settings.js', './js/views/meals.js', './js/views/recovery.js', './js/trainer.js', './js/trainerUI.js', './js/roadmap.js', './js/views/roadmap.js',
   './version.json', './icons/icon-192-v2.png', './icons/apple-touch-icon-v2.png'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', (e) => { e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim())); });

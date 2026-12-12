@@ -3,7 +3,7 @@ import { openDB, requestPersist } from './db.js';
 import { initDefaults } from './data.js';
 import { h, esc } from './util.js';
 
-export const APP_VERSION = '0.2.0';
+export const APP_VERSION = '0.2.1';
 
 // status: ready=利用可 / partial=一部 / todo=未実装
 const ROUTES = [
@@ -13,13 +13,28 @@ const ROUTES = [
   { id: 'meals', label: '食事・栄養', ic: '🍚', mod: './views/meals.js', fn: 'renderMeals', phase: 'PHASE 4' },
   { id: 'recovery', label: '回復・体調', ic: '☾', mod: './views/recovery.js', fn: 'renderRecovery' },
   { id: 'analysis', label: '成長分析', ic: '📈', mod: './views/analysis.js', fn: 'renderAnalysis' },
-  { id: 'roadmap', label: '成長ロードマップ', ic: '🗺', todo: 'PHASE 8', desc: '基礎づくり → 筋肥大 → 筋力向上 → 仕上げ → 最終目標達成 の段階別カード。' },
+  { id: 'roadmap', label: '成長ロードマップ', ic: '🗺', mod: './views/roadmap.js', fn: 'renderRoadmap' },
   { id: 'achievements', label: '達成記録', ic: '🏆', todo: 'PHASE 8', desc: '55kg・60kg・65kg・70kg のマイルストーン、筋力・習慣の達成記録と演出。' },
   { id: 'settings', label: '設定', ic: '⚙', mod: './views/settings.js', fn: 'renderSettings' },
 ];
 
 const main = document.getElementById('main');
 const nav = document.getElementById('nav');
+
+// iPhone用の下部ナビ（左メニューはそのまま残す）
+const TABBAR = [
+  { id: 'home', label: '今日', svg: '<path d="M4 11 12 4l8 7v9h-5v-6H9v6H4z"/>' },
+  { id: 'roadmap', label: '進捗', svg: '<path d="M5 20V12M10 20V6M15 20v-9M20 20V9"/>' },
+  { id: 'training', label: 'トレーニング', svg: '<circle cx="12" cy="12" r="8.5"/><path d="M12 8v8M8 12h8"/>' },
+  { id: 'coach', label: 'コーチ', to: '#home?to=trainer', svg: '<path d="M12 20s-7.5-4.6-7.5-10A4.2 4.2 0 0 1 12 7.2 4.2 4.2 0 0 1 19.5 10c0 5.4-7.5 10-7.5 10z"/><path d="M7.5 12h2.5l1.2-2 1.8 4 1.2-2h2.3"/>' },
+  { id: 'settings', label: 'マイページ', svg: '<circle cx="12" cy="9" r="3.6"/><path d="M5 20c1.2-3.5 4-5 7-5s5.8 1.5 7 5"/>' },
+];
+const tabbar = document.createElement('nav');
+tabbar.className = 'tabbar';
+tabbar.setAttribute('aria-label', '下部メニュー');
+tabbar.innerHTML = TABBAR.map((t) => `<a href="${t.to || '#' + t.id}" data-tab="${t.id}"><svg viewBox="0 0 24 24" aria-hidden="true">${t.svg}</svg><span>${esc(t.label)}</span></a>`).join('');
+document.body.appendChild(tabbar);
+document.body.classList.add('has-tabbar');
 
 function buildNav() {
   nav.innerHTML = ROUTES.map((r) => `<a href="#${r.id}" data-id="${r.id}"><span class="ic">${r.ic}</span>${esc(r.label)}${r.todo ? '<span class="soon">準備中</span>' : ''}</a>`).join('');
@@ -47,6 +62,9 @@ async function render() {
   const { id, params } = parseHash();
   const r = ROUTES.find((x) => x.id === id) || ROUTES[0];
   nav.querySelectorAll('a').forEach((a) => a.classList.toggle('active', a.dataset.id === r.id));
+  const tab = params.to === 'trainer' ? 'coach' : r.id;
+  tabbar.querySelectorAll('a').forEach((a) => a.classList.toggle('active', a.dataset.tab === tab));
+  document.body.classList.remove('rm-theme');
   document.getElementById('topTitle').textContent = r.label;
   document.title = `${r.label}｜身体進化`;
   document.body.classList.remove('menu-open');
@@ -69,6 +87,8 @@ async function render() {
   if (token !== renderToken) return;
   main.replaceChildren(container);
   window.scrollTo(0, 0);
+  // 「コーチ」タブ：ホームのトレーナー評価へ移動
+  if (params.to) { const el = document.getElementById(params.to); if (el) setTimeout(() => el.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60); }
 }
 
 // 新しいバージョンの検知（キャッシュを通さず version.json を確認）
