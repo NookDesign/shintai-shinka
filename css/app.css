@@ -310,7 +310,7 @@ body.rm-theme .tabbar a.active { color: var(--neon); }
 .rm-item.st-current .rm-stage em { color: #050706; background: var(--neon); border-color: var(--neon); }
 .rm-item.st-current .rm-pct { color: #fff; }
 .rm-item.st-locked .rm-card { background: #0b0c0c; border-color: #1a1d1b; }
-.rm-item.st-locked .rm-img { filter: grayscale(1) brightness(.55); }
+.rm-item.st-locked .rm-img { filter: grayscale(.85) brightness(.7); }
 .rm-item.st-locked .rm-stage { color: #6f7772; }
 .rm-item.st-locked .rm-name { color: #a9b0ab; }
 .rm-item.st-locked .rm-bar > div { background: #4a514c; }

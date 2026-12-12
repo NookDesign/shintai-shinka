@@ -14,7 +14,13 @@ const ART = {
   p4: `<path d="M6 96 44 46l16 18 14-26 40 58z" fill="url(#m)" stroke="#2a3a2f"/><path d="M74 38 66 54l8-4 6 6z" fill="#e8fff0cc"/><circle cx="92" cy="28" r="8" fill="#39ff8833"/>`,
   p5: `<path d="M40 100V22" stroke="#9aa59e" stroke-width="3"/><g transform="translate(42 24)">${[0, 1, 2, 3].map((r) => [0, 1, 2, 3, 4].map((c) => ((r + c) % 2 ? '' : `<rect x="${c * 9}" y="${r * 8}" width="9" height="8" fill="#e8ece9"/>`)).join('')).join('')}<rect width="45" height="32" fill="none" stroke="#e8ece966"/></g>`,
 };
+// 既定の段階写真（本人提供の参考画像から切り抜き）。無い場合はイラスト
+const DEFAULT_PHOTO = { p1: 'images/roadmap/p1.jpg', p2: 'images/roadmap/p2.jpg', p3: 'images/roadmap/p3.jpg', p4: 'images/roadmap/p4.jpg', p5: 'images/roadmap/p5.jpg' };
 function artSvg(id) {
+  if (DEFAULT_PHOTO[id]) return `<img src="${DEFAULT_PHOTO[id]}" alt="" loading="eager">`;
+  return artIllust(id);
+}
+function artIllust(id) {
   return `<svg viewBox="0 0 120 110" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><defs>
     <radialGradient id="g" cx="50%" cy="45%" r="65%"><stop offset="0" stop-color="#2f9a5c"/><stop offset=".5" stop-color="#103a22"/><stop offset="1" stop-color="#050806"/></radialGradient>
     <linearGradient id="m" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6d7d73"/><stop offset="1" stop-color="#18211c"/></linearGradient></defs>
@@ -70,11 +76,20 @@ export async function renderRoadmap(c) {
       <div><span>完了した段階</span><b>${doneN}<small>/${ev.phases.length}</small></b><i>達成条件で自動判定</i></div>
     </div>
     ${cur ? `<div class="rm-next"><span>次にやること</span>${cur.items.filter((x) => !x.met).map((x) => `<p>${esc(x.label)}：あと <b>${remain(x)}</b></p>`).join('') || '<p>条件はすべて達成済み。完了を記録します。</p>'}</div>` : ''}
-    <div class="rm-actions"><button class="btn btn-sm" data-a="manual">段階を手動で変更</button><button class="btn btn-sm" data-a="plan">期間の初期案</button><button class="btn btn-sm" data-a="log">変更履歴</button></div>
+    <div class="rm-actions"><button class="btn btn-sm" data-a="manual">段階を手動で変更</button><button class="btn btn-sm" data-a="plan">期間の初期案</button><button class="btn btn-sm" data-a="log">変更履歴</button><label class="btn btn-sm">写真をまとめて設定<input type="file" accept="image/*" multiple hidden data-a="bulk"></label></div>
   </div>`);
   sum.querySelector('[data-a=manual]').onclick = () => manualDialog(rm, ev, c);
   sum.querySelector('[data-a=plan]').onclick = () => planDialog(rm, c);
   sum.querySelector('[data-a=log]').onclick = () => logDialog();
+  // 選んだ順に第1段階→最終目標へ割り当て（写真は端末内だけに保存）
+  sum.querySelector('[data-a=bulk]').onchange = async (e) => {
+    const files = [...e.target.files].slice(0, rm.phases.length); if (!files.length) return;
+    try {
+      for (let k = 0; k < files.length; k++) await setPhoto(rm.phases[k].id, await resizeImage(files[k]));
+      await addLog({ type: 'photo', text: `写真を${files.length}枚まとめて設定（第1段階から順に）` });
+      toast(`写真を${files.length}枚設定しました`); rerender();
+    } catch (_) { toast('写真を読み込めませんでした', 'err'); }
+  };
   wrap.appendChild(sum);
   wrap.appendChild(h('<p class="rm-note">進捗は体重・筋トレ・食事・身体サイズの実際の記録だけから計算します。目標体重は開始体重と目標（設定画面）を結んだ「計画値」で、予測ではありません。</p>'));
   c.appendChild(wrap);
