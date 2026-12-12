@@ -217,7 +217,7 @@ function habitBar(label, v, min, max, unit) {
 }
 
 function riceRow() {
-  return `<div class="ml-rice"><span class="ml-muted ml-small">ご飯を追加（推定値）</span>
+  return `<div class="ml-rice"><span class="ml-muted ml-small">ご飯（推定）</span>
     ${[0.5, 1, 1.5, 2].map((g) => `<button type="button" class="btn" data-act="addRice" data-v="${g}">${g}合</button>`).join('')}
     ${state.form.mode === 'simple' && state.form.riceGo ? `<span class="ml-small">この食事：ご飯${state.form.riceGo}合 <button type="button" class="btn ml-x" data-act="resetRice">取消</button></span>` : ''}</div>`;
 }

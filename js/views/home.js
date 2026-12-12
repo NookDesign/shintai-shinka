@@ -46,8 +46,8 @@ export async function renderHome(c) {
   c.appendChild(quick);
 
   const L = ws.latest;
-  const grid = h('<div class="grid g3"></div>');
-  grid.appendChild(h(`<div class="card hero span2 stat">
+  const grid = h('<div class="grid home-grid"></div>');
+  grid.appendChild(h(`<div class="card hero home-hero stat">
     <h2><span>現在体重</span>${L ? '<span class="badge badge-real">実測</span>' : '<span class="badge badge-todo">未記録</span>'}</h2>
     ${L ? `<div class="value">${L.weight.toFixed(1)}<small>kg</small></div>
       <div class="sub">${jpDate(L.date)}測定${L.date !== t ? `（${daysBetween(L.date, t)}日前）` : '・今日'}</div>
@@ -61,51 +61,58 @@ export async function renderHome(c) {
   if (L) lineChart(grid.querySelector('.mini-chart'), { points: ws.list.slice(-30).map((w) => ({ date: w.date, value: w.weight })), unit: 'kg', height: 120 });
 
   const fg = ws.finalGoal, ng = ws.nextGoal;
-  grid.appendChild(h(`<div class="card stat">
+  grid.appendChild(h(`<div class="card stat home-goal">
     <h2><span>目標</span><a href="#settings" class="small">変更</a></h2>
+    <div class="goal-cols"><div>
     <div class="label">次の目標</div>
     <div class="value" style="font-size:26px">${ng ? `${ng.weight}<small>kg</small>` : '—'}</div>
     <div class="sub">${ng ? `${ng.date ? jpDateFull(ng.date) + 'まで' : '期限なし'}${ng.label ? '・' + esc(ng.label) : ''}` : '目標が設定されていません'}</div>
     ${pace !== null ? `<div class="sub">必要ペース：<b class="blue">${signed(pace, 'kg/週', 2)}</b> <span class="badge badge-pred">計算値</span></div>` : ''}
-    <hr class="sep">
+    </div><hr class="sep"><div>
     <div class="label">最終目標</div>
-    <div style="font-weight:700;font-size:18px">${fg ? `${fg.weight}kg${fg.date ? `（${jpDateFull(fg.date)}）` : ''}` : '—'}</div>
+    <div class="value" style="font-size:22px">${fg ? `${fg.weight}<small>kg</small>` : '—'}</div>${fg?.date ? `<div class="sub">${jpDateFull(fg.date)}まで</div>` : ''}
     <div class="label" style="margin-top:10px">達成率 ${ws.progress !== null ? `<b class="green">${ws.progress.toFixed(0)}%</b>` : '<span class="muted">体重未記録</span>'}</div>
     <div class="progress"><div style="width:${ws.progress || 0}%"></div></div>
     <div class="small muted" style="margin-top:6px">開始 ${fmt(ws.profile.startWeight, 'kg')} <span class="badge badge-init">初期設定値</span> → ${fg ? fg.weight + 'kg' : '—'}</div>
-  </div>`));
+  </div></div></div>`));
+  const mini = h('<div class="full home-mini"></div>');
+  grid.appendChild(mini);
 
   // 今日の達成状況
   const checks = [
-    ['体重記録', ws.latest && ws.latest.date === t],
+    ['体重', ws.latest && ws.latest.date === t],
     ['筋トレ', todaySessions.length > 0],
-    ['食事記録', !!nut],
+    ['食事', !!nut],
     ['睡眠・体調', todayRec.length > 0],
     ['身体測定', todayMeas.length > 0],
   ];
-  grid.appendChild(h(`<div class="card"><h2><span>今日の達成状況</span><span class="small">${checks.filter((x) => x[1]).length}/${checks.length}</span></h2>
-    <div class="checks">${checks.map(([l, d]) => `<div class="check ${d ? 'done' : ''}"><span class="dot"></span>${l}<span class="small muted" style="margin-left:auto">${d ? '済' : '未'}</span></div>`).join('')}</div>
-    <p class="small muted" style="margin-bottom:0">身体測定は毎日でなくてOK（目安：2週間に1回）。</p></div>`));
+  const checksCard = h(`<div class="card full"><h2><span>今日の達成状況</span><span class="small">${checks.filter((x) => x[1]).length}/${checks.length}</span></h2>
+    <div class="checks">${checks.map(([l, d]) => `<div class="check ${d ? 'done' : ''}"><span class="dot"></span><span class="cl">${l}</span><span class="cs">${d ? '済' : '未'}</span></div>`).join('')}</div>
+    <p class="small muted" style="margin-bottom:0">身体測定は毎日でなくてOK（目安：2週間に1回）。</p></div>`);
 
-  grid.appendChild(h(`<div class="card stat"><h2><span>今月の筋トレ</span><a href="#training" class="small">記録へ</a></h2>
+  mini.appendChild(h(`<div class="card stat"><h2><span>今月の筋トレ</span><a href="#training" class="small">記録へ</a></h2>
     <div class="value">${month.count}<small>回</small></div>
     <div class="sub">総ボリューム ${Math.round(month.volume).toLocaleString()}kg</div>
     <div class="sub">${lastSession ? `前回：${jpDate(lastSession.date)}` : 'まだ記録がありません'}</div></div>`));
 
-  grid.appendChild(h(`<div class="card stat"><h2><span>食事・栄養（今日）</span><a href="#meals" class="small">記録へ</a></h2>
+  mini.appendChild(h(`<div class="card stat"><h2><span>食事・栄養（今日）</span><a href="#meals" class="small">記録へ</a></h2>
     ${nut ? `<div class="value">${Math.round(nut.kcal)}<small>kcal</small></div><div class="sub">タンパク質 ${fmt(nut.protein, 'g', 0)}${nutTargets?.p ? ` / 目標 ${nutTargets.p}g${nutTargets.estimated ? " <span class=\"badge badge-est\">推定</span>" : ""}` : ''}・${nut.count}件</div>`
     : '<div class="value muted">—</div><div class="sub">今日の食事は未記録です</div>'}</div>`));
 
-  grid.appendChild(h(`<div class="card stat"><h2><span>最新の自己ベスト</span></h2>
+  mini.appendChild(h(`<div class="card stat"><h2><span>最新の自己ベスト</span></h2>
     ${latestPB ? `<div class="label">${esc(latestPB.ex?.name || '種目')}</div><div class="value" style="font-size:26px">${latestPB.pb.maxWeight ? `${latestPB.pb.maxWeight}<small>kg × ${latestPB.pb.repsAtMax}回</small>` : `${latestPB.pb.repsAtMax}<small>回（自重）</small>`}</div><div class="sub">${jpDate(latestPB.pb.maxWeightDate)}</div>`
     : '<div class="value muted">—</div><div class="sub">筋トレを記録すると表示されます</div>'}<p class="small" style="margin:8px 0 0"><a href="#achievements">達成記録を見る →</a></p></div>`));
 
   // 専属トレーナー（毎日の評価・週次分析）
+  grid.appendChild(checksCard);
   const ctx = await loadTrainerContext();
   const dc = await dailyCard(ctx, defaultEvalDate(ctx));
   dc.insertAdjacentHTML('beforeend', '<p class="small" style="margin:8px 0 0"><a href="#coach">コーチ画面で筋トレ指導・評価の履歴を見る →</a></p>');
+  dc.classList.add('full');
   grid.appendChild(dc);
-  grid.appendChild(weeklyCard(ctx, weekStart(t), { compact: true }));
+  const wc = weeklyCard(ctx, weekStart(t), { compact: true });
+  wc.classList.add('full');
+  grid.appendChild(wc);
   c.appendChild(grid);
 }
 

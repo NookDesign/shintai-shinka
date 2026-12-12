@@ -95,7 +95,7 @@ export async function renderAchievements(c) {
   c.appendChild(h(`<div class="grid g3">
     <div class="card stat"><div class="label">達成した実績</div><div class="value">${done}<small>/${a.list.length}</small></div><div class="sub">体重・筋力・習慣の合計</div></div>
     <div class="card stat"><div class="label">体重の連続記録</div><div class="value">${s.wlog.current}<small>日</small></div><div class="sub">最高 ${s.wlog.best}日${s.wlog.current === 0 && s.wlog.last ? `・最後の記録 ${jpDate(s.wlog.last)}` : ''}</div></div>
-    <div class="card stat"><div class="label">週2回以上の筋トレ</div><div class="value">${a.ws.current}<small>週連続</small></div><div class="sub">最高 ${a.ws.best}週</div></div></div>`));
+    <div class="card stat g3-last-full"><div class="label">週2回以上の筋トレ</div><div class="value">${a.ws.current}<small>週連続</small></div><div class="sub">最高 ${a.ws.best}週</div></div></div>`));
   for (const cat of Object.keys(CAT)) {
     const items = a.list.filter((x) => x.cat === cat);
     const card = h(`<div class="card section-gap"><h2><span>${CAT[cat]}</span><span class="small muted">${items.filter((x) => x.done).length}/${items.length}</span></h2><div class="ach-grid">${items.map((x) => `

@@ -60,14 +60,14 @@ function trendSection(data, targets, ts) {
       ${row('平均睡眠（夜）', cur.sleep, prev.sleep, hm, '分', 0, 1)}</div>`;
     const charts = card.querySelector('.tcharts');
     charts.innerHTML = '';
-    const box = (title, badge) => { const b = h(`<div class="card sub-card"><h3 class="mini-h">${title}${badge ? ` <span class="badge badge-pred">${badge}</span>` : ''}</h3><div class="cc"></div></div>`); charts.appendChild(b); return b.querySelector('.cc'); };
+    const box = (title, badge, full) => { const b = h(`<div class="card sub-card${full ? ' full' : ''}"><h3 class="mini-h">${title}${badge ? ` <span class="badge badge-pred">${badge}</span>` : ''}</h3><div class="cc"></div></div>`); charts.appendChild(b); return b.querySelector('.cc'); };
     const wpts = P.filter((p) => p.weight != null).map((p) => ({ date: p.key + (mode === 'month' ? '-01' : ''), value: p.weight, note: `${p.full}・${p.weightN}件の平均` }));
     lineChart(box(`平均体重（${unitP}ごと）`, '実測値から計算'), { points: wpts, unit: 'kg', height: 180, emptyText: '体重の記録がありません' });
     const bars = (f, nf) => P.map((p) => ({ label: p.label, full: p.full, value: f(p), note: nf ? nf(p) : '', highlight: p.isCur }));
     barChart(box('平均摂取カロリー（1日）'), { bars: bars((p) => (p.kcal == null ? null : Math.round(p.kcal)), (p) => `${p.mealDays}日分`), unit: 'kcal', target: targets?.kcal ? { value: targets.kcal, label: '目標' } : null, emptyText: '食事の記録がありません' });
     barChart(box('平均タンパク質（1日）'), { bars: bars((p) => (p.p == null ? null : Math.round(p.p)), (p) => `${p.mealDays}日分`), unit: 'g', target: targets?.p ? { value: targets.p, label: '目標' } : null, emptyText: '食事の記録がありません' });
     barChart(box(`筋トレ 総挙上量（${unitP}合計）`), { bars: bars((p) => (p.volume == null ? null : Math.round(p.volume)), (p) => `${p.trainDays}回`), unit: 'kg', color: '#A855F7', emptyText: '筋トレの記録がありません' });
-    barChart(box('平均睡眠（夜・1日）'), { bars: bars((p) => (p.sleep == null ? null : Math.round(p.sleep / 6) / 10), (p) => `${p.sleepN}日分`), unit: '時間', digits: 1, target: { value: ts.sleepTargetH, label: '目標' }, color: '#34D399', emptyText: '睡眠の記録がありません' });
+    barChart(box('平均睡眠（夜・1日）', '', true), { bars: bars((p) => (p.sleep == null ? null : Math.round(p.sleep / 6) / 10), (p) => `${p.sleepN}日分`), unit: '時間', digits: 1, target: { value: ts.sleepTargetH, label: '目標' }, color: '#34D399', emptyText: '睡眠の記録がありません' });
   };
   card.querySelectorAll('[data-k=mode] button').forEach((b) => { b.onclick = () => { mode = b.dataset.v; draw(); }; });
   requestAnimationFrame(draw);

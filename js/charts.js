@@ -3,6 +3,22 @@ import { esc, jpDate, parseDate } from './util.js';
 
 let gid = 0;
 
+// 画面に表示されて幅が決まってから描く（幅0で描くと文字が横に伸びる）。幅が変わったら描き直す（iPadの回転など）
+function whenSized(container, draw) {
+  const w = container.clientWidth;
+  if (!container.isConnected || !w) {
+    const tries = (container._sizeTries = (container._sizeTries || 0) + 1);
+    if (tries < 60) { requestAnimationFrame(draw); return false; }
+  }
+  container._sizeTries = 0;
+  container._lastW = container.clientWidth;
+  if (!container._ro && window.ResizeObserver) {
+    container._ro = new ResizeObserver(() => { const nw = container.clientWidth; if (nw && Math.abs(nw - (container._lastW || 0)) > 8 && container._redraw) container._redraw(); });
+    container._ro.observe(container);
+  }
+  return true;
+}
+
 // Fritsch–Carlson 単調補間 → ベジェ制御点（オーバーシュートしない）
 function monotonePath(pts) {
   const n = pts.length;
@@ -29,6 +45,8 @@ function monotonePath(pts) {
  * lineChart(container, { points:[{date:'YYYY-MM-DD', value:Number}], unit, goal:{value,label}, height, digits })
  */
 export function lineChart(container, opts) {
+  container._redraw = () => lineChart(container, opts);
+  if (!whenSized(container, container._redraw)) return;
   const { points = [], unit = '', goal = null, height = 220, digits = 1, color = 'var(--blue)', emptyText = 'まだ記録がありません' } = opts;
   container.innerHTML = '';
   container.classList.add('chart');
@@ -137,6 +155,8 @@ export function barList(container, items, unit = '') {
  * barChart(container, { bars:[{label, value, note, highlight}], unit, digits, height, target:{value,label}, emptyText })
  */
 export function barChart(container, opts) {
+  container._redraw = () => barChart(container, opts);
+  if (!whenSized(container, container._redraw)) return;
   const { bars = [], unit = '', digits = 0, height = 180, target = null, emptyText = 'まだ記録がありません', color = '#7CC0E8' } = opts;
   container.innerHTML = '';
   container.classList.add('chart');
