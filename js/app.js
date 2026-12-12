@@ -3,7 +3,7 @@ import { openDB, requestPersist } from './db.js';
 import { initDefaults } from './data.js';
 import { h, esc } from './util.js';
 
-export const APP_VERSION = '0.1.5';
+export const APP_VERSION = '0.1.6';
 
 // status: ready=利用可 / partial=一部 / todo=未実装
 const ROUTES = [
