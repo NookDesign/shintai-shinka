@@ -41,7 +41,8 @@ export function lineChart(container, opts) {
   const vals = points.map((p) => p.value);
   if (goal && Number.isFinite(goal.value)) vals.push(goal.value);
   let y0 = Math.min(...vals), y1 = Math.max(...vals);
-  const span = Math.max(y1 - y0, 1); y0 -= span * 0.15; y1 += span * 0.15;
+  if (y1 - y0 < 1) { const mid = (y0 + y1) / 2; y0 = mid - 0.5; y1 = mid + 0.5; }
+  const span = y1 - y0; y0 -= span * 0.15; y1 += span * 0.15;
   const sx = (t) => pad.l + ((t - x0) / (x1 - x0)) * (W - pad.l - pad.r);
   const sy = (v) => pad.t + (1 - (v - y0) / (y1 - y0)) * (H - pad.t - pad.b);
   const pts = points.map((p, i) => ({ x: +sx(xs[i]).toFixed(1), y: +sy(p.value).toFixed(1), p }));

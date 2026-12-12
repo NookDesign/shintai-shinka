@@ -193,3 +193,4 @@ hr.sep { border: 0; border-top: 1px solid var(--border); margin: 14px 0; }
   .g3 .span2 { grid-column: auto; }
   .g4 .stat .value { font-size: 22px !important; }
 }
+.update-bar { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(16px + var(--safe-b)); z-index: 150; background: #0B1220; border: 1px solid var(--blue); border-radius: 14px; padding: 10px 12px 10px 16px; display: flex; align-items: center; gap: 12px; font-size: 14px; font-weight: 600; box-shadow: 0 8px 24px rgba(0,0,0,.5); width: max-content; max-width: 92vw; }

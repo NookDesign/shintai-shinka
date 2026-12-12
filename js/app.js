@@ -3,7 +3,7 @@ import { openDB, requestPersist } from './db.js';
 import { initDefaults } from './data.js';
 import { h, esc } from './util.js';
 
-export const APP_VERSION = '0.1.4';
+export const APP_VERSION = '0.1.5';
 
 // status: ready=利用可 / partial=一部 / todo=未実装
 const ROUTES = [
@@ -71,6 +71,32 @@ async function render() {
   window.scrollTo(0, 0);
 }
 
+// 新しいバージョンの検知（キャッシュを通さず version.json を確認）
+async function checkUpdate() {
+  try {
+    const r = await fetch(`./version.json?t=${Date.now()}`, { cache: 'no-store' });
+    if (!r.ok) return;
+    const { version } = await r.json();
+    if (version && version !== APP_VERSION && !document.querySelector('.update-bar')) {
+      const bar = h(`<div class="update-bar">新しいバージョン（v${esc(version)}）があります<button class="btn btn-sm btn-primary">今すぐ更新</button></div>`);
+      bar.querySelector('button').onclick = forceUpdate;
+      document.body.appendChild(bar);
+    }
+  } catch (_) {}
+}
+// キャッシュを消して最新版を読み込み直す（記録データは消えない）
+export async function forceUpdate() {
+  try {
+    if ('serviceWorker' in navigator) for (const reg of await navigator.serviceWorker.getRegistrations()) await reg.update().catch(() => {});
+    const urls = new Set(['./index.html', './sw.js', './js/app.js', './css/app.css']);
+    if (window.caches) for (const k of await caches.keys()) { const c = await caches.open(k); (await c.keys()).forEach((r) => urls.add(r.url)); }
+    // ブラウザのHTTPキャッシュも最新に置き換える
+    await Promise.all([...urls].map((u) => fetch(u, { cache: 'reload' }).catch(() => {})));
+    if (window.caches) for (const k of await caches.keys()) await caches.delete(k);
+  } catch (_) {}
+  location.replace(`./index.html?v=${Date.now()}${location.hash}`);
+}
+
 // 現在の画面を再描画（データ変更後）
 export const refresh = () => render();
 
@@ -89,5 +115,7 @@ window.addEventListener('hashchange', render);
     return;
   }
   render();
+  checkUpdate();
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkUpdate(); });
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('./sw.js').catch(() => {});
 })();
