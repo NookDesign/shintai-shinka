@@ -386,3 +386,67 @@ body.rm-theme .modal-actions { background: #0c0f0d; }
   .rm-card { grid-template-columns: min(calc(var(--h) * .95), 88px) minmax(0, 1fr) auto; }
   .rm-card .rm-bar { left: min(calc(var(--h) * .95), 88px); }
 }
+
+/* ---- 身体イラスト（v0.3.0） ---- */
+.fig-top { display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; }
+.fig-wrap { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; max-width: 460px; margin-left: auto; margin-right: auto; }
+.fig-svg { width: 100%; height: auto; display: block; max-height: 52vh; }
+.fig-svg .base { fill: #253349; stroke: #334155; stroke-width: 1; }
+.fig-svg .rg { stroke: #0F172A; stroke-width: 1.2; cursor: pointer; transition: fill .3s ease, stroke .2s; }
+.fig-svg .rg.sel { stroke: #fff; stroke-width: 2.2; }
+.fig-cap { fill: var(--muted); font-size: 11px; text-anchor: middle; }
+.f-none { fill: #2B3A52; } .f-na { fill: #1B2638; } .f-once { fill: #4A6B8A; } .f-flat { fill: #64748B; }
+.f-up1 { fill: #2F7D63; } .f-up2 { fill: #2FB386; } .f-up3 { fill: #34D399; } .f-down { fill: #B45563; } .f-waist { fill: #C2A040; }
+.f-t1 { fill: #3D6688; } .f-t2 { fill: #5B9BC7; } .f-t3 { fill: #7CC0E8; }
+.fig-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 10px; font-size: 11px; color: var(--muted); justify-content: center; }
+.fig-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: -1px; }
+.fig-legend i.f-none { background: #2B3A52; } .fig-legend i.f-na { background: #1B2638; border: 1px solid #334155; } .fig-legend i.f-once { background: #4A6B8A; } .fig-legend i.f-flat { background: #64748B; }
+.fig-legend i.f-up1 { background: #2F7D63; } .fig-legend i.f-up2 { background: #2FB386; } .fig-legend i.f-up3 { background: #34D399; } .fig-legend i.f-down { background: #B45563; }
+.fig-legend i.f-t1 { background: #3D6688; } .fig-legend i.f-t2 { background: #5B9BC7; } .fig-legend i.f-t3 { background: #7CC0E8; }
+.fig-h { font-size: 13px; margin: 12px 0 4px; color: var(--text); }
+.fig-chart { margin-top: 6px; }
+
+/* ---- 写真比較 ---- */
+.cmp-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+.cmp-cell { position: relative; background: #0F172A; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+.cmp-cell img { width: 100%; aspect-ratio: 3 / 4; object-fit: cover; display: block; cursor: zoom-in; }
+.cmp-empty { aspect-ratio: 3 / 4; display: grid; place-items: center; color: var(--muted); font-size: 13px; }
+.cmp-tag { position: absolute; top: 6px; left: 6px; font-size: 10px; font-weight: 800; letter-spacing: .1em; background: rgba(16,24,39,.8); padding: 2px 8px; border-radius: 99px; color: var(--blue); }
+.cmp-meta { display: flex; flex-direction: column; gap: 2px; padding: 8px; font-size: 13px; }
+.cmp-sum { margin-top: 12px; font-size: 14px; }
+.gal-day { padding: 10px 0; border-bottom: 1px solid rgba(51,65,85,.6); }
+.gal-day:last-child { border-bottom: 0; }
+.gal-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 6px; }
+.gal-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.gal-th { position: relative; padding: 0; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; background: #0F172A; aspect-ratio: 3 / 4; cursor: pointer; display: grid; place-items: center; }
+.gal-th img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.gal-th span { position: absolute; bottom: 4px; left: 4px; font-size: 10px; background: rgba(16,24,39,.8); padding: 1px 6px; border-radius: 99px; color: var(--text); }
+.gal-th.none span { position: static; background: none; color: var(--muted); }
+
+/* ---- 記録カレンダー ---- */
+i.dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; vertical-align: 1px; background: #334155; }
+.k-w { background: var(--blue) !important; } .k-t { background: var(--purple) !important; } .k-m { background: var(--green) !important; } .k-s { background: var(--warn) !important; }
+.cal-streaks { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 13px; margin-top: 6px; }
+.cal-streaks b { font-size: 16px; }
+.cal-nav { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+.cal-nav b { font-size: 17px; }
+.cal-nav .icon-btn { font-size: 22px; padding: 2px 14px; }
+.cal-nav .icon-btn[disabled] { opacity: .3; }
+.cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.cal-wd { text-align: center; font-size: 11px; color: var(--muted); padding-bottom: 2px; }
+.cal-wd.sat { color: var(--blue); } .cal-wd.sun { color: var(--danger); }
+.cal-day { border: 1px solid transparent; background: #0F172A; border-radius: 10px; padding: 5px 2px 4px; min-height: 58px; display: flex; flex-direction: column; align-items: center; gap: 3px; cursor: pointer; color: var(--text); font: inherit; }
+.cal-day .n { font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.cal-day .dots { display: grid; grid-template-columns: repeat(4, 6px); gap: 2px; }
+.cal-day .dots i { width: 6px; height: 6px; border-radius: 50%; background: #253349; }
+.cal-day .gr { font-size: 11px; font-weight: 800; min-height: 14px; line-height: 14px; }
+.cal-day.today { border-color: var(--blue); }
+.cal-day.sel { background: rgba(124,192,232,.16); border-color: var(--blue); }
+.cal-day.fut { opacity: .3; cursor: default; }
+.g-ex { color: var(--green); } .g-good { color: var(--blue); } .g-imp { color: var(--warn); } .g-fail { color: var(--danger); }
+.gr-badge { font-size: 12px; font-weight: 800; border: 1px solid currentColor; padding: 1px 10px; border-radius: 99px; }
+.cal-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 11px; color: var(--muted); margin-top: 10px; }
+.cal-month { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 10px; }
+.cal-month > div { background: #0F172A; border-radius: 10px; padding: 6px 8px; display: flex; flex-direction: column; }
+.cal-month b { font-size: 18px; } .cal-month b small { font-size: 11px; color: var(--muted); font-weight: 600; }
+@media (max-width: 420px) { .cal-day { min-height: 52px; } .fig-top .seg button { padding: 6px 9px; font-size: 12px; } }

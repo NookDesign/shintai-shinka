@@ -24,9 +24,14 @@ const MIGRATIONS = [
     const t = db.createObjectStore('trainerLogs', { keyPath: 'id' });
     t.createIndex('date', 'date', { unique: false });
   },
+  // v3（PHASE 5）：身体写真（端末内のみ保存）。既存ストアには触れない。
+  (db) => {
+    const p = db.createObjectStore('photos', { keyPath: 'id' });
+    p.createIndex('date', 'date', { unique: false });
+  },
 ];
 export const DB_VERSION = MIGRATIONS.length;
-export const STORES = ['settings', 'weights', 'measurements', 'exercises', 'sessions', 'meals', 'mealTemplates', 'recovery', 'trainerLogs'];
+export const STORES = ['settings', 'weights', 'measurements', 'exercises', 'sessions', 'meals', 'mealTemplates', 'recovery', 'trainerLogs', 'photos'];
 
 let dbPromise;
 export function openDB() {

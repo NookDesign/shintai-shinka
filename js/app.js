@@ -1,9 +1,9 @@
 // 身体進化 — アプリ本体（ルーター・シェル）
 import { openDB, requestPersist } from './db.js';
-import { initDefaults } from './data.js';
+import { initDefaults, seedPhotos } from './data.js';
 import { h, esc } from './util.js';
 
-export const APP_VERSION = '0.2.3';
+export const APP_VERSION = '0.3.0';
 
 // status: ready=利用可 / partial=一部 / todo=未実装
 const ROUTES = [
@@ -135,6 +135,7 @@ window.addEventListener('hashchange', render);
     return;
   }
   render();
+  seedPhotos().catch(() => {}); // オフライン時は次回起動で再試行
   checkUpdate();
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkUpdate(); });
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('./sw.js').catch(() => {});

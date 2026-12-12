@@ -46,6 +46,22 @@ export async function initDefaults() {
   }
 }
 
+// 本人提供の身体写真（公開を本人が承認、2026-12-12）。1度だけ端末内の写真に登録。同じ日付・向きが既にあれば追加しない。
+const SEED_PHOTOS = [['2026-12-06', 'front', 'images/body/2026-12-06-front.jpg'], ['2026-12-10', 'front', 'images/body/2026-12-10-front.jpg']];
+export async function seedPhotos() {
+  if ((await db.get('settings', 'seededBodyPhotos')) != null) return;
+  const existing = await db.getAll('photos');
+  for (const [date, pose, url] of SEED_PHOTOS) {
+    if (existing.some((p) => p.date === date && p.pose === pose)) continue;
+    const res = await fetch(url, { cache: 'no-cache' });
+    if (!res.ok) throw new Error('写真を取得できません');
+    const blob = await res.blob();
+    const dataUrl = await new Promise((ok, ng) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = ng; r.readAsDataURL(blob); });
+    await db.put('photos', { date, pose, dataUrl, note: '本人提供の写真', source: 'photo' });
+  }
+  await db.setSetting('seededBodyPhotos', true);
+}
+
 export const getProfile = async () => ({ ...DEFAULT_PROFILE, ...(await db.getSetting('profile', {})) });
 export const getGoals = async () => (await db.getSetting('goals', [])).slice().sort((a, b) => (a.date || '9999').localeCompare(b.date || '9999'));
 

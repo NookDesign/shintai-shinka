@@ -4,12 +4,20 @@ import { h, esc, signed, fmt, jpDate, weekStart, addDays, today, avg } from '../
 import { periodChart } from '../charts.js';
 import { loadTrainerContext, weeklyCard } from '../trainerUI.js';
 
-export async function renderAnalysis(c) {
+export async function renderAnalysis(c, params = {}) {
+  if (params.tab === 'cal') {
+    c.appendChild(h(`<div class="page-head"><div><h1>成長分析</h1><p>記録カレンダー：毎日の記録と継続を確認</p></div></div>`));
+    c.appendChild(tabsEl('cal'));
+    const body = h('<div></div>'); c.appendChild(body);
+    await (await import('./calendar.js')).calendarTab(body, params);
+    return;
+  }
   const ws = await weightStats();
   const sessions = await db.getAll('sessions');
   const meals = await db.getAll('meals');
   const recs = await db.getAll('recovery');
   c.appendChild(h(`<div class="page-head"><div><h1>成長分析</h1><p>週単位で比較。データが足りない項目は「分析不可」と表示します</p></div></div>`));
+  c.appendChild(tabsEl('week'));
 
   const weekly = weeklyGroups(ws.list, (w) => w.weight);
   const chart = h('<div class="card"><h2><span>週間平均体重</span><span class="badge badge-pred">実測値から計算</span></h2><div class="pc"></div></div>');
@@ -49,4 +57,10 @@ export async function renderAnalysis(c) {
   const show = (wk) => holder.replaceChildren(weeklyCard(ctx, wk, { onNav: show }));
   show(weekStart(today()));
   c.appendChild(holder);
+}
+
+function tabsEl(cur) {
+  const seg = h(`<div class="seg tabs">${[['week', '週次分析'], ['cal', '記録カレンダー']].map(([id, l]) => `<button data-t="${id}" class="${id === cur ? 'active' : ''}">${l}</button>`).join('')}</div>`);
+  seg.querySelectorAll('button').forEach((b) => { b.onclick = () => { location.hash = b.dataset.t === 'cal' ? '#analysis?tab=cal' : '#analysis'; }; });
+  return seg;
 }

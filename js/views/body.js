@@ -16,9 +16,8 @@ export async function renderBody(c, params = {}) {
   c.appendChild(body);
   if (tab === 'weight') await weightTab(body);
   else if (tab === 'size') await sizeTab(body, params);
-  else body.appendChild(h(`<div class="card todo-box"><div class="ic">${tab === 'photo' ? '📷' : '🧍'}</div>
-    <h3>${tab === 'photo' ? '写真管理' : '身体イラスト（前面・背面）'} <span class="badge badge-todo">未実装・PHASE 5</span></h3>
-    <p class="muted">${tab === 'photo' ? '正面・側面・背面の写真を日付・体重と紐付けて保存し、2週間・1か月・3か月で比較できるようにします。' : '部位をタップすると、その部位の測定値・トレーニング履歴・成長グラフを表示します。'}</p></div>`));
+  else if (tab === 'figure') await (await import('./figure.js')).figureTab(body);
+  else if (tab === 'photo') await (await import('./photos.js')).photoTab(body);
 }
 
 async function weightTab(c) {
