@@ -17,9 +17,16 @@ const MIGRATIONS = [
     meals.createIndex('date', 'date', { unique: false });
     db.createObjectStore('mealTemplates', { keyPath: 'id' });
   },
+  // v2（PHASE 6・7）：睡眠・体調、トレーナーの判定履歴。既存ストアには触れない。
+  (db) => {
+    const r = db.createObjectStore('recovery', { keyPath: 'id' });
+    r.createIndex('date', 'date', { unique: false });
+    const t = db.createObjectStore('trainerLogs', { keyPath: 'id' });
+    t.createIndex('date', 'date', { unique: false });
+  },
 ];
 export const DB_VERSION = MIGRATIONS.length;
-export const STORES = ['settings', 'weights', 'measurements', 'exercises', 'sessions', 'meals', 'mealTemplates'];
+export const STORES = ['settings', 'weights', 'measurements', 'exercises', 'sessions', 'meals', 'mealTemplates', 'recovery', 'trainerLogs'];
 
 let dbPromise;
 export function openDB() {
@@ -30,7 +37,14 @@ export function openDB() {
       const db = req.result;
       for (let v = e.oldVersion; v < DB_VERSION; v++) MIGRATIONS[v](db, req.transaction);
     };
-    req.onsuccess = () => resolve(req.result);
+    // 別のタブが古い版で開いている場合：その旨を表示（待ち続けて固まらないように）
+    req.onblocked = () => { reject(new Error('別のタブで古いバージョンが開いています。他のタブを閉じてから再読み込みしてください。')); };
+    req.onsuccess = () => {
+      const db = req.result;
+      // 新しい版のアプリが更新しようとしたら、このページの接続を閉じて再読み込みする（データは消えない）
+      db.onversionchange = () => { db.close(); location.reload(); };
+      resolve(db);
+    };
     req.onerror = () => reject(req.error);
   });
   return dbPromise;

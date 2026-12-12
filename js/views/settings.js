@@ -3,6 +3,7 @@ import { getProfile, getGoals, exerciseMap } from '../data.js';
 import { h, esc, num, toast, jpDateFull, download, today, modal, confirmDialog } from '../util.js';
 import { SIZE_FIELDS } from '../forms.js';
 import { APP_VERSION, forceUpdate } from '../app.js';
+import { DEFAULT_TRAINER_SETTINGS, SETTING_LABELS } from '../trainer.js';
 
 export async function renderSettings(c) {
   const profile = await getProfile();
@@ -51,6 +52,23 @@ export async function renderSettings(c) {
   const cl = tc.querySelector('[data-a=c]'); if (cl) cl.onclick = async () => { await db.setSetting('trainingTimeGoalMin', null); rerender(c); };
   g.appendChild(tc);
 
+  // 専属トレーナーの判定基準
+  const tset = { ...DEFAULT_TRAINER_SETTINGS, ...((await db.getSetting('trainerSettings')) || {}) };
+  const trc = h(`<div class="card"><h2><span>トレーナーの判定基準</span><span class="badge badge-init">変更可</span></h2>
+    <p class="small muted">初期値は判定ルール仕様書の値です（タンパク質・睡眠6時間・頻度は研究や公的指針、その他は運用上の推測値）。変更は今日以降の判定に使われ、確定済みの過去の判定は書き換えません。</p>
+    <div class="tset">${Object.entries(SETTING_LABELS).map(([k, [l, u]]) => `<label>${l}<span class="small muted">（${u}）</span></label><input class="inp" type="number" inputmode="decimal" step="any" name="${k}" value="${tset[k]}">`).join('')}</div>
+    <div class="row" style="margin-top:10px"><button class="btn btn-primary" data-a="save">保存</button><button class="btn" data-a="reset">初期値に戻す</button></div>
+    <p class="small muted" style="margin-bottom:0">トレーナーの判定は記録に基づく目安で、医療的な診断ではありません。痛みや体調不良が続く場合は医療機関を受診してください。</p></div>`);
+  trc.querySelector('[data-a=save]').onclick = async () => {
+    const out = {};
+    for (const k of Object.keys(SETTING_LABELS)) { const v = num(trc.querySelector(`[name=${k}]`).value); if (v === null || v < 0) return toast(`${SETTING_LABELS[k][0]}を確認してください`, 'err'); out[k] = v; }
+    if (out.kcalMinPct > out.kcalAchievePct || out.proteinMinGPerKg > out.proteinTargetGPerKg || out.sleepMinH > out.sleepTargetH || out.paceMinPct > out.paceMaxPct) return toast('最低ラインが目標を上回っています', 'err');
+    if (out.evalHour > 24) return toast('時刻は0〜24で入力してください', 'err');
+    await db.setSetting('trainerSettings', out); toast('判定基準を保存しました');
+  };
+  trc.querySelector('[data-a=reset]').onclick = async () => { await db.setSetting('trainerSettings', { ...DEFAULT_TRAINER_SETTINGS }); toast('初期値に戻しました'); rerender(c); };
+  g.appendChild(trc);
+
   // バックアップ
   const days = lastBackup ? Math.floor((Date.now() - new Date(lastBackup)) / 86400000) : null;
   const bc = h(`<div class="card"><h2><span>バックアップ・復元</span></h2>
@@ -81,7 +99,7 @@ export async function renderSettings(c) {
 
   // 機能の状態
   g.appendChild(h(`<div class="card span2"><h2><span>機能の公開状況</span><span class="small muted">v${APP_VERSION} <button class="btn btn-sm" data-a="upd">最新版に更新</button></span></h2>
-    ${[['ホーム・体重記録・目標管理', 'ready'], ['体重グラフ・成長分析（基本）', 'ready'], ['筋トレ記録・種目管理・自己ベスト', 'ready'], ['身体サイズ記録', 'ready'], ['食事・栄養', 'ready'], ['身体イラスト・写真管理', 'todo'], ['睡眠・回復管理', 'todo'], ['専属トレーナー（本格版）・毎日/週次分析', 'partial'], ['成長ロードマップ・達成記録', 'todo']]
+    ${[['ホーム・体重記録・目標管理', 'ready'], ['体重グラフ・成長分析（基本）', 'ready'], ['筋トレ記録・種目管理・自己ベスト', 'ready'], ['身体サイズ記録', 'ready'], ['食事・栄養', 'ready'], ['身体イラスト・写真管理', 'todo'], ['睡眠・回復管理', 'ready'], ['専属トレーナー・毎日/週次分析', 'ready'], ['成長ロードマップ・達成記録', 'todo']]
       .map(([n, s]) => `<div class="kv"><span>${n}</span><span><span class="badge ${s === 'ready' ? 'badge-real' : s === 'partial' ? 'badge-est' : 'badge-todo'}">${s === 'ready' ? '利用可' : s === 'partial' ? '簡易版' : '未実装'}</span></span></div>`).join('')}
     <p class="small muted" style="margin-bottom:0">バッジの意味：<span class="badge badge-real">実測</span> 本人が測った値／<span class="badge badge-est">推定</span> 計算式などによる推定／<span class="badge badge-pred">予測・提案</span> 今後の見込み／<span class="badge badge-init">初期設定値</span> 設定した基準値</p></div>`));
   c.appendChild(g);
@@ -111,11 +129,13 @@ async function exportCSV() {
   const sessions = await db.getAll('sessions');
   const exMap = await exerciseMap();
   const meals = await db.getAll('meals');
+  const recs = await db.getAll('recovery');
   const parts = [
     '# 体重', lines([['日付', '体重kg', 'メモ'], ...weights.map((w) => [w.date, w.weight, w.note])]), '',
     '# 身体サイズ(cm)', lines([['日付', ...SIZE_FIELDS.map((f) => f.label), 'メモ'], ...meas.map((m) => [m.date, ...SIZE_FIELDS.map((f) => m[f.k]), m.note])]), '',
     '# 筋トレ', lines([['日付', '種目', '部位', 'セット', '重量kg', '回数', '時間(分)'], ...sessions.flatMap((s) => (s.entries || []).flatMap((e) => e.sets.map((st, i) => [s.date, exMap[e.exerciseId]?.name, exMap[e.exerciseId]?.part, i + 1, st.weight, st.reps, i === 0 ? s.durationMin : ''])))]), '',
-    '# 食事', lines([['日付', '区分', '名前', 'kcal', 'P', 'F', 'C', '値の種類'], ...meals.map((m) => [m.date, m.mealType, m.name, m.kcal, m.p, m.f, m.c, m.source === 'label' ? '食品表示' : m.source === 'estimate' ? '推定' : m.source])]),
+    '# 食事', lines([['日付', '区分', '名前', 'kcal', 'P', 'F', 'C', '値の種類'], ...meals.map((m) => [m.date, m.mealType, m.name, m.kcal, m.p, m.f, m.c, m.source === 'label' ? '食品表示' : m.source === 'estimate' ? '推定' : m.source])]), '',
+    '# 睡眠・体調', lines([['日付', '就寝', '起床', '夜の睡眠(分)', '仮眠(分)', '疲労', '筋肉痛', '筋肉痛の部位', '体調', '意欲', '痛み', '痛みの部位', '体調不良', 'メモ'], ...recs.map((r) => [r.date, r.bedTime, r.wakeTime, r.sleepMin, r.napMin, r.fatigue, r.soreness, (r.soreParts || []).join('・'), r.condition, r.motivation, r.pain ? 'あり' : '', (r.painParts || []).join('・'), r.sick ? 'あり' : '', r.note])]),
   ];
   download(`shintai-shinka-${today()}.csv`, '﻿' + parts.join('\r\n'), 'text/csv');
   toast('CSVを書き出しました');

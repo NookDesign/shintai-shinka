@@ -3,6 +3,9 @@ import { weightStats, requiredPace, monthlyStats, exerciseMap, personalBest, nut
 import { today, h, esc, fmt, signed, jpDate, jpDateFull, daysBetween } from '../util.js';
 import { weightForm, sizeForm } from '../forms.js';
 import { lineChart } from '../charts.js';
+import { loadTrainerContext, dailyCard, weeklyCard, defaultEvalDate } from '../trainerUI.js';
+import { recoveryForm } from './recovery.js';
+import { weekStart } from '../util.js';
 
 export async function renderHome(c) {
   const t = today();
@@ -12,6 +15,7 @@ export async function renderHome(c) {
   const exMap = await exerciseMap();
   const todaySessions = sessions.filter((s) => s.date === t);
   const todayMeas = await db.getByDate('measurements', t);
+  const todayRec = await db.getByDate('recovery', t);
   const nut = await nutritionForDate(t);
   const nutTargets = await db.getSetting('nutritionTargets', null);
   const pace = ws.nextGoal ? requiredPace(ws.latest ? ws.latest.weight : ws.profile.startWeight, ws.nextGoal) : null;
@@ -32,7 +36,9 @@ export async function renderHome(c) {
     <button data-a="weight"><span class="ic">⚖</span>体重</button>
     <button data-a="training"><span class="ic">🏋</span>筋トレ</button>
     <button data-a="meal"><span class="ic">🍚</span>食事</button>
+    <button data-a="sleep"><span class="ic">☾</span>睡眠・体調</button>
     <button data-a="size"><span class="ic">📏</span>身体測定</button></div>`);
+  quick.querySelector('[data-a=sleep]').onclick = async () => { if (await recoveryForm((await db.getByDate('recovery', t))[0] || null)) renderAgain(c); };
   quick.querySelector('[data-a=weight]').onclick = async () => { if (await weightForm()) renderAgain(c); };
   quick.querySelector('[data-a=size]').onclick = async () => { if (await sizeForm()) renderAgain(c); };
   quick.querySelector('[data-a=training]').onclick = () => { location.hash = '#training?new=1'; };
@@ -74,6 +80,7 @@ export async function renderHome(c) {
     ['体重記録', ws.latest && ws.latest.date === t],
     ['筋トレ', todaySessions.length > 0],
     ['食事記録', !!nut],
+    ['睡眠・体調', todayRec.length > 0],
     ['身体測定', todayMeas.length > 0],
   ];
   grid.appendChild(h(`<div class="card"><h2><span>今日の達成状況</span><span class="small">${checks.filter((x) => x[1]).length}/${checks.length}</span></h2>
@@ -93,31 +100,11 @@ export async function renderHome(c) {
     ${latestPB ? `<div class="label">${esc(latestPB.ex?.name || '種目')}</div><div class="value" style="font-size:26px">${latestPB.pb.maxWeight ? `${latestPB.pb.maxWeight}<small>kg × ${latestPB.pb.repsAtMax}回</small>` : `${latestPB.pb.repsAtMax}<small>回（自重）</small>`}</div><div class="sub">${jpDate(latestPB.pb.maxWeightDate)}</div>`
     : '<div class="value muted">—</div><div class="sub">筋トレを記録すると表示されます</div>'}</div>`));
 
-  // トレーナー（簡易版）
-  const msgs = trainerLines({ ws, t, sessions, pace, nut, nutTargets });
-  grid.appendChild(h(`<div class="card trainer span2"><div class="who">TRAINER ／ 今日の指示 <span class="badge badge-todo">簡易版・PHASE 7で本格化</span></div>
-    ${msgs.map((m) => `<p>${m}</p>`).join('')}
-    <div class="motto">NO PRESSURE, NO DIAMOND.</div></div>`));
+  // 専属トレーナー（毎日の評価・週次分析）
+  const ctx = await loadTrainerContext();
+  grid.appendChild(await dailyCard(ctx, defaultEvalDate(ctx)));
+  grid.appendChild(weeklyCard(ctx, weekStart(t), { compact: true }));
   c.appendChild(grid);
-}
-
-function trainerLines({ ws, t, sessions, pace, nut, nutTargets }) {
-  const out = [];
-  if (!ws.latest) out.push('体重の記録がゼロだ。測らなければ管理できない。まず今日の体重を記録しろ。');
-  else if (ws.latest.date !== t) out.push(`今日の体重が未記録。最終記録は${daysBetween(ws.latest.date, t)}日前だ。毎朝、同じ条件で測れ。`);
-  else out.push('今日の体重は記録済み。良い。この習慣を切らすな。');
-  if (ws.diffWeek !== null && pace !== null && pace > 0) {
-    if (ws.diffWeek >= pace) out.push(`前週比 ${signed(ws.diffWeek, 'kg')}。目標ペース（${signed(pace, 'kg/週', 2)}）を満たしている。結果で証明できている。`);
-    else out.push(`前週比 ${signed(ws.diffWeek, 'kg')}。必要ペース ${signed(pace, 'kg/週', 2)} に届いていない。食事量を1日+300kcal増やすことから始めろ。`);
-  }
-  const last = sessions[sessions.length - 1];
-  if (!last) out.push('筋トレの記録がまだない。最初の1回を記録して基準を作れ。');
-  else if (last.date === t) out.push('今日のトレーニング完了。記録した重量と回数が次回の基準になる。回復も練習の一部だ。');
-  else { const d = daysBetween(last.date, t); if (d >= 3) out.push(`最後のトレーニングから${d}日空いている。体調に問題がないなら、今日やれ。`); }
-  if (!nut) out.push('今日の食事が未記録。増量は食事で決まる。食べた物を記録しろ。');
-  else if (nutTargets?.p && nut.protein < nutTargets.p) out.push(`タンパク質が目標まで残り ${Math.round(nutTargets.p - nut.protein)}g。今日中に埋めろ。`);
-  out.push('痛みや体調不良があるなら無理はするな。それは言い訳ではなく判断だ。');
-  return out.map(esc);
 }
 
 function renderAgain(c) { c.innerHTML = ''; renderHome(c); }

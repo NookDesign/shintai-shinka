@@ -3,7 +3,7 @@ import { openDB, requestPersist } from './db.js';
 import { initDefaults } from './data.js';
 import { h, esc } from './util.js';
 
-export const APP_VERSION = '0.1.8';
+export const APP_VERSION = '0.2.0';
 
 // status: ready=利用可 / partial=一部 / todo=未実装
 const ROUTES = [
@@ -11,7 +11,7 @@ const ROUTES = [
   { id: 'body', label: '身体管理', ic: '⚖', mod: './views/body.js', fn: 'renderBody' },
   { id: 'training', label: '筋トレ', ic: '🏋', mod: './views/training.js', fn: 'renderTraining' },
   { id: 'meals', label: '食事・栄養', ic: '🍚', mod: './views/meals.js', fn: 'renderMeals', phase: 'PHASE 4' },
-  { id: 'recovery', label: '回復・体調', ic: '☾', todo: 'PHASE 6', desc: '睡眠時間・疲労感・筋肉痛・体調・トレーニング意欲の記録と、無理のない調整の提案。' },
+  { id: 'recovery', label: '回復・体調', ic: '☾', mod: './views/recovery.js', fn: 'renderRecovery' },
   { id: 'analysis', label: '成長分析', ic: '📈', mod: './views/analysis.js', fn: 'renderAnalysis' },
   { id: 'roadmap', label: '成長ロードマップ', ic: '🗺', todo: 'PHASE 8', desc: '基礎づくり → 筋肥大 → 筋力向上 → 仕上げ → 最終目標達成 の段階別カード。' },
   { id: 'achievements', label: '達成記録', ic: '🏆', todo: 'PHASE 8', desc: '55kg・60kg・65kg・70kg のマイルストーン、筋力・習慣の達成記録と演出。' },
