@@ -32,7 +32,7 @@ export async function renderCoach(c, params = {}) {
     if (d !== t && d !== addDays(t, -1)) card.querySelector('.tday')?.insertAdjacentHTML('afterbegin', `<button class="active">${jpDate(d)}</button>`);
     dayHolder.replaceChildren(card);
   };
-  await showDay(params.date && params.date <= t ? params.date : defaultEvalDate(ctx));
+  await showDay(params.date && params.date <= t ? params.date : t);
 
   // 2. 筋トレ指導
   c.appendChild(trainingCoach(ctx, t));

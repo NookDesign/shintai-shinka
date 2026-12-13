@@ -122,7 +122,7 @@ export async function renderHome(c) {
   // 専属トレーナー（毎日の評価・週次分析）
   grid.appendChild(checksCard);
   const ctx = await loadTrainerContext();
-  const dc = await dailyCard(ctx, defaultEvalDate(ctx));
+  const dc = await dailyCard(ctx, t); // 本人要望：基本は今日を表示（昨日はボタンで切替）
   dc.insertAdjacentHTML('beforeend', '<p class="small" style="margin:8px 0 0"><a href="#coach?tab=eval">コーチ画面で筋トレ指導・評価の履歴を見る →</a>　<a href="#coach?tab=chat">コーチに相談する →</a></p>');
   dc.classList.add('full');
   grid.appendChild(dc);
