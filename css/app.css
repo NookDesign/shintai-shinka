@@ -792,3 +792,5 @@ input, select, textarea { font-size: max(16px, 1em); }
 .ov-list .kv span:first-child { min-width: 0; overflow-wrap: anywhere; }
 .ov-list .kv span:last-child { white-space: nowrap; flex: 0 0 auto; }
 .ov-goal + .ov-goal { margin-top: 4px; }
+/* 幅の狭いiPhone（320px前後）で食事の切り替えボタンがはみ出さないように */
+@container main (max-width: 340px) { .main .ml-quick { grid-template-columns: minmax(0, 1fr); } }

@@ -4,7 +4,7 @@
 import { rows, saveRow, removeRow } from '../rebuild.js';
 import { h, esc, today, addDays, jpDate, toast, modal, confirmDialog, parseDate } from '../util.js';
 
-const TABS = [['life', '生活スケジュール'], ['today', '今日'], ['tasks', 'タスク'], ['events', '予定'], ['habits', '習慣']];
+const TABS = [['life', '生活スケジュール'], ['today', '今日'], ['tasks', 'タスク'], ['events', '予定'], ['habits', '習慣'], ['log', '時間の記録']];
 const PRIORITY = { 1: '高', 2: '中', 3: '低' };
 const REPEAT_LABEL = { daily: '毎日', weekdays: '平日', weekly: '毎週', biweekly: '隔週', monthly: '毎月', days: 'N日ごと', weeks: 'N週ごと' };
 const DOW = ['月', '火', '水', '木', '金', '土', '日'];
@@ -74,6 +74,7 @@ export async function renderTime(c, params = {}) {
   else if (tab === 'tasks') tasksTab(body, d, params);
   else if (tab === 'events') eventsTab(body, d);
   else if (tab === 'habits') habitsTab(body, d);
+  else if (tab === 'log') await logTab(body, params);
 }
 
 // ---------- 今日 ----------
@@ -304,3 +305,84 @@ export async function timeHomeData() {
   };
 }
 export { timeLabel };
+
+// ---------- 時間の記録（REBUILD の time_logs と同じ表。事業作業・筋トレは各画面の記録を合計に表示するだけ） ----------
+const hm = (min) => (min >= 60 ? `${Math.floor(min / 60)}時間${min % 60 ? `${min % 60}分` : ''}` : `${min}分`);
+async function logTab(body, params) {
+  const { DOMAINS } = await import('../lifeDesign.js');
+  const db = await import('../db.js');
+  const { weekStart } = await import('../util.js');
+  const [logs, cats, bizLogs, sessions] = await Promise.all([rows('time_logs'), rows('categories'), db.getSetting('bizLogs', []), db.getAll('sessions')]);
+  const tcats = cats.filter((x) => x.kind === 'time');
+  const catName = Object.fromEntries(cats.map((x) => [x.id, x.name]));
+  const ws = /^\d{4}-\d{2}-\d{2}$/.test(params.w || '') ? params.w : weekStart(today());
+  const we = addDays(ws, 6);
+  const inW = (d) => d >= ws && d <= we;
+  const tot = {};
+  const add = (code, min, src) => { if (!(min > 0)) return; (tot[code] ||= { min: 0, src: new Set() }).min += min; tot[code].src.add(src); };
+  for (const l of logs) if (inW(l.date)) add(l.domain_code, Number(l.minutes) || 0, '時間の記録');
+  for (const l of bizLogs) if (inW(l.date)) add('BUSINESS', Number(l.min) || 0, '事業作業');
+  for (const x of sessions) if (inW(x.date) && x.durationMin) add('BODY', Number(x.durationMin) || 0, '筋トレ');
+  const all = Object.values(tot).reduce((a, x) => a + x.min, 0);
+
+  const nav = h(`<div class="row" style="margin-bottom:12px;gap:8px;align-items:center;flex-wrap:wrap;row-gap:8px"><button class="btn btn-sm" data-k="-7" aria-label="前の週">←</button><b style="white-space:nowrap">${jpDate(ws)}〜${jpDate(we)}</b><button class="btn btn-sm" data-k="7" aria-label="次の週">→</button><span style="flex:1"></span><button class="btn btn-sm btn-primary" data-a="add">＋ 記録</button></div>`);
+  nav.querySelectorAll('[data-k]').forEach((b) => { b.onclick = () => { location.hash = `#schedule?tab=log&w=${addDays(ws, Number(b.dataset.k))}`; }; });
+  nav.querySelector('[data-a=add]').onclick = () => logForm(null, tcats, DOMAINS);
+  body.appendChild(nav);
+
+  const g = h('<div class="grid g2"></div>');
+  g.appendChild(h(`<div class="card"><h2><span>この週の時間（分野別）</span><span class="small muted">合計 ${all ? hm(all) : '—'}</span></h2>
+    ${all ? DOMAINS.filter(([c]) => tot[c]).map(([c, n, col]) => `<div class="kv"><span><span style="color:${col}">●</span> ${esc(n)}<br><span class="small muted">${[...tot[c].src].join('・')}</span></span><span>${hm(tot[c].min)}</span></div>`).join('')
+      : '<p class="muted small">この週の記録はありません。</p>'}
+    <p class="small muted" style="margin:8px 0 0">事業の作業時間は「生活スケジュール」の事業作業、筋トレは筋トレの記録（所要時間）から合計しています。ここで同じ時間を重ねて入れないでください。</p></div>`));
+  const list = logs.slice().sort((a, b) => b.date.localeCompare(a.date) || String(b.created_at).localeCompare(String(a.created_at)));
+  const card = h(`<div class="card"><h2><span>記録の一覧</span><span class="small muted">${list.length}件</span></h2><div class="list"></div></div>`);
+  const ul = card.querySelector('.list');
+  if (!list.length) ul.innerHTML = '<p class="muted small">まだ記録がありません。読書・勉強・家事など、事業と筋トレ以外に使った時間を残せます。</p>';
+  for (const l of list.slice(0, 50)) {
+    const dn = DOMAINS.find(([c]) => c === l.domain_code);
+    const li = h(`<div class="li" style="cursor:pointer"><div class="grow"><div class="t">${esc(catName[l.category_id] || '分類なし')}</div><div class="s">${esc(jpDate(l.date))}・${esc(dn ? dn[1] : l.domain_code)}${l.note ? `・${esc(l.note)}` : ''}</div></div><div class="v">${hm(Number(l.minutes) || 0)}</div></div>`);
+    li.onclick = () => logForm(l, tcats, DOMAINS);
+    ul.appendChild(li);
+  }
+  if (list.length > 50) card.appendChild(h('<p class="small muted" style="margin:8px 0 0">新しい順に50件を表示しています。</p>'));
+  g.appendChild(card);
+  body.appendChild(g);
+}
+
+async function logForm(l, tcats, DOMAINS) {
+  const doms = DOMAINS.filter(([c]) => c !== 'BUSINESS' || l?.domain_code === 'BUSINESS');
+  const body = h(`<div>
+    <div class="field"><label>日付</label><input type="date" name="date" value="${esc(l?.date || today())}"></div>
+    <div class="field"><label>分野</label><select name="dom">${doms.map(([c, n]) => `<option value="${c}" ${c === (l?.domain_code || 'MIND') ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></div>
+    <div class="field"><label>何をしたか</label><select name="cat">${tcats.map((x) => `<option value="${esc(x.id)}" ${x.id === l?.category_id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}<option value="__new" ${tcats.length ? '' : 'selected'}>＋ 新しく作る</option></select></div>
+    <div class="field" data-new><label>新しい項目の名前（例：読書、勉強、家事）</label><input name="newcat" maxlength="30"></div>
+    <div class="field"><label>時間（分）</label><input type="number" inputmode="numeric" name="min" min="1" max="1440" value="${l?.minutes ?? ''}"></div>
+    <div class="field"><label>メモ（任意）</label><input name="note" value="${esc(l?.note || '')}"></div>
+    ${l ? '' : '<p class="small muted">事業の作業時間は「生活スケジュール」の事業作業から、筋トレは筋トレの記録から入れてください（同じ時間を二重に入れないため、ここでは事業を選べません）。</p>'}
+  </div>`);
+  const f = (n) => body.querySelector(`[name=${n}]`).value;
+  const sync = () => { body.querySelector('[data-new]').style.display = f('cat') === '__new' ? '' : 'none'; };
+  body.querySelector('[name=cat]').onchange = sync; sync();
+  const actions = [{ label: 'キャンセル', value: false }];
+  if (l) actions.push({ label: '削除', cls: 'btn-ghost', value: 'del' });
+  actions.push({ label: '保存', cls: 'btn-primary', onClick: async () => {
+    const min = Math.round(Number(f('min')));
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(f('date'))) { toast('日付を入力してください', 'err'); return false; }
+    if (!(min >= 1 && min <= 1440)) { toast('時間は1〜1440分で入力してください', 'err'); return false; }
+    let cat = f('cat');
+    if (cat === '__new') {
+      const name = f('newcat').trim();
+      if (!name) { toast('項目の名前を入力してください', 'err'); return false; }
+      const ex = tcats.find((x) => x.name === name);
+      cat = ex ? ex.id : (await saveRow('categories', { kind: 'time', name, cost_type: null, domain_code: f('dom'), color: null, sort: tcats.length, archived_at: null })).id;
+    }
+    await saveRow('time_logs', { source: 'manual', deleted_at: null, ...(l || {}), date: f('date'), domain_code: f('dom'), category_id: cat, minutes: min, note: f('note').trim() || null });
+    toast('保存しました'); rerender(); return true;
+  } });
+  const r = await modal({ title: l ? '時間の記録を編集' : '時間を記録', body, draftKey: l ? null : 'time-log-new', actions });
+  if (r === 'del') {
+    if (!(await confirmDialog('記録を削除', 'この時間の記録を削除します。', '削除'))) return;
+    await removeRow('time_logs', l); toast('削除しました'); rerender();
+  }
+}

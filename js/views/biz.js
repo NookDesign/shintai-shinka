@@ -130,7 +130,7 @@ async function money(c, ctx) {
   const m = /^\d{4}-\d{2}$/.test(params.m || '') ? params.m : thisMonth();
   const s = scope(d, bizId);
   const ms = monthSummary(s, m);
-  const nav = h(`<div class="row" style="margin-bottom:14px;gap:8px;align-items:center;flex-wrap:nowrap"><button class="btn btn-sm" data-k="-1" aria-label="前の月">←</button><b style="font-size:17px;white-space:nowrap">${ymJp(m)}</b><button class="btn btn-sm" data-k="1" aria-label="次の月">→</button>
+  const nav = h(`<div class="row" style="margin-bottom:14px;gap:8px;align-items:center;flex-wrap:wrap;row-gap:8px"><button class="btn btn-sm" data-k="-1" aria-label="前の月">←</button><b style="font-size:17px;white-space:nowrap">${ymJp(m)}</b><button class="btn btn-sm" data-k="1" aria-label="次の月">→</button>
     <span style="flex:1"></span><button class="btn btn-sm btn-primary" data-a="sale">＋売上</button><button class="btn btn-sm" data-a="exp">＋経費</button></div>`);
   nav.querySelectorAll('[data-k]').forEach((b) => { b.onclick = () => { location.hash = `#biz?tab=money&m=${ymAdd(m, Number(b.dataset.k))}`; }; });
   nav.querySelector('[data-a=sale]').onclick = async () => { if (await saleEntry(ctx)) ctx.rerender(); };

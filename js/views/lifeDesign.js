@@ -5,7 +5,7 @@ import { refresh } from '../app.js';
 import { weightStats } from '../data.js';
 import {
   DOMAINS, domainOf, LIFE_TEXTS, WISH_CAT_LABEL, loadLife, horizonOf, goalProgress, milestoneProgress, wishProgress,
-  normalizeStart, periodLabel, periodEnd, saveLifeText, saveMilestone, saveCondition, saveGoal, saveCheckin, saveWish, ensureWishCats, removeRow,
+  normalizeStart, periodLabel, periodEnd, saveLifeText, saveMilestone, saveCondition, saveGoal, saveCheckin, saveWish, ensureWishCats, removeRow, saveRow,
 } from '../lifeDesign.js';
 
 const TABS = [['top', '全体'], ['vision', 'ビジョン・理念'], ['goals', '目標'], ['big', 'BIG GOALS'], ['plan', '将来の計画']];
@@ -396,9 +396,73 @@ function renderPlan(c, L) {
   }
   if (noDate.length) tl.appendChild(h(`<div style="margin-top:10px"><div class="ld-year" style="color:var(--muted)">期限なし</div><div class="list">${noDate.map((w) => `<div class="li"><div class="grow"><div class="t">${esc(w.title)}</div><div class="s">BIG GOALS${w.target_age ? `・${w.target_age}歳までに` : ''}</div></div></div>`).join('')}</div></div>`));
   g.appendChild(tl);
-  g.appendChild(h(`<div class="card full"><h2><span>これまでの出来事</span><span class="small muted">${L.events.length}件</span></h2>
-    ${L.events.length ? `<div class="list">${L.events.slice(0, 30).map((e) => `<div class="li"><div class="grow"><div class="t">${esc(e.title)}</div><div class="s">${esc(jpDateFull(e.date))}・${esc(EV_CAT[e.category] || 'その他')}${e.memory ? `・${esc(e.memory)}` : ''}</div></div></div>`).join('')}</div>${L.events.length > 30 ? `<p class="ld-note">新しい順に30件を表示しています。</p>` : ''}`
-      : '<div class="empty">REBUILDの年表を取り込むと、ここに表示されます。</div>'}
-    <p class="ld-note">REBUILDの年表（人生の出来事）を表示しています。この画面での追加・編集は準備中です。</p></div>`));
+  g.appendChild(eventsCard(L));
   c.appendChild(g);
+}
+
+// ---------------- 年表（これまでの出来事）— REBUILD の life_events と同じ形で保存 ----------------
+function eventsCard(L) {
+  const all = L.events; // 新しい順
+  let shown = 30;
+  const card = h(`<div class="card full"><h2><span>年表（これまでの出来事）</span><button class="btn btn-sm" data-a="add">＋ 出来事</button></h2><div class="ev-body"></div>
+    <p class="ld-note">人生の大切な出来事を日付つきで残せます。BIG GOALSの達成から作られた出来事は、カテゴリーを変えられません。</p></div>`);
+  card.querySelector('[data-a=add]').onclick = () => editEvent(null, L);
+  const body = card.querySelector('.ev-body');
+  const draw = () => {
+    body.innerHTML = '';
+    if (!all.length) { body.appendChild(h('<div class="empty">まだ出来事がありません。「＋ 出来事」から追加できます（REBUILDの年表を取り込んだ場合もここに表示されます）。</div>')); return; }
+    const list = all.slice(0, shown);
+    const byYear = list.reduce((m, e) => ((m[e.date.slice(0, 4)] = m[e.date.slice(0, 4)] || []).push(e), m), {});
+    for (const y of Object.keys(byYear).sort().reverse()) {
+      const wrap = h(`<div style="margin-top:10px"><div class="ld-year">${y}年</div><div class="list"></div></div>`);
+      for (const e of byYear[y]) {
+        const li = h(`<div class="li" style="cursor:pointer"><div class="grow"><div class="t">${esc(e.title)}</div>
+          <div class="s">${esc(jpDateFull(e.date))}・${esc(EV_CAT[e.category] || 'その他')}</div>
+          ${e.detail ? `<div class="s" style="white-space:pre-wrap">${esc(e.detail)}</div>` : ''}${e.memory ? `<div class="s" style="white-space:pre-wrap">思い出：${esc(e.memory)}</div>` : ''}</div>
+          <span class="small muted">編集</span></div>`);
+        li.onclick = () => editEvent(e, L);
+        wrap.querySelector('.list').appendChild(li);
+      }
+      body.appendChild(wrap);
+    }
+    if (all.length > shown) {
+      const more = h(`<button class="btn btn-sm" style="margin-top:10px">さらに表示（残り${all.length - shown}件）</button>`);
+      more.onclick = () => { shown += 30; draw(); };
+      body.appendChild(more);
+    }
+  };
+  draw();
+  return card;
+}
+
+async function editEvent(e, L) {
+  const isWish = e?.category === 'wish';
+  const cats = Object.entries(EV_CAT).filter(([k]) => k !== 'wish');
+  const ms = L.long.filter((m) => m.status !== 'dropped' || m.id === e?.milestone_id);
+  const body = h(`<div>
+    <div class="field"><label>日付</label><input type="date" name="date" value="${esc(e?.date || today())}"></div>
+    <div class="field"><label>出来事（100文字まで）</label><input name="title" maxlength="100" value="${esc(e?.title || '')}"></div>
+    <div class="field"><label>カテゴリー</label>${isWish ? `<input value="${esc(EV_CAT.wish)}" disabled>` : `<select name="cat">${cats.map(([k, l]) => `<option value="${k}" ${k === (e?.category || 'important') ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`}</div>
+    <div class="field"><label>内容（任意）</label><textarea name="detail" rows="3">${esc(e?.detail || '')}</textarea></div>
+    <div class="field"><label>思い出・感じたこと（任意）</label><textarea name="memory" rows="3">${esc(e?.memory || '')}</textarea></div>
+    ${ms.length ? `<div class="field"><label>関係する長期目標（任意）</label><select name="ms"><option value="">なし</option>${ms.map((m) => `<option value="${esc(m.id)}" ${m.id === e?.milestone_id ? 'selected' : ''}>${esc(m.title)}</option>`).join('')}</select></div>` : ''}
+  </div>`);
+  const f = (n) => body.querySelector(`[name=${n}]`)?.value ?? '';
+  const actions = [{ label: 'キャンセル', value: false }];
+  if (e) actions.push({ label: '削除', cls: 'btn-ghost', value: 'del' });
+  actions.push({ label: '保存', cls: 'btn-primary', onClick: async () => {
+    const title = f('title').trim(), date = f('date');
+    if (!title) { toast('出来事を入力してください', 'err'); return false; }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) { toast('日付を入力してください', 'err'); return false; }
+    await saveRow('life_events', { wish_id: null, milestone_id: null, archived_at: null, ...(e || {}), date, title: title.slice(0, 100),
+      category: isWish ? 'wish' : f('cat'), detail: f('detail').trim() || null, memory: f('memory').trim() || null,
+      milestone_id: ms.length ? (f('ms') || null) : (e?.milestone_id ?? null) });
+    toast('保存しました'); refresh();
+    return true;
+  } });
+  const r = await modal({ title: e ? '出来事を編集' : '出来事を追加', body, draftKey: e ? null : 'life-event-new', actions });
+  if (r === 'del') {
+    if (!(await confirmDialog('出来事を削除', `「${e.title}」を年表から外します（記録は端末に残ります）。`))) return;
+    await saveRow('life_events', { ...e, archived_at: new Date().toISOString() }); toast('削除しました'); refresh();
+  }
 }
