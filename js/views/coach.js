@@ -4,7 +4,7 @@ import { BODY_PARTS, lastRecord, suggestNext, setRpe } from '../data.js';
 import { h, esc, today, addDays, jpDate, weekStart, daysBetween } from '../util.js';
 import { evaluateDay, trainingOfDay, settingsFor, GRADE_LABEL } from '../trainer.js';
 import { loadTrainerContext, dailyCard, weeklyCard, defaultEvalDate } from '../trainerUI.js';
-import { answer, looksLikeQuestion, QUICK, GREETING, CHAT_KEY, CHAT_MAX } from '../coachChat.js';
+import { answer, looksLikeQuestion, QUICK_GROUPS, GREETING, CHAT_KEY, CHAT_MAX, proactive } from '../coachChat.js';
 import { extractRecords, saveRecords } from '../chatRecords.js';
 
 const gradeCls = { excellent: 'green', good: 'blue', improve: 'warn', fail: 'red', na: 'muted', pending: 'muted' };
@@ -122,7 +122,8 @@ async function renderChat(c) {
   const wrap = h(`<div class="chat section-gap">
     <div class="chat-log"></div>
     <div class="chat-compose">
-      <div class="chat-quick">${QUICK.map((x, i) => `<button type="button" class="chip" data-q="${i}">${esc(x.label)}</button>`).join('')}</div>
+      <div class="chat-cats">${QUICK_GROUPS.map((g, i) => `<button type="button" class="chip ${i === 0 ? 'active' : ''}" data-g="${i}">${esc(g.label)}</button>`).join('')}</div>
+      <div class="chat-quick"></div>
       <form class="chat-form"><input name="q" type="text" enterkeyhint="send" autocomplete="off" placeholder="コーチに質問する" maxlength="200"><button class="chat-send" aria-label="送信"><svg viewBox="0 0 24 24"><path d="M4 12l16-8-6 16-2.5-6.5z"/></svg></button></form>
     </div>
     <p class="small muted chat-foot">会話はこの端末にだけ保存（最新${CHAT_MAX}件）。履歴はマイページから消せます。</p></div>`);
@@ -206,6 +207,22 @@ async function renderChat(c) {
   });
   const form = wrap.querySelector('.chat-form');
   form.onsubmit = (e) => { e.preventDefault(); const v = form.q.value; form.q.value = ''; ask(v); };
-  wrap.querySelectorAll('[data-q]').forEach((b) => { b.onclick = () => ask(QUICK[Number(b.dataset.q)].q); });
+  const quickBox = wrap.querySelector('.chat-quick');
+  const showGroup = async (gi) => {
+    wrap.querySelectorAll('[data-g]').forEach((b) => b.classList.toggle('active', Number(b.dataset.g) === gi));
+    quickBox.innerHTML = QUICK_GROUPS[gi].qs.map((q) => `<button type="button" class="chip" data-qq="${esc(q)}">${esc(q)}</button>`).join('');
+    quickBox.querySelectorAll('[data-qq]').forEach((b) => { b.onclick = () => ask(b.dataset.qq); });
+    await db.setSetting('coachQuickGroup', gi);
+  };
+  wrap.querySelectorAll('[data-g]').forEach((b) => { b.onclick = () => showGroup(Number(b.dataset.g)); });
+  showGroup(Math.min(QUICK_GROUPS.length - 1, Number(await db.getSetting('coachQuickGroup', 0)) || 0));
+  // 先回りの提案：1日1回、記録から直したいことが見つかった時だけ
+  if ((await db.getSetting('coachProactiveDate', null)) !== today()) {
+    try {
+      const res = await proactive();
+      await db.setSetting('coachProactiveDate', today());
+      if (res.length && !busy) { busy = true; if (!log.length) log.push(...GREETING.map((g) => ({ role: 'coach', ...g, at: new Date().toISOString() }))); draw(); await coachSay(res); await save(); busy = false; }
+    } catch (e) { console.error(e); busy = false; }
+  }
 
 }

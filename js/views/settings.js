@@ -29,6 +29,12 @@ export async function renderSettings(c) {
   };
   g.appendChild(pf);
 
+  // 生活スケジュール（4/30まで）
+  const lf = h(`<div class="card"><h2><span>生活スケジュール</span><a href="#schedule" class="small">週間を見る</a></h2>
+    <p class="small muted" style="margin-top:0">起床・本業・事業作業の目標・就寝目安・週4/週5の基本回数。</p><button class="btn">基本設定を変更</button></div>`);
+  lf.querySelector('button').onclick = async () => { const { lifeSettingsForm } = await import('./schedule.js'); await lifeSettingsForm(); };
+  g.appendChild(lf);
+
   // 目標
   const gc = h(`<div class="card"><h2><span>体重目標</span><button class="btn btn-sm" data-a="add">＋ 追加</button></h2><div class="list"></div>
     <p class="small muted" style="margin-bottom:0">70kgは通過点。達成後も新しい目標を追加して使い続けられます。</p></div>`);

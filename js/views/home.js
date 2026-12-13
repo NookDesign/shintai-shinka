@@ -8,6 +8,7 @@ import { recoveryForm } from './recovery.js';
 import { weekStart } from '../util.js';
 import { getPlan, planDay, isTrainingDay, weekReport } from '../plan.js';
 import { todayCards } from '../todayMenu.js';
+import { lifeHomeCards } from './schedule.js';
 
 export async function renderHome(c) {
   const t = today();
@@ -52,6 +53,12 @@ export async function renderHome(c) {
   // 今日のメニュー（選択・記録へ）と筋肉痛・疲労の身体マップ
   const tc = await todayCards({ compact: matchMedia('(max-width: 600px)').matches, summary: true }) // iPhoneはコンパクト（1画面に収める）、iPadは従来表示（本人指定）;
 
+  // 生活スケジュール（①今日の予定 ②筋トレ ③事業 ④睡眠・体重）
+  const life = await lifeHomeCards(() => renderAgain(c));
+  const lg = h('<div class="grid home-grid life-grid"></div>');
+  lg.appendChild(life.cards[0]); lg.appendChild(tc.menu); lg.appendChild(life.cards[1]); lg.appendChild(life.cards[2]);
+  c.appendChild(lg);
+
   const L = ws.latest;
   const grid = h('<div class="grid home-grid"></div>');
   grid.appendChild(h(`<div class="card hero home-hero stat">
@@ -65,7 +72,7 @@ export async function renderHome(c) {
       </div><div class="mini-chart section-gap"></div>`
     : `<div class="value muted">—</div><p class="muted small">まだ体重の実測記録がありません。上の「体重」から最初の記録をつけましょう。<br>開始体重 ${fmt(ws.profile.startWeight, 'kg')} は初期設定値（実測記録ではありません）。</p>`}
   </div>`));
-  grid.appendChild(tc.menu); grid.appendChild(tc.sore); // 体重と目標の間（本人指定）
+  grid.appendChild(tc.sore); // 体重と目標の間（本人指定）
   if (L) lineChart(grid.querySelector('.mini-chart'), { points: ws.list.slice(-30).map((w) => ({ date: w.date, value: w.weight })), unit: 'kg', height: 120 });
 
   const fg = ws.finalGoal, ng = ws.nextGoal;
@@ -102,7 +109,7 @@ export async function renderHome(c) {
     <div class="value">${month.count}<small>回</small></div>
     <div class="sub">総ボリューム ${Math.round(month.volume).toLocaleString()}kg</div>
     <div class="sub">${lastSession ? `前回：${jpDate(lastSession.date)}` : 'まだ記録がありません'}</div>
-    <div class="sub">今週 <b>${wkr.count}</b> / ${plan.weeklyTarget}回・今日：${isTrainingDay(tdp) ? `<a href="#training">${esc(tdp.title)}</a>` : esc(tdp.title)}</div></div>`));
+    <div class="sub">今週 <b>${wkr.count}</b> / ${life.week.mode}回（週4〜5回）・今日：${isTrainingDay(tdp) ? `<a href="#training">${esc(tdp.title)}</a>` : esc(tdp.title)}</div></div>`));
 
   mini.appendChild(h(`<div class="card stat"><h2><span>食事・栄養（今日）</span><a href="#meals" class="small">記録へ</a></h2>
     ${nut ? `<div class="value">${Math.round(nut.kcal)}<small>kcal</small></div><div class="sub">タンパク質 ${fmt(nut.protein, 'g', 0)}${nutTargets?.p ? ` / 目標 ${nutTargets.p}g${nutTargets.estimated ? " <span class=\"badge badge-est\">推定</span>" : ""}` : ''}・${nut.count}件</div>`
