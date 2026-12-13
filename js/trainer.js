@@ -87,7 +87,7 @@ export function buildContext(raw, now = new Date()) {
     recoveryBy: Object.fromEntries(raw.recovery.map((r) => [r.date, r])), measurements: raw.measurements || [], exMap, templates: raw.templates || [],
     targets: raw.settings.nutritionTargets || null, complete: raw.settings.mealDayComplete || {}, habits: raw.settings.mealHabitTargets || { riceMin: 4, riceMax: 5, proteinTimes: 3 },
     goals: (raw.settings.goals || []).slice().sort((a, b) => (a.date || '9999').localeCompare(b.date || '9999')),
-    profile: raw.settings.profile || {}, ts, logs,
+    profile: raw.settings.profile || {}, ts, logs, plan: raw.settings.trainingPlan || null,
   };
 }
 export const settingsFor = (ctx, date) => ({ ...ctx.ts, ...(ctx.logs[date]?.settings || {}) });
@@ -279,7 +279,9 @@ function dayText(ctx, r) {
   const nones = [['kcal', '食事'], ['sleep', '睡眠']].filter(([k]) => it[k].status === 'none').map(([, l]) => l);
   if (it.protein.status === 'none' && it.kcal.status !== 'none') nones.push('タンパク質');
   if (nones.length) short.push(`${nones.join('・')}が未記録。判定から外している。`);
-  if (!tr.trained && tr.gap !== null && tr.gap >= r.settings.freqGapDays) short.push(`最後の筋トレから${tr.gap}日空いている（${jpShort(tr.lastBefore)}）。週2〜3回が最低ライン。`);
+  const pd = planDayOf(ctx, r.date);
+  if (pd && !tr.trained && r.final && !safety.length) short.push(`今日は計画上「${pd.title}」の日だが未実施。翌日に詰め込まず、次の予定日に予定どおりやる。`);
+  if (!tr.trained && tr.gap !== null && tr.gap >= r.settings.freqGapDays) short.push(`最後の筋トレから${tr.gap}日空いている（${jpShort(tr.lastBefore)}）。${ctx.plan ? `計画は週${ctx.plan.weeklyTarget}回（最低${ctx.plan.weeklyMin}回）。` : '週2〜3回が最低ライン。'}`);
   if (!tr.trained && tr.gap === null && !ctx.sessions.length) short.push('筋トレの記録がまだない。最初の1回で基準を作る。');
   for (const e of tr.entries) if (e.stall) short.push(`${e.name}が${r.settings.stallCount}回連続で伸びていない（停滞）。`);
   for (const e of tr.entries) if (e.status === 'down') short.push(`${e.name}が前回より後退（${e.prev.topW}kg 合計${e.prev.reps}回 → ${e.cur.topW}kg 合計${e.cur.reps}回）。`);
@@ -327,6 +329,12 @@ function dayText(ctx, r) {
   return { good, short, actions, tomorrow, one };
 }
 const tg = (ctx) => ctx.targets;
+// 計画上の筋トレ日（休息日・計画なし・計画採用前は null）
+function planDayOf(ctx, date) {
+  const P = ctx.plan; if (!P || date < (P.adoptedAt || date)) return null;
+  const d = P.days?.[parseDate(date).getDay()];
+  return d && !d.rest && (d.items || []).length ? d : null;
+}
 const settingsH = (h) => `${h}時間`;
 const jpShort = (s) => { const d = parseDate(s); return `${d.getMonth() + 1}/${d.getDate()}`; };
 
@@ -403,13 +411,20 @@ export function evaluateWeek(ctx, wkStart) {
   if (prs) good.push(`自己ベスト更新 ${prs}回。`);
   if (K && nd.length && kcalOkDays >= 5) good.push(`カロリー達成 ${kcalOkDays}/${nd.length}日。`);
   if (pTarget && nd.length && pOkDays >= 5) good.push(`タンパク質達成 ${pOkDays}/${nd.length}日。`);
-  if (trainDays >= 2) good.push(`筋トレ ${trainDays}回。`);
+  const P = ctx.plan && wkStart >= (ctx.plan.adoptedAt || wkStart) ? ctx.plan : null; // 計画の採用週（途中から開始）は従来の判定
+  const pTarget5 = P?.weeklyTarget || null, pMin = P?.weeklyMin || 2;
+  // 計画あり：今日以降に残っている予定日（未実施）を足しても最低ラインに届かなければ指摘
+  const remainPlanned = P ? days.filter((d) => d >= todayStr && !ctx.sessionsBy[d]?.length && planDayOf(ctx, d) && !planDayOf(ctx, d).optional).length : 0;
+  if (P && trainDays >= pTarget5) good.push(`筋トレ ${trainDays}回。計画の週${pTarget5}回を達成。`);
+  else if (P && trainDays >= pMin) good.push(`筋トレ ${trainDays}回（最低ライン週${pMin}回はクリア）。`);
+  else if (!P && trainDays >= 2) good.push(`筋トレ ${trainDays}回。`);
   if (sleepAvg != null && sleepAvg >= ts.sleepTargetH * 60) good.push(`平均睡眠 ${hm(r0(sleepAvg))}。`);
   const issues = [];
   if (pace.code === 'down' || pace.code === 'slow') issues.push({ w: 3, t: `7日平均体重 ${sgn(diff, 'kg', 2)}。判定ペース ${lo.toFixed(2)}〜${hi.toFixed(2)}kg/週 に届いていない。`, n: kcalOkDays != null && nd.length ? `カロリー目標を7日中6日以上食べ切る（今週 ${kcalOkDays}/${nd.length}日）。` : '毎日の食事を記録し、目標を食べ切る。' });
   if (K && nd.length && kcalOkDays < nd.length - 1) issues.push({ w: nd.length - kcalOkDays, t: `カロリー達成は ${kcalOkDays}/${nd.length}日（平均 ${r0(kcalAvg).toLocaleString()}kcal、目標 ${K.toLocaleString()}kcal）。`, n: `1日あと${Math.max(0, r0(K - kcalAvg)).toLocaleString()}kcal。ご飯${ctx.habits.riceMin}合以上を毎日守る。` });
   if (pTarget && nd.length && pOkDays < nd.length - 1) issues.push({ w: nd.length - pOkDays, t: `タンパク質達成は ${pOkDays}/${nd.length}日（平均 ${r0(pAvgN)}g、目標 ${pTarget}g）。`, n: `プロテイン${ctx.habits.proteinTimes}回を毎日。1食20g以上。` });
-  if (trainDays < 2 && elapsed.length >= 5) issues.push({ w: 3, t: `筋トレ ${trainDays}回。週2〜3回が最低ライン。`, n: '来週は筋トレ日を先に2〜3日決めておく。' });
+  if (P) { if (trainDays < pMin && trainDays + remainPlanned < pMin) issues.push({ w: 3, t: `筋トレ ${trainDays}回。計画は週${pTarget5}回、最低${pMin}回。`, n: '月・火・木・日の4日を最優先で確保する（土曜は週4なら休み可）。休んだ分は詰め込まない。' }); }
+  else if (trainDays < 2 && elapsed.length >= 5) issues.push({ w: 3, t: `筋トレ ${trainDays}回。週2〜3回が最低ライン。`, n: '来週は筋トレ日を先に2〜3日決めておく。' });
   if (sleepShort >= 2) issues.push({ w: sleepShort, t: `睡眠${ts.sleepMinH}時間未満が${sleepShort}日。`, n: `就寝時刻を固定し、夜の睡眠${ts.sleepTargetH}時間を目指す。` });
   if (thisW.length < 4) issues.push({ w: 2, t: `体重の記録が${thisW.length}日分。4日未満だと週平均を出せない。`, n: '毎朝、体重を記録する（7日中6日以上）。' });
   issues.sort((a, b) => b.w - a.w).slice(0, 2).forEach((x) => { bad.push(x.t); next.push(x.n); });

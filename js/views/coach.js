@@ -46,7 +46,7 @@ function trainingCoach(ctx, t) {
   const rows = tr.entries.map((e) => {
     const [lbl, cls] = ST[e.status] || ['—', ''];
     const ex = ctx.exMap[e.exerciseId];
-    const sug = suggestNext(lastRecord(ctx.sessions, e.exerciseId), ex);
+    const sug = suggestNext(lastRecord(ctx.sessions, e.exerciseId), ex, { failureOk: !!ctx.plan && ctx.plan.intensity !== 'rir' });
     const sess = (ctx.sessionsBy[lastDate] || []).flatMap((s) => s.entries || []).find((x) => x.exerciseId === e.exerciseId);
     const rpes = (sess?.sets || []).map(setRpe).filter((x) => x != null);
     return `<div class="tc-row"><div class="row" style="justify-content:space-between;gap:6px"><b>${esc(e.name)}</b><span class="badge ${cls}">${lbl}${e.stall ? '・停滞' : ''}</span></div>

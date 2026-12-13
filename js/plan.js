@@ -1,0 +1,223 @@
+// 筋肥大トレーニング計画（2026-12-13 本人が正式採用。70kg達成までの基本計画）
+// ・計画は settings ストアのキー trainingPlan に保存（DBスキーマ変更なし）。本人が後から編集できる。
+// ・既存の種目・記録は変更しない。計画にある種目で未登録のものだけ新規作成する（同名の種目は既存を使う）。
+// ・70kg達成までは脚トレを標準メニューに入れない。HYROX向けの競技トレーニングは70kg達成後に本人と相談。
+import * as db from './db.js';
+import { today, addDays, weekStart, parseDate, avg } from './util.js';
+
+export const PLAN_KEY = 'trainingPlan';
+export const PLAN_LOG_KEY = 'trainingPlanLog';
+export const DOW_JP = ['日', '月', '火', '水', '木', '金', '土'];
+export const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0]; // 月→日
+export const FOCUS_PARTS = ['胸', '肩', '背中', '二頭筋', '三頭筋'];
+export const REST_TEXT = { big: '休憩 2〜3分', small: '休憩 60〜120秒' };
+
+const it = (name, part, equipment, sets, repLo, repHi, rest, extra = {}) => ({ name, part, equipment, sets, repLo, repHi, rest, ...extra });
+
+export const DEFAULT_PLAN = {
+  version: 1,
+  name: '筋肥大プラン（70kg達成まで）',
+  adoptedAt: '2026-12-13',
+  focus: ['肩（横幅と丸み）', '胸（胸板の厚み）', '腕（上腕の太さ）', '背中（広がりと厚み）'],
+  weeklyTarget: 5, weeklyMin: 4, optionalDow: 6,
+  intensity: 'failure', // 本人方針（2026-12-13）：回数・セット数に関係なく限界まで追い込む。'failure' | 'lastSet' | 'rir'
+  noLegsUntilKg: 70,
+  days: {
+    1: { title: '背中・二頭筋', purpose: '背中の広がりと厚み、上腕二頭筋の成長', items: [
+      it('ラットプルダウン', '背中', 'マシン', 3, 8, 12, 'big'),
+      it('シーテッドロウ', '背中', 'マシン', 3, 8, 12, 'big'),
+      it('Tバーロウ', '背中', 'マシン', 2, 10, 12, 'big'),
+      it('ダンベルカール', '二頭筋', 'ダンベル', 2, 10, 15, 'small'),
+    ] },
+    2: { title: '胸・三頭筋', purpose: '胸の筋量と三頭筋の成長', items: [
+      it('チェストプレス', '胸', 'マシン', 3, 8, 12, 'big'),
+      it('インクラインダンベルプレス', '胸', 'ダンベル', 3, 8, 12, 'big'),
+      it('ケーブルフライ', '胸', 'ケーブル', 2, 12, 15, 'small'),
+      it('ケーブルプレスダウン', '三頭筋', 'ケーブル', 3, 10, 15, 'small'),
+    ] },
+    3: { rest: true, title: '休息', purpose: '筋肉の回復を優先する', items: [] },
+    4: { title: '肩', purpose: '肩の横幅・丸み・後部の発達（見た目を特に重視）', items: [
+      it('サイドレイズ', '肩', 'ダンベル', 3, 12, 20, 'small'),
+      it('ショルダープレス', '肩', 'ダンベル', 3, 8, 12, 'big'),
+      it('リアデルトフライ', '肩', 'マシン', 3, 12, 15, 'small'),
+      it('ケーブルサイドレイズ', '肩', 'ケーブル', 2, 12, 20, 'small'),
+    ] },
+    5: { rest: true, title: '休息', purpose: '疲労回復を優先する', items: [] },
+    6: { optional: true, title: '背中・腕', purpose: '背中への追加刺激と腕の筋肥大（週4回の週は休みにしてよい）', items: [
+      it('ラットプルダウン', '背中', 'マシン', 3, 10, 12, 'big'),
+      it('シーテッドロウ', '背中', 'マシン', 2, 10, 12, 'big'),
+      it('EZバーカール', '二頭筋', 'バーベル', 3, 8, 12, 'small'),
+      it('ハンマーカール', '二頭筋', 'ダンベル', 2, 10, 15, 'small'),
+      it('ケーブルプレスダウン', '三頭筋', 'ケーブル', 2, 10, 15, 'small'),
+      it('オーバーヘッドトライセプスエクステンション', '三頭筋', 'ケーブル', 2, 10, 15, 'small'),
+    ] },
+    0: { title: '胸（ベンチプレス重点）', purpose: 'ベンチプレスの成長と胸板の厚み。胸だけの独立した日（肩・腕・背中を足さない）', items: [
+      it('ベンチプレス', '胸', 'バーベル', 3, 6, 10, 'big', { startWeight: 20, note: 'フォーム優先。セーフティバー（または補助者）を必ず使う。20kg（バーのみ）から始めるが、20kgを最大重量と決めつけない。実力は安全な初回測定で判断する。' }),
+      it('インクラインチェストプレス', '胸', 'マシン', 3, 8, 12, 'big'),
+      it('ペックデック', '胸', 'マシン', 2, 10, 15, 'small'),
+      it('ケーブルフライ', '胸', 'ケーブル', 2, 12, 15, 'small'),
+    ] },
+  },
+};
+
+export const INTENSITY = {
+  failure: { label: '全セット限界まで', text: '全セット限界まで追い込む（本人方針）。ただし限界＝正しいフォームで挙げられなくなった所。フォームが崩れた回は数えない。ベンチプレスなどフリーウェイトの複合種目はセーフティバーか補助者を必ず使う。' },
+  lastSet: { label: '最終セットだけ限界まで', text: '最終セットは限界まで、それ以外は限界の0〜1回手前で止める。' },
+  rir: { label: '限界の1〜3回手前', text: '基本は限界の1〜3回手前（RPE7〜9）。毎セット限界まで追い込む必要はない。' },
+};
+export function planRules(plan) {
+  return [
+    '目標回数を全セットで達成し、フォームが安定したら、次回に小さく重量を上げる（フォームを崩さないことが最優先）。',
+    (INTENSITY[plan?.intensity] || INTENSITY.rir).text,
+    '大きな種目の休憩は2〜3分、単関節種目は60〜120秒。ジム滞在は約60分が目安（休憩込み・絶対的な制限ではない）。',
+    '関節に痛みがある種目は中止・変更する。フォームが崩れる重量は使わない。',
+    '週5回が目標。週4回の週は土曜（背中・腕）を休みにしてよい。休んだ種目を翌日に詰め込まない。',
+    '疲労・筋肉痛・睡眠不足が残る日は、休息またはセット数を減らして軽減する。',
+    '最初からセット数を増やしすぎない。約4週間の実績（重量・回数・回復）を見て調整し、停滞したら種目・セット数・負荷を見直す。',
+    '70kg達成までは脚トレを標準メニューに入れない。脚トレ・ランニング・HYROX対策は70kg達成後に相談して追加する。',
+  ];
+}
+
+const clone = (o) => JSON.parse(JSON.stringify(o));
+
+// 計画の種目を種目データに結び付ける（未登録だけ作成。既存の種目は変更しない）
+async function attachExercises(plan) {
+  const all = await db.getAll('exercises');
+  const byName = Object.fromEntries(all.map((e) => [e.name, e]));
+  for (const d of Object.values(plan.days)) for (const item of d.items || []) {
+    if (item.exerciseId && all.some((e) => e.id === item.exerciseId)) continue;
+    let ex = byName[item.name];
+    if (!ex) {
+      ex = await db.put('exercises', { name: item.name, part: item.part, equipment: item.equipment, builtin: true, repLo: item.repLo, repHi: item.repHi, source: 'plan' });
+      byName[item.name] = ex;
+      all.push(ex);
+    }
+    item.exerciseId = ex.id;
+  }
+  return plan;
+}
+
+export async function getPlan() {
+  let plan = await db.getSetting(PLAN_KEY, null);
+  if (!plan) {
+    plan = await attachExercises(clone(DEFAULT_PLAN));
+    await db.setSetting(PLAN_KEY, plan);
+    await addPlanLog('筋肥大トレーニング計画を正式採用（70kg達成までの基本計画）');
+  }
+  return plan;
+}
+export async function savePlan(plan, logText) {
+  await attachExercises(plan);
+  plan.updatedAt = new Date().toISOString();
+  await db.setSetting(PLAN_KEY, plan);
+  if (logText) await addPlanLog(logText);
+}
+export async function resetPlan() {
+  const plan = await attachExercises(clone(DEFAULT_PLAN));
+  plan.adoptedAt = (await db.getSetting(PLAN_KEY, null))?.adoptedAt || DEFAULT_PLAN.adoptedAt;
+  await db.setSetting(PLAN_KEY, plan);
+  await addPlanLog('メニューを初期の正式計画に戻した');
+  return plan;
+}
+export async function getPlanLog() { return db.getSetting(PLAN_LOG_KEY, []); }
+async function addPlanLog(text) { const l = await getPlanLog(); l.push({ at: new Date().toISOString(), date: today(), text }); await db.setSetting(PLAN_LOG_KEY, l); }
+
+export const dowOf = (date) => parseDate(date).getDay();
+export const planDay = (plan, date) => plan?.days?.[dowOf(date)] || { rest: true, title: '休息', items: [] };
+export const isTrainingDay = (d) => !d.rest && (d.items || []).length > 0;
+export const itemName = (item, exMap) => exMap?.[item.exerciseId]?.name || item.name;
+
+// ---- 部位別セット数（直接＝1、複合種目による間接刺激＝0.5で換算） ----
+export function secondaryParts(ex) {
+  if (!ex) return [];
+  if (Array.isArray(ex.secondary)) return ex.secondary;
+  const n = ex.name || '';
+  if (ex.part === '胸' && /プレス|腕立て|ディップス/.test(n)) return ['肩', '三頭筋'];
+  if (ex.part === '背中' && /ロウ|プルダウン|懸垂|チンニング|プルアップ/.test(n)) return ['二頭筋'];
+  if (ex.part === '肩' && /プレス/.test(n)) return ['三頭筋'];
+  return [];
+}
+const emptySets = () => Object.fromEntries(FOCUS_PARTS.map((p) => [p, { direct: 0, indirect: 0 }]));
+export function setsByPart(sessions, exMap) {
+  const out = emptySets();
+  for (const s of sessions) for (const e of s.entries || []) {
+    const ex = exMap[e.exerciseId]; if (!ex) continue;
+    const n = (e.sets || []).filter((x) => Number(x.reps) > 0).length; if (!n) continue;
+    (out[ex.part] = out[ex.part] || { direct: 0, indirect: 0 }).direct += n;
+    for (const p of secondaryParts(ex)) (out[p] = out[p] || { direct: 0, indirect: 0 }).indirect += n * 0.5;
+  }
+  return out;
+}
+export function plannedSetsByPart(plan, exMap, { includeOptional = true } = {}) {
+  const out = emptySets();
+  for (const d of Object.values(plan.days)) {
+    if (d.rest || (d.optional && !includeOptional)) continue;
+    for (const item of d.items || []) {
+      const ex = exMap[item.exerciseId] || { name: item.name, part: item.part };
+      (out[ex.part] = out[ex.part] || { direct: 0, indirect: 0 }).direct += Number(item.sets) || 0;
+      for (const p of secondaryParts(ex)) (out[p] = out[p] || { direct: 0, indirect: 0 }).indirect += (Number(item.sets) || 0) * 0.5;
+    }
+  }
+  return out;
+}
+
+// ---- 週のまとめ（月曜始まり） ----
+export function weekReport(plan, sessions, exMap, wkStart, t = today()) {
+  const dates = Array.from({ length: 7 }, (_, i) => addDays(wkStart, i));
+  const inWeek = sessions.filter((s) => s.date >= dates[0] && s.date <= dates[6] && (s.entries || []).length);
+  const days = dates.map((date) => {
+    const p = planDay(plan, date);
+    const ss = inWeek.filter((s) => s.date === date);
+    const trained = ss.length > 0;
+    const status = trained ? 'done' : date < (plan.adoptedAt || date) ? 'pre' : date > t ? 'future' : date === t ? (isTrainingDay(p) ? 'today' : 'rest') : !isTrainingDay(p) ? 'rest' : p.optional ? 'skipOpt' : 'missed';
+    return { date, plan: p, trained, status };
+  });
+  const count = days.filter((d) => d.trained).length;
+  const vol = inWeek.reduce((a, s) => a + (s.entries || []).reduce((b, e) => b + (e.sets || []).reduce((c2, x) => c2 + (Number(x.weight) || 0) * (Number(x.reps) || 0), 0), 0), 0);
+  const startsMid = plan.adoptedAt > dates[0] && plan.adoptedAt <= dates[6];
+  const remaining = days.filter((d) => d.date >= t && !d.trained && isTrainingDay(d.plan)).length;
+  return { wkStart, dates, days, count, sets: setsByPart(inWeek, exMap), volume: vol, remaining, startsMid, done: dates[6] < t };
+}
+
+// 週4回・週5回の実績比較（計画採用週以降の、終わった週）
+export function frequencyComparison(plan, sessions, exMap, weights, t = today()) {
+  const first = weekStart(plan.adoptedAt || t);
+  const cur = weekStart(t);
+  const wAvg = (ws) => avg(weights.filter((w) => w.date >= ws && w.date <= addDays(ws, 6)).map((w) => w.weight));
+  const weeks = [];
+  for (let ws = first; ws < cur; ws = addDays(ws, 7)) {
+    const r = weekReport(plan, sessions, exMap, ws, t);
+    const a = wAvg(ws), b = wAvg(addDays(ws, -7));
+    const direct = Object.values(r.sets).reduce((s, x) => s + x.direct, 0);
+    weeks.push({ ws, count: r.count, direct, volume: r.volume, wDiff: a != null && b != null ? a - b : null });
+  }
+  const group = (f) => { const g = weeks.filter(f); return { n: g.length, direct: avg(g.map((x) => x.direct)), volume: avg(g.map((x) => x.volume)), wDiff: avg(g.map((x) => x.wDiff).filter((x) => x != null)) }; };
+  return { weeks, g5: group((x) => x.count >= 5), g4: group((x) => x.count === 4), g3: group((x) => x.count <= 3) };
+}
+
+// ---- 今日の判断（休息・疲労管理） ----
+// rec: 今日の回復記録、recPrev: 前日の回復記録、yesterdayReport: 昨日の状態
+export function todayAdvice(plan, date, { rec = null, sessions = [], exMap = {}, latestWeight = null } = {}) {
+  const p = planDay(plan, date);
+  const notes = [];
+  const parts = [...new Set((p.items || []).map((i) => exMap[i.exerciseId]?.part || i.part))];
+  let level = 'go'; // go / lighten / rest
+  if (!isTrainingDay(p)) { level = 'rest'; notes.push(`今日は休息日（${p.purpose || '回復を優先'}）。休むのも計画のうち。`); }
+  if (rec) {
+    if (rec.sick || rec.condition === 1) { level = 'rest'; notes.push('体調不良の記録あり。今日は休む。'); }
+    const pain = (rec.painParts || []).filter((x) => parts.includes(x));
+    if (rec.pain) notes.push(pain.length ? `痛みのある部位（${pain.join('・')}）の種目は中止・変更する。` : `痛みの記録あり（${(rec.painParts || []).join('・') || '部位未入力'}）。痛む動きの種目は中止・変更する。`);
+    const sore = rec.soreness >= 4 ? (rec.soreParts || []).filter((x) => parts.includes(x)) : [];
+    if (sore.length && level !== 'rest') { level = 'lighten'; notes.push(`筋肉痛が強い部位（${sore.join('・')}）がメニューに入っている。各種目のセット数を1つ減らすか、今日は休息にする。`); }
+    if (rec.fatigue >= 4 && level !== 'rest') { level = 'lighten'; notes.push('疲労感が強い。重量は前回と同じまで、セット数を各1つ減らして軽減する。'); }
+    if (rec.sleepMin != null && rec.sleepMin < 300 && level !== 'rest') { level = 'lighten'; notes.push('睡眠5時間未満。自己ベストや重量アップには挑まない。'); }
+  }
+  // 昨日が予定日で未実施でも、今日に詰め込まない
+  const y = addDays(date, -1), yp = planDay(plan, y);
+  if (y >= (plan.adoptedAt || y) && isTrainingDay(yp) && !yp.optional && !sessions.some((s) => s.date === y && (s.entries || []).length)) {
+    notes.push(`昨日（${DOW_JP[dowOf(y)]}）の「${yp.title}」は未実施。今日に詰め込まない。${isTrainingDay(p) ? `今日は予定どおり「${p.title}」。` : ''}`);
+  }
+  if (p.optional && isTrainingDay(p)) notes.push('土曜は追加メニュー。週4回の週は休みにしてよい。');
+  if (latestWeight != null && plan.noLegsUntilKg && latestWeight >= plan.noLegsUntilKg) notes.push(`${plan.noLegsUntilKg}kgに到達。脚トレ・ランニング・HYROX対策の追加を相談しよう（自動では追加しない）。`);
+  return { plan: p, level, notes, parts, recorded: !!rec };
+}

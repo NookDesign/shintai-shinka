@@ -6,6 +6,7 @@ import { lineChart } from '../charts.js';
 import { loadTrainerContext, dailyCard, weeklyCard, defaultEvalDate } from '../trainerUI.js';
 import { recoveryForm } from './recovery.js';
 import { weekStart } from '../util.js';
+import { getPlan, planDay, isTrainingDay, weekReport } from '../plan.js';
 
 export async function renderHome(c) {
   const t = today();
@@ -28,6 +29,9 @@ export async function renderHome(c) {
     if (pb && (!latestPB || pb.maxWeightDate > latestPB.pb.maxWeightDate)) latestPB = { pb, ex: exMap[id] };
   }
   const lastSession = sessions[sessions.length - 1];
+  const plan = await getPlan();
+  const tdp = planDay(plan, t);
+  const wkr = weekReport(plan, sessions, exMap, weekStart(t), t);
 
   const hello = new Date().getHours() < 11 ? 'おはよう' : new Date().getHours() < 18 ? 'お疲れさま' : 'こんばんは';
   c.appendChild(h(`<div class="page-head"><div><h1>${hello}。今日も進化しよう。</h1><p>${jpDateFull(t)}・言い訳より行動。昨日より成長。</p></div></div>`));
@@ -93,7 +97,8 @@ export async function renderHome(c) {
   mini.appendChild(h(`<div class="card stat"><h2><span>今月の筋トレ</span><a href="#training" class="small">記録へ</a></h2>
     <div class="value">${month.count}<small>回</small></div>
     <div class="sub">総ボリューム ${Math.round(month.volume).toLocaleString()}kg</div>
-    <div class="sub">${lastSession ? `前回：${jpDate(lastSession.date)}` : 'まだ記録がありません'}</div></div>`));
+    <div class="sub">${lastSession ? `前回：${jpDate(lastSession.date)}` : 'まだ記録がありません'}</div>
+    <div class="sub">今週 <b>${wkr.count}</b> / ${plan.weeklyTarget}回・今日：${isTrainingDay(tdp) ? `<a href="#training">${esc(tdp.title)}</a>` : esc(tdp.title)}</div></div>`));
 
   mini.appendChild(h(`<div class="card stat"><h2><span>食事・栄養（今日）</span><a href="#meals" class="small">記録へ</a></h2>
     ${nut ? `<div class="value">${Math.round(nut.kcal)}<small>kcal</small></div><div class="sub">タンパク質 ${fmt(nut.protein, 'g', 0)}${nutTargets?.p ? ` / 目標 ${nutTargets.p}g${nutTargets.estimated ? " <span class=\"badge badge-est\">推定</span>" : ""}` : ''}・${nut.count}件</div>`

@@ -168,7 +168,8 @@ export const setRpe = (s) => { const v = Number(s?.rpe); return s?.rpe != null &
 
 // 次回の目安（ダブルプログレッション：種目ごとの目標回数範囲。RPEがあれば考慮）
 // ex は種目オブジェクト（旧呼び出しの器具名文字列も受け付ける）
-export function suggestNext(last, ex) {
+// opts.failureOk: 限界まで追い込む方針（RPE10を想定内として扱う）
+export function suggestNext(last, ex, opts = {}) {
   if (!last || !last.sets.length) return null;
   const equipment = typeof ex === 'string' ? ex : ex?.equipment;
   const [lo, hi] = repRange(typeof ex === 'string' ? null : ex);
@@ -183,12 +184,12 @@ export function suggestNext(last, ex) {
   const rpeNote = maxRpe != null ? `（前回RPE最大${maxRpe}）` : '';
   if (topW === 0) return { text: `自重：各セット ${minReps + 1}回以上を目指す（${n}セット）${rpeNote}`, weight: 0, reps: minReps + 1, sets: n };
   if (minReps >= hi) {
-    if (maxRpe != null && maxRpe >= 10) return { text: `全セット${hi}回達成。ただし限界（RPE10）だったので ${topW}kg のまま${hi}回を余裕を持ってこなす`, weight: topW, reps: hi, sets: n };
+    if (!opts.failureOk && maxRpe != null && maxRpe >= 10) return { text: `全セット${hi}回達成。ただし限界（RPE10）だったので ${topW}kg のまま${hi}回を余裕を持ってこなす`, weight: topW, reps: hi, sets: n };
     const inc = equipment === 'ダンベル' ? 1 : 2.5;
     return { text: `全セット${hi}回達成 → ${topW + inc}kg × ${lo}回 × ${n}セットに挑戦${rpeNote}`, weight: topW + inc, reps: lo, sets: n };
   }
   if (minReps < lo) return { text: `目標${lo}〜${hi}回の下限に届いていない → ${topW}kg のまま各セット${lo}回を目指す。2回続けて届かなければ重量を5〜10%下げる${rpeNote}`, weight: topW, reps: lo, sets: n };
-  if (maxRpe != null && maxRpe <= 7) return { text: `前回は余裕あり（RPE${maxRpe}）→ ${topW}kg で各セット ${Math.min(hi, minReps + 2)}回を目指す`, weight: topW, reps: Math.min(hi, minReps + 2), sets: n };
+  if (maxRpe != null && maxRpe <= 7) return { text: `前回は余裕あり（RPE${maxRpe}）→ ${topW}kg で各セット ${Math.min(hi, minReps + 2)}回を目指す${opts.failureOk ? '。限界まで出し切る' : ''}`, weight: topW, reps: Math.min(hi, minReps + 2), sets: n };
   return { text: `${topW}kg のまま、各セット ${minReps + 1}回を目指す（目標${lo}〜${hi}回・${n}セット）${rpeNote}`, weight: topW, reps: minReps + 1, sets: n };
 }
 

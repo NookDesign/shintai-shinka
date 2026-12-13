@@ -6,7 +6,7 @@ import { h, esc, today, addDays, jpDate, jpDateFull, weekStart, signed, toast } 
 export async function loadTrainerContext() {
   const [weights, meals, sessions, recovery, measurements, exercises, templates, logs] = await Promise.all(
     ['weights', 'meals', 'sessions', 'recovery', 'measurements', 'exercises', 'mealTemplates', 'trainerLogs'].map((s) => db.getAll(s)));
-  const keys = ['trainerSettings', 'nutritionTargets', 'mealDayComplete', 'mealHabitTargets', 'goals', 'profile'];
+  const keys = ['trainerSettings', 'nutritionTargets', 'mealDayComplete', 'mealHabitTargets', 'goals', 'profile', 'trainingPlan'];
   const settings = Object.fromEntries(await Promise.all(keys.map(async (k) => [k, await db.getSetting(k, null)])));
   return buildContext({ weights, meals, sessions, recovery, measurements, exercises, templates, logs, settings });
 }

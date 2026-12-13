@@ -1,9 +1,10 @@
 // 身体進化 — アプリ本体（ルーター・シェル）
 import { openDB, requestPersist } from './db.js';
 import { initDefaults, seedPhotos } from './data.js';
+import { getPlan } from './plan.js';
 import { h, esc } from './util.js';
 
-export const APP_VERSION = '0.4.1';
+export const APP_VERSION = '0.5.0';
 
 // status: ready=利用可 / partial=一部 / todo=未実装
 const ROUTES = [
@@ -141,6 +142,7 @@ window.addEventListener('hashchange', render);
   try {
     await openDB();
     await initDefaults();
+    await getPlan(); // 筋肥大トレーニング計画（初回のみ作成・既存データは変更しない）
     requestPersist();
   } catch (e) {
     main.innerHTML = `<div class="card"><h3>データベースを開けません</h3><p class="muted">${esc(e.message)}<br>プライベートブラウズでは保存できない場合があります。</p></div>`;
