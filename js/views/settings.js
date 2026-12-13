@@ -69,6 +69,17 @@ export async function renderSettings(c) {
   trc.querySelector('[data-a=reset]').onclick = async () => { await db.setSetting('trainerSettings', { ...DEFAULT_TRAINER_SETTINGS }); toast('初期値に戻しました'); rerender(c); };
   g.appendChild(trc);
 
+  // コーチとの会話の履歴（相談チャット）
+  const chat = (await db.getSetting('coachChat', [])) || [];
+  const cc = h(`<div class="card"><h2><span>コーチとの会話</span><span class="small muted">${chat.length}件</span></h2>
+    <p class="small muted">コーチ画面「相談」の会話の履歴です。この端末にだけ保存（最新300件）。消しても、相談から登録した記録（体重・筋トレ・食事など）は消えません。</p>
+    <button class="btn btn-danger btn-sm" data-a="clearChat" ${chat.length ? '' : 'disabled'}>会話の履歴を消す</button></div>`);
+  cc.querySelector('[data-a=clearChat]').onclick = async () => {
+    if (!(await confirmDialog('会話の履歴を消す', `コーチとの会話${chat.length}件を消します。元に戻せません。記録（体重・筋トレ・食事など）は消えません。`))) return;
+    await db.setSetting('coachChat', []); toast('会話の履歴を消しました'); rerender(c);
+  };
+  g.appendChild(cc);
+
   // バックアップ
   const days = lastBackup ? Math.floor((Date.now() - new Date(lastBackup)) / 86400000) : null;
   const bc = h(`<div class="card"><h2><span>バックアップ・復元</span></h2>

@@ -5,7 +5,6 @@ import { h, esc, today, addDays, jpDate, weekStart, daysBetween } from '../util.
 import { evaluateDay, trainingOfDay, settingsFor, GRADE_LABEL } from '../trainer.js';
 import { loadTrainerContext, dailyCard, weeklyCard, defaultEvalDate } from '../trainerUI.js';
 import { answer, looksLikeQuestion, QUICK, GREETING, CHAT_KEY, CHAT_MAX } from '../coachChat.js';
-import { confirmDialog } from '../util.js';
 import { extractRecords, saveRecords } from '../chatRecords.js';
 
 const gradeCls = { excellent: 'green', good: 'blue', improve: 'warn', fail: 'red', na: 'muted', pending: 'muted' };
@@ -124,7 +123,7 @@ async function renderChat(c) {
       <div class="chat-quick">${QUICK.map((x, i) => `<button type="button" class="chip" data-q="${i}">${esc(x.label)}</button>`).join('')}</div>
       <form class="chat-form"><input name="q" type="text" enterkeyhint="send" autocomplete="off" placeholder="コーチに質問する" maxlength="200"><button class="chat-send" aria-label="送信"><svg viewBox="0 0 24 24"><path d="M4 12l16-8-6 16-2.5-6.5z"/></svg></button></form>
     </div>
-    <p class="small muted chat-foot">会話はこの端末にだけ保存（最新${CHAT_MAX}件）。<button type="button" class="linkish" data-a="clear">会話を消す</button></p></div>`);
+    <p class="small muted chat-foot">会話はこの端末にだけ保存（最新${CHAT_MAX}件）。履歴はマイページから消せます。</p></div>`);
   c.appendChild(wrap);
   const box = wrap.querySelector('.chat-log');
   let lastDay = null;
@@ -204,8 +203,5 @@ async function renderChat(c) {
   const form = wrap.querySelector('.chat-form');
   form.onsubmit = (e) => { e.preventDefault(); const v = form.q.value; form.q.value = ''; ask(v); };
   wrap.querySelectorAll('[data-q]').forEach((b) => { b.onclick = () => ask(QUICK[Number(b.dataset.q)].q); });
-  wrap.querySelector('[data-a=clear]').onclick = async () => {
-    if (!log.length || !(await confirmDialog('会話を消す', 'コーチとの会話の履歴を消します。記録（体重・筋トレ・食事など）は消えません。'))) return;
-    log = []; await save(); draw();
-  };
+
 }
