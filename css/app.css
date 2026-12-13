@@ -702,6 +702,9 @@ input, select, textarea { font-size: max(16px, 1em); }
 .today-done .td-sets{white-space:normal;word-break:keep-all;overflow-wrap:anywhere}
 .today-done .li .btn-sm{flex:none}
 .today-done .li .t .muted{white-space:nowrap;display:inline-block}
+.msg-actions { display: flex; gap: 8px; margin-top: 8px; border-top: 1px solid var(--border); padding-top: 8px; }
+.msg-actions .btn { flex: 1; }
+.msg-state { margin-top: 6px; border-top: 1px solid var(--border); padding-top: 6px; }
 /* v0.7.2 下書きの自動保存 */
 .draft-note{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 6px;padding:4px 4px 4px 10px;font-size:12px !important;border:1px solid rgba(124,192,232,.5);border-radius:10px;background:rgba(124,192,232,.08);font-size:13px;color:var(--text,#F1F5F9)}
 .draft-note .btn{flex:none}

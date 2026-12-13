@@ -36,20 +36,28 @@ export async function loadChatData(now = new Date()) {
   const ctx = await loadTrainerContext();
   const plan = await getPlan();
   const t = today();
-  const menuDow = await getTodayMenu(plan, t);
   const rec = ctx.recoveryBy[t] || null;
   const latestW = ctx.weights[ctx.weights.length - 1] || null;
-  const adv = todayAdvice(plan, t, { rec, sessions: ctx.sessions, exMap: ctx.exMap, latestWeight: latestW?.weight ?? null, menuDow });
   const draftRaw = await db.getSetting('trainingDraft', null);
   const draft = draftRaw?.state?.date === t ? draftRaw.state : null;
   const todaySessions = (ctx.sessionsBy[t] || []).filter((s) => (s.entries || []).length);
+  // 今日のメニュー：ホームで選んだもの → 記録途中・保存済みの記録のメニュー → 曜日の予定
+  const menuDow = (await getTodayMenu(plan, t)) ?? draft?.planDow ?? todaySessions.find((s) => s.planDow != null)?.planDow ?? null;
+  const adv = todayAdvice(plan, t, { rec, sessions: ctx.sessions, exMap: ctx.exMap, latestWeight: latestW?.weight ?? null, menuDow });
   // 種目ごとの今日の実施セット数（保存済み＋記録途中）
   const doneSets = {}, doneFlag = {};
-  const addE = (e) => { const n = (e.sets || []).filter((s) => Number(s.reps) > 0).length; doneSets[e.exerciseId] = (doneSets[e.exerciseId] || 0) + n; };
+  // 種目IDに加えて種目名でも数える（同じ名前の種目が別IDで登録されていても漏らさない）
+  const doneNames = {};
+  const addE = (e) => {
+    const n = (e.sets || []).filter((s) => Number(s.reps) > 0).length;
+    doneSets[e.exerciseId] = (doneSets[e.exerciseId] || 0) + n;
+    const nm = ctx.exMap[e.exerciseId]?.name; if (nm) doneNames[nm] = (doneNames[nm] || 0) + n;
+  };
   todaySessions.forEach((s) => s.entries.forEach(addE));
   (draft?.entries || []).forEach((e) => { addE(e); if (e.done) doneFlag[e.exerciseId] = true; });
   const items = (adv.plan.items || []).map((i) => {
-    const done = doneSets[i.exerciseId] || 0;
+    const names = [itemName(i, ctx.exMap), ...(i.aliases || [])];
+    const done = Math.max(doneSets[i.exerciseId] || 0, ...names.map((n) => doneNames[n] || 0));
     const complete = !!doneFlag[i.exerciseId] || done >= i.sets;
     const ex = ctx.exMap[i.exerciseId];
     const sug = suggestNext(lastRecord(ctx.sessions, i.exerciseId, { beforeDate: addDays(t, -1) }), ex ? { ...ex, repLo: i.repLo, repHi: i.repHi } : null, { failureOk: plan.intensity !== 'rir' });
@@ -57,7 +65,8 @@ export async function loadChatData(now = new Date()) {
   });
   const day = evaluateDay(ctx, t, { final: false });
   const nut = dayNutrition(ctx.mealsBy[t] || []);
-  return { ctx, plan, t, now, menuDow, hour: now.getHours(), rec, adv, draft, todaySessions, items, day, nut, latestW,
+  const doneList = Object.entries(doneNames).filter(([, n]) => n > 0).map(([n, k]) => `${n} ${k}セット`);
+  return { ctx, plan, t, now, menuDow, doneList, hour: now.getHours(), rec, adv, draft, todaySessions, items, day, nut, latestW,
     started: todaySessions.length > 0 || Object.values(doneSets).some((n) => n > 0),
     trainingDay: isTrainingDay(adv.plan) };
 }
@@ -114,7 +123,7 @@ export const FAQ = [
   { kw: K('停滞', '伸びない', '上がらない', '頭打ち'), a: [
     '同じ種目で3回続けて前回以下なら停滞だ。まず疑うのは食事と睡眠。ここが足りていなければ何を変えても伸びない。',
     '食事と睡眠が足りているなら、重量を5〜10%下げて回数を取り直し、そこから積み直す。フォームを変えるのも手だ。'] },
-  { kw: K('フォーム', 'セーフティ', 'ベンチ', '潰れ', '補助'), a: [
+  { kw: K('フォーム', 'セーフティ', 'ベンチの安全', 'ベンチが怖', '潰れ', '補助'), a: [
     'ベンチプレスはセーフティバーを必ずセットしろ。限界まで追い込む方針だから、潰れても安全な状態を作るのが先だ。',
     '20kg（バーのみ）は最大重量ではなくフォーム確認の重量。肩甲骨を寄せて下げ、胸に下ろす位置を毎回同じにする。'] },
   { kw: K('昨日休', '詰め込', 'まとめて', 'サボった', 'やらなかった', '取り返'), a: [
@@ -180,12 +189,13 @@ function trainingStatus(d) {
     if (lighten.length) out.push(B(`ただし今日は軽減する。\n${lighten.map((x) => '・' + x).join('\n')}`));
     return { out, state: 'todo', left };
   }
+  const doneLine = d.doneList.length ? `\n今日の記録：${d.doneList.join('・')}${d.draft ? '（記録途中を含む）' : ''}` : '';
   if (left.length) {
-    out.push(B(`まだ終わっていない。「${adv.plan.title}」の残りは${left.length}種目・${leftSets}セット。全部終わらせてから帰れ。`, { href: recHref, label: '記録の続きへ' }));
+    out.push(B(`まだ終わっていない。「${adv.plan.title}」の残りは${left.length}種目・${leftSets}セット。全部終わらせてから帰れ。${doneLine}`, { href: '#training', label: '今日の記録を開く' }));
     if (lighten.length) out.push(B(`今日の条件：\n${lighten.map((x) => '・' + x).join('\n')}`));
     return { out, state: 'partial', left };
   }
-  out.push(B(`「${adv.plan.title}」は全${items.length}種目を完了している。追加のセットはやらなくていい。予定以上に積んでも回復が追いつかず、次回の記録が落ちるだけだ。`));
+  out.push(B(`「${adv.plan.title}」は全${items.length}種目を完了している。追加のセットはやらなくていい。予定以上に積んでも回復が追いつかず、次回の記録が落ちるだけだ。${doneLine}`));
   return { out, state: 'done', left: [] };
 }
 
@@ -351,6 +361,7 @@ function ansWeek(d) {
 function ansHelp() {
   return [B('聞けることはこれだ。\n・まだやるべき？（今日の残り・食事の残り）\n・おすすめは？（今やること）\n・今日の食事は足りてる？\n・次は何キロ？\n・休んでいい？\n・筋肉痛があるけどやるべき？\n・体重のペースは順調？\n・今週の回数は足りてる？\n・睡眠は足りてる？'),
     B('一般的な質問にも答える：限界・RPE、休憩時間、プロテインのタイミング、脂肪がつく、脚トレ、有酸素、食欲がない、サプリ、筋肉痛がない、停滞、フォーム・ベンチの安全、休んだ分の取り返し、酒、体重を測るタイミング、ウォームアップ、関節の痛み、やる気。'),
+    B('報告もできる：「ベンチ20kg 10回 3セットやった」「ご飯2合食べた」「プロテイン飲んだ（25gなど量も書ける）」「体重54.2」「1時に寝て8時に起きた」「6時間寝た」「仮眠30分」「疲れてる」「体調悪い」「胸がひどい筋肉痛」「肘が痛い」。確認してから記録に登録し、判断に反映する。'),
     B('答えは全部、記録とルールから出している。記録がなければ答えられない。')];
 }
 
@@ -359,13 +370,22 @@ const UNKNOWN = [
   B('「質問一覧」で聞けることを確認しろ。それでも分からないことは、開発の相談スレッドで聞け。答えを追加する。'),
 ];
 
-export async function answer(text) {
-  const det = detect(text);
+// fallback：質問の意図が読めない「報告だけ」の発言で、登録した記録の種類（weight/meal/recovery/training）に応じて答える
+const FALLBACK = { weight: 'pace', meal: 'food', recovery: 'more', training: 'more' };
+export const looksLikeQuestion = (text) => /([?？]|べき|いい|どう|何|なに|どれ|いつ|教えて|ますか|かな)/.test(text);
+export async function answer(text, { fallback = null } = {}) {
+  // 報告だけの発言（質問の言い方がない）は、登録した記録の種類に合わせて答える
+  if (fallback && FALLBACK[fallback] && !looksLikeQuestion(text)) return answerIntent(FALLBACK[fallback]);
+  let det = detect(text);
   if (det.type === 'faq') return det.f.a.map((x) => B(x));
+  if (det.type === 'none' && fallback && FALLBACK[fallback]) det = { type: 'intent', id: FALLBACK[fallback] };
   if (det.type === 'none') return UNKNOWN;
-  if (det.id === 'help') return ansHelp();
+  return answerIntent(det.id);
+}
+async function answerIntent(id) {
+  if (id === 'help') return ansHelp();
   const d = await loadChatData();
-  switch (det.id) {
+  switch (id) {
     case 'more': return ansMore(d);
     case 'recommend': return ansRecommend(d);
     case 'menu': return ansMenu(d);
@@ -384,4 +404,5 @@ export async function answer(text) {
 export const GREETING = [
   B('専属トレーナーだ。ここでは何でも聞いていい。ただし甘い答えは期待するな。'),
   B('答えはすべて記録から出す。記録していないことは判断できない。下のボタンか、文章で聞け。'),
+  B('やったこと・食べたこと・体調も、ここに書けば記録にできる（例：「ベンチ20kg 10回 3セットやった」「ご飯2合食べた」「プロテイン飲んだ」「6時間寝た」「胸が筋肉痛」）。登録する前に必ず確認する。'),
 ];

@@ -4,8 +4,9 @@ import { BODY_PARTS, lastRecord, suggestNext, setRpe } from '../data.js';
 import { h, esc, today, addDays, jpDate, weekStart, daysBetween } from '../util.js';
 import { evaluateDay, trainingOfDay, settingsFor, GRADE_LABEL } from '../trainer.js';
 import { loadTrainerContext, dailyCard, weeklyCard, defaultEvalDate } from '../trainerUI.js';
-import { answer, QUICK, GREETING, CHAT_KEY, CHAT_MAX } from '../coachChat.js';
+import { answer, looksLikeQuestion, QUICK, GREETING, CHAT_KEY, CHAT_MAX } from '../coachChat.js';
 import { confirmDialog } from '../util.js';
+import { extractRecords, saveRecords } from '../chatRecords.js';
 
 const gradeCls = { excellent: 'green', good: 'blue', improve: 'warn', fail: 'red', na: 'muted', pending: 'muted' };
 const ST = { up: ['伸びた', 'green'], pr: ['自己ベスト', 'green'], same: ['維持', ''], down: ['後退', 'red'], mixed: ['重量↓回数↑', 'warn'], first: ['初回', 'muted'] };
@@ -110,8 +111,10 @@ function historyCard(ctx, t, onPick) {
 // ================= 相談（チャット） =================
 const hhmm = (iso) => { const d = new Date(iso); return `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`; };
 const dayOf = (iso) => { const d = new Date(iso); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
-const bubbleHtml = (m) => `<div class="msg ${m.role === 'me' ? 'me' : 'coach'}">${m.role === 'me' ? '' : '<img class="msg-av" src="icons/icon-192-v2.png" alt="">'}
-  <div class="msg-b">${esc(m.text).replace(/\n/g, '<br>')}${m.link ? `<a class="msg-link" href="${esc(m.link.href)}">${esc(m.link.label)} ›</a>` : ''}</div><span class="msg-t">${hhmm(m.at)}</span></div>`;
+// v0.7.0の「記録の続きへ」（新規記録画面）は、今日の記録（筋トレ画面の一番上）へ飛ばす
+const linkOf = (l) => (l && l.label === '記録の続きへ' ? { href: '#training', label: '今日の記録を開く' } : l);
+const bubbleHtml = (m0) => { const m = { ...m0, link: linkOf(m0.link) }; return `<div class="msg ${m.role === 'me' ? 'me' : 'coach'}">${m.role === 'me' ? '' : '<img class="msg-av" src="icons/icon-192-v2.png" alt="">'}
+  <div class="msg-b">${esc(m.text).replace(/\n/g, '<br>')}${m.link ? `<a class="msg-link" href="${esc(m.link.href)}">${esc(m.link.label)} ›</a>` : ''}${m.confirm ? (m.confirm.status === 'pending' ? `<div class="msg-actions"><button type="button" class="btn btn-sm btn-primary" data-c="yes" data-id="${esc(m.id)}">登録する</button><button type="button" class="btn btn-sm" data-c="no" data-id="${esc(m.id)}">登録しない</button></div>` : `<div class="msg-state small ${m.confirm.status === 'saved' ? 'green' : 'muted'}">${m.confirm.status === 'saved' ? '✓ 登録済み' : '登録しなかった'}</div>`) : ''}</div><span class="msg-t">${hhmm(m.at)}</span></div>`; };
 
 async function renderChat(c) {
   let log = await db.getSetting(CHAT_KEY, []);
@@ -148,19 +151,56 @@ async function renderChat(c) {
     if (!log.length) { log.push(...GREETING.map((g) => ({ role: 'coach', ...g, at: new Date().toISOString() }))); }
     const me = { role: 'me', text: q, at: new Date().toISOString() };
     log.push(me); append(me); toBottom();
-    const typing = h('<div class="msg coach typing"><img class="msg-av" src="icons/icon-192-v2.png" alt=""><div class="msg-b"><i></i><i></i><i></i></div></div>');
-    let res;
-    try { res = await answer(q); } catch (e) { console.error(e); res = [{ text: `記録の読み込みでエラーが出た（${e.message}）。画面を開き直してもう一度聞け。` }]; }
-    for (const b of res) {
-      box.appendChild(typing); toBottom();
-      await new Promise((r) => setTimeout(r, 380 + Math.min(700, b.text.length * 6)));
-      typing.remove();
-      const m = { role: 'coach', text: b.text, ...(b.link ? { link: b.link } : {}), at: new Date().toISOString() };
-      log.push(m); append(m); toBottom();
+    // 報告が含まれていれば、記録の候補を出して確認を待つ（自動では登録しない）
+    let ext = null;
+    try { ext = await extractRecords(q); } catch (e) { console.error(e); }
+    const pending = ext ? ext.items.filter((x) => !x.blocked) : [];
+    const blockedNotes = ext ? [...ext.items.filter((x) => x.blocked).map((x) => `・${x.label}：${x.note}`), ...ext.notes.map((x) => `・${x}`)] : [];
+    if (pending.length) {
+      await coachSay([{ text: `この内容を記録に登録するか？\n${pending.map((x) => '・' + x.label).join('\n')}${blockedNotes.length ? `\n\n登録しないもの：\n${blockedNotes.join('\n')}` : ''}` }], { confirm: { status: 'pending', items: pending, q, domain: ext.domain } });
+      await save(); busy = false; return;
     }
+    if (blockedNotes.length) await coachSay([{ text: `記録には登録しない：\n${blockedNotes.join('\n')}` }]);
+    await reply(q);
     await save();
     busy = false;
   };
+  const typing = h('<div class="msg coach typing"><img class="msg-av" src="icons/icon-192-v2.png" alt=""><div class="msg-b"><i></i><i></i><i></i></div></div>');
+  const coachSay = async (res, extra = {}) => {
+    for (let i = 0; i < res.length; i++) {
+      const b = res[i];
+      box.appendChild(typing); toBottom();
+      await new Promise((r) => setTimeout(r, 380 + Math.min(700, b.text.length * 6)));
+      typing.remove();
+      const m = { id: db.uid(), role: 'coach', text: b.text, ...(b.link ? { link: b.link } : {}), at: new Date().toISOString(), ...(i === res.length - 1 ? extra : {}) };
+      log.push(m); append(m); toBottom();
+    }
+  };
+  const reply = async (q, opts) => {
+    let res;
+    try { res = await answer(q, opts); } catch (e) { console.error(e); res = [{ text: `記録の読み込みでエラーが出た（${e.message}）。画面を開き直してもう一度聞け。` }]; }
+    await coachSay(res);
+  };
+  box.addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-c]');
+    if (!b || busy) return;
+    const m = log.find((x) => x.id === b.dataset.id);
+    if (!m || m.confirm?.status !== 'pending') return;
+    busy = true;
+    const yes = b.dataset.c === 'yes';
+    m.confirm.status = yes ? 'saved' : 'skipped';
+    b.closest('.msg').outerHTML = bubbleHtml(m);
+    let msg;
+    if (yes) {
+      try { const done = await saveRecords(m.confirm.items); msg = done.length ? `登録した。\n${done.map((x) => '・' + x).join('\n')}` : '登録できるものがなかった。'; }
+      catch (err) { console.error(err); m.confirm.status = 'pending'; msg = `登録に失敗した（${err.message}）。もう一度押すか、各画面から記録しろ。`; }
+    } else msg = '登録しなかった。記録していないことは判断に使わない。';
+    await coachSay([{ text: msg }]);
+    if (yes || looksLikeQuestion(m.confirm.q)) await reply(m.confirm.q, { fallback: yes ? m.confirm.domain : null });
+    await save();
+    busy = false;
+    if (m.confirm.status === 'pending') draw();
+  });
   const form = wrap.querySelector('.chat-form');
   form.onsubmit = (e) => { e.preventDefault(); const v = form.q.value; form.q.value = ''; ask(v); };
   wrap.querySelectorAll('[data-q]').forEach((b) => { b.onclick = () => ask(QUICK[Number(b.dataset.q)].q); });
