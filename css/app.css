@@ -702,3 +702,6 @@ input, select, textarea { font-size: max(16px, 1em); }
 .today-done .td-sets{white-space:normal;word-break:keep-all;overflow-wrap:anywhere}
 .today-done .li .btn-sm{flex:none}
 .today-done .li .t .muted{white-space:nowrap;display:inline-block}
+.msg-actions { display: flex; gap: 8px; margin-top: 8px; border-top: 1px solid var(--border); padding-top: 8px; }
+.msg-actions .btn { flex: 1; }
+.msg-state { margin-top: 6px; border-top: 1px solid var(--border); padding-top: 6px; }
