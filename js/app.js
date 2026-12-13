@@ -4,7 +4,7 @@ import { initDefaults, seedPhotos, migrateShoulderWidth } from './data.js';
 import { getPlan } from './plan.js';
 import { h, esc } from './util.js';
 
-export const APP_VERSION = '0.9.4';
+export const APP_VERSION = '0.9.5';
 
 // 左メニューは8項目（ホーム・身体管理・事業管理・人生設計・思考・自己成長・お金・資産管理・時間管理・設定）。
 // 身体管理（group: 'body'）の画面は、身体管理を開いている間だけ左メニューに小項目として表示する。
@@ -23,7 +23,7 @@ const ROUTES = [
   { id: 'life', label: '人生設計', ic: '🧭', mod: './views/lifeDesign.js', fn: 'renderLifeDesign' },
   { id: 'mind', label: '思考・自己成長', ic: '💡', mod: './views/mind.js', fn: 'renderMind' },
   { id: 'money', label: 'お金・資産管理', ic: '¥', mod: './views/money.js', fn: 'renderMoney' },
-  { id: 'schedule', label: '時間管理', ic: '🗓', mod: './views/schedule.js', fn: 'renderSchedule' },
+  { id: 'schedule', label: '時間管理', ic: '🗓', mod: './views/time.js', fn: 'renderTime' },
   { id: 'settings', label: '設定', ic: '⚙', mod: './views/settings.js', fn: 'renderSettings' },
 ];
 
