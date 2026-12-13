@@ -5,7 +5,7 @@ import { periodChart, barList, barChart } from '../charts.js';
 import { todayCards, itemLine, getTodayMenu } from '../todayMenu.js';
 import { muscleIcon } from '../muscleIcon.js';
 const SORE_LV = ['なし', '軽い', '中', '強い'];
-import { getPlan, savePlan, resetPlan, getPlanLog, planDay, isTrainingDay, itemName, weekReport, frequencyComparison, plannedSetsByPart, todayAdvice, DOW_JP, WEEK_ORDER, FOCUS_PARTS, REST_TEXT, planRules, INTENSITY, dowOf, menuChoices, timeText, getPlanHistory } from '../plan.js';
+import { getPlan, savePlan, resetPlan, getPlanLog, planDay, isTrainingDay, itemName, weekReport, frequencyComparison, plannedSetsByPart, todayAdvice, DOW_JP, WEEK_ORDER, FOCUS_PARTS, REST_TEXT, planRules, INTENSITY, dowOf, menuChoices, timeText, getPlanHistory, plannedMinutes } from '../plan.js';
 
 export async function renderTraining(c, params = {}) {
   if (params.summary) return summaryView(c, params.summary);
@@ -162,9 +162,9 @@ async function editor(c, editId, params = {}) {
     manual.style.display = st && en ? 'none' : '';
     if (d != null) state.durationMin = d; else state.durationMin = num(meta.querySelector('[name=dur]').value);
     const pd = plan.days[state.planDow ?? dowOf(state.date)];
-    const planned = pd?.time ? pd.time.warmup + pd.time.main + pd.time.cleanup : plan.plannedMin || null;
+    const planned = plannedMinutes(pd) || plan.plannedMin || null;
     meta.querySelector('.dur-box').innerHTML = state.durationMin != null ? `${state.durationMin}分${planned ? `<small>予定${planned}分との差 ${state.durationMin - planned >= 0 ? '+' : '−'}${Math.abs(state.durationMin - planned)}分</small>` : ''}` : (st ? '<small>終了時に「今」を押す</small>' : '<small>開始時に「今」を押す</small>');
-    meta.querySelector('.plan-time').textContent = pd?.time ? `${timeText(pd)}。60分を超えても切り上げなくてOK。時間の目標は未設定です。` : '';
+    meta.querySelector('.plan-time').textContent = pd?.time ? `${timeText(pd)}。時間内に終わらない時はフォームや休憩を削らず、補助種目を減らして調整。` : '';
   };
   meta.querySelectorAll('[data-now]').forEach((b) => { b.onclick = () => { meta.querySelector(`[name=${b.dataset.now}]`).value = nowHM(); calcDur(); saveDraft(); }; });
   meta.querySelectorAll('[name=start],[name=end],[name=dur],[name=note]').forEach((i) => i.addEventListener('input', () => { calcDur(); state.note = meta.querySelector('[name=note]').value; saveDraft(); }));
@@ -449,7 +449,7 @@ async function planView(c) {
     <div class="row"><a class="btn btn-ghost" href="#training">← 戻る</a><a class="btn btn-primary" href="#training?view=plan&edit_plan=1">メニューを編集</a></div></div>`));
   c.appendChild(h(`<div class="card"><h2><span>方針</span></h2><p style="margin:0 0 6px">上半身の筋肥大と体重増加に集中。重点：${plan.focus.map(esc).join(' → ')}。</p>
     <p style="margin:0 0 6px">強度：<b>${esc((INTENSITY[plan.intensity] || INTENSITY.rir).label)}</b></p>
-    <p class="small muted" style="margin:0">週${plan.weeklyTarget}回が目標（週${plan.weeklyMin}回でも可）。トレーニング時間の目標は未設定（実績のみ記録・設定画面で後から設定可）。</p></div>`));
+    <p class="small muted" style="margin:0">週${plan.weeklyMin}回（月・火・木・日）が基本、余裕がある週は土曜を足して週${plan.weeklyTarget}回（切替は<a href="#schedule">生活スケジュール</a>）。トレーニング時間の目標は未設定（実績のみ記録・設定画面で後から設定可）。</p></div>`));
   const g = h('<div class="grid g2 section-gap"></div>');
   const t = today();
   for (const d of WEEK_ORDER) {
@@ -556,7 +556,7 @@ async function summaryView(c, id) {
   const rec = (await db.getByDate('recovery', s.date))[0] || null;
   const prs = (s.entries || []).flatMap((e) => detectPR(sessions, e, s.id).map((p) => `${exMap[e.exerciseId]?.name || '種目'}：${p}`));
   const pd = s.planDow != null ? plan.days[s.planDow] : null;
-  const planned = pd?.time ? pd.time.warmup + pd.time.main + pd.time.cleanup : null;
+  const planned = plannedMinutes(pd);
   const vol = sessionVolume(s);
   const sets = (s.entries || []).reduce((a, e) => a + e.sets.length, 0);
   c.appendChild(h(`<div class="page-head"><div><h1>今日のまとめ</h1><p>${jpDate(s.date)}${s.planTitle ? `・${esc(s.planTitle)}` : ''}</p></div><div class="row"><a class="btn btn-ghost" href="#training?edit=${s.id}">編集</a><a class="btn btn-primary" href="#training">筋トレへ</a></div></div>`));

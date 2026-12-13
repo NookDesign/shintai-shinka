@@ -11,6 +11,8 @@ import { evaluateDay, dayNutrition } from './trainer.js';
 import { getPlan, todayAdvice, isTrainingDay, itemName, weekReport, DOW_JP, REST_TEXT, dowOf } from './plan.js';
 import { getTodayMenu } from './todayMenu.js';
 import { findExercise } from './chatRecords.js';
+import * as adv from './coachAdvisor.js';
+import { loadLifeData, daySchedule, weekSummary } from './life.js';
 
 export const CHAT_KEY = 'coachChat';
 export const CHAT_MAX = 300;
@@ -20,6 +22,15 @@ const RICE_GO = { kcal: 515, p: 8 };
 // プロテイン1杯（製品で異なる。一般的な1食分の目安として）
 const SHAKE = { kcal: 110, p: 20 };
 
+// 質問の入口（カテゴリ別）。自由入力はいつでも使える
+export const QUICK_GROUPS = [
+  { label: '今日のトレーニング', qs: ['今日のメニューは？', '何を意識すればいい？', '重量を上げてもいい？', 'まだやった方がいい？', '40分以内に終わらせるには？', '今日は休んだ方がいい？'] },
+  { label: '増量・体重', qs: ['60kgまで何kg？', '70kgまでの計画は？', '今の増量ペースは？', '最近体重が増えていないけどどうする？'] },
+  { label: '食事・栄養', qs: ['今日何を食べればいい？', 'タンパク質は足りている？', '増量におすすめの食材は？', 'コンビニで買うなら？'] },
+  { label: '身体づくり', qs: ['肩を大きくするには？', '胸を厚くするには？', '腕を太くするには？', '背中を広くするには？', '今の身体に足りないものは？'] },
+  { label: '回復・生活', qs: ['昨日あまり寝ていないけど筋トレしていい？', '筋肉痛があるけど鍛えていい？', '面談で寝るのが遅くなった場合はどうする？', '今週の事業作業は？'] },
+  { label: '総合相談', qs: ['今の自分に必要なことは？', '改善するべきことは？', '今週の課題は？', '今週の成長を教えて', '来週のトレーニングを調整して', '目標達成までの計画を見直して'] },
+];
 export const QUICK = [
   { q: 'まだやった方がいい？', label: 'まだやるべき？' },
   { q: '何がおすすめ？', label: 'おすすめは？' },
@@ -67,7 +78,10 @@ export async function loadChatData(now = new Date()) {
   const day = evaluateDay(ctx, t, { final: false });
   const nut = dayNutrition(ctx.mealsBy[t] || []);
   const doneList = Object.entries(doneNames).filter(([, n]) => n > 0).map(([n, k]) => `${n} ${k}セット`);
-  return { ctx, plan, t, now, menuDow, doneList, hour: now.getHours(), rec, adv, draft, todaySessions, items, day, nut, latestW,
+  const life = await loadLifeData();
+  const sched = daySchedule(life, plan, t);
+  const goals = await getGoals();
+  return { ctx, plan, t, now, menuDow, life, sched, goals, doneList, hour: now.getHours(), rec, adv, draft, todaySessions, items, day, nut, latestW,
     started: todaySessions.length > 0 || Object.values(doneSets).some((n) => n > 0),
     trainingDay: isTrainingDay(adv.plan) };
 }
@@ -84,7 +98,7 @@ const INTENTS = [
   { id: 'recommend', kw: K('おすすめ', 'オススメ', '何をすれば', '何すれば', 'なにすれば', '何したら', '何をしたら', '今から何', 'やること', '残り') },
   { id: 'menu', kw: K('今日のメニュー', 'メニュー', '何の日', '今日は何', '種目') },
   { id: 'weight', kw: K('何キロ', '何kg', '重量', '次回', '重さ', '上げて', '上げる', '回数') },
-  { id: 'rest', kw: K('休んで', '休んだ方', '休むべき', '休み', '休む', 'サボ', 'さぼ', 'だるい', 'しんどい', '行きたくない', 'めんどう', '面倒', 'オフ') },
+  { id: 'rest', kw: K('休んで', '休んだ方', '休むべき', '休み', '休む', 'サボ', 'さぼ', 'だるい', 'しんどい', '行きたくない', 'めんどう', '面倒', 'オフ', '疲れ', 'つかれ', '寝ていない', '寝てない', '寝不足') },
   { id: 'sore', kw: K('筋肉痛があ', '筋肉痛ある', '筋肉痛だけど', '筋肉痛', '張って', 'はって', '痛い', '痛み', 'いたい') },
   { id: 'food', kw: K('食事', '食べ', 'ご飯', 'ごはん', '米', 'カロリー', 'kcal', 'タンパク', 'たんぱく', 'プロテイン', '栄養', 'pfc', '何合') },
   { id: 'pace', kw: K('体重', 'ペース', '増えて', '増えない', '順調', '何kgまで', '目標まで', '間に合う') },
@@ -220,6 +234,7 @@ function ansRecommend(d) {
 function ansMenu(d) {
   const { adv, items } = d;
   if (!d.trainingDay) return [B(`今日は休息日（${adv.plan.purpose || '回復を優先'}）。メニューはない。`)];
+  if (!d.sched.train && d.menuDow == null && !d.started) return [B(`【結論】今日（${DOW_JP[dowOf(d.t)]}）の筋トレは${d.sched.trainWhy}。予定メニューは「${adv.plan.title}」だが、今日はやらない。`), B(d.sched.notes.join('\n') || (adv.plan.optional ? '今週は週4回の設定。余裕があれば「生活スケジュール」で週5回に切り替えれば土曜も予定に入る。' : '休んだ分は翌日に詰め込まない。'), { href: '#schedule', label: '生活スケジュール' })];
   const out = [B(`今日のメニューは「${adv.plan.title}」。\n${items.map((i) => `・${i.name} ${i.sets}セット×${i.repLo}〜${i.repHi}回${i.rest ? `（${REST_TEXT[i.rest]}）` : ''}${i.done ? `　済${Math.min(i.done, i.sets)}/${i.sets}` : ''}`).join('\n')}`, { href: `#training?new=1&plan=1&menu=${d.menuDow ?? dowOf(d.t)}`, label: '記録する' })];
   const notes = adv.notes.filter((x) => !x.startsWith('今日の予定「'));
   if (notes.length) out.push(B(notes.map((x) => '・' + x).join('\n')));
@@ -239,12 +254,13 @@ function ansRest(d) {
   if (stop) return [B(`休め。${stop}`)];
   if (!d.trainingDay) return [B('今日はもともと休息日だ。しっかり休め。ただし食事は休むな。')];
   if (d.adv.level === 'rest') return [B(`休んでいい。理由：\n${d.adv.notes.map((x) => '・' + x).join('\n')}`)];
-  if (d.adv.plan.optional && !d.started) return [B('土曜は追加メニューだ。今週4回（月・火・木・日）をやり切っているなら休んでいい。足りていないならやれ。')];
+  if (!d.sched.train && !d.started) return [B(`【結論】休んでいい。今日の筋トレは${d.sched.trainWhy}。`), B(`${d.sched.notes.join('\n') || '計画どおりの休養。'}\n休んだ分は翌日に詰め込まない。食事と睡眠は休まない。`)];
+  if (d.adv.plan.optional && !d.started) return [B('土曜は週5回の週だけの追加メニューだ。今週4回（月・火・木・日）をやり切っているなら休んでいい。')];
   const out = [];
   if (!d.rec) out.push(B('ダメだ。今日の体調が記録されていないから、休む根拠がない。「だるい」「面倒」は休む理由にならない。', { href: '#recovery', label: '睡眠・体調を記録する' }));
   else out.push(B('ダメだ。記録を見る限り、休むほどの理由はない。'));
   if (d.adv.level === 'lighten') out.push(B(`ただし今日は軽減していい：\n${d.adv.notes.filter((x) => !x.startsWith('今日の予定「')).map((x) => '・' + x).join('\n')}`));
-  else out.push(B('疲労が「強い」以上、睡眠5時間未満、痛みがあるなら記録しろ。その時はメニューを軽くする判断を出す。'));
+  else out.push(B('疲労が「強い」以上、睡眠5時間30分以下、痛みがあるなら記録しろ。その時は休養か軽減の判断を出す。睡眠を削ってまでやらせることはしない。'));
   out.push(B('まずジムに行って、最初の1セットをやれ。言い訳より行動。'));
   return out;
 }
@@ -293,7 +309,8 @@ function ansSleep(d) {
   if (!r || r.sleepMin == null) return [B('今日の睡眠が記録されていない。何時に寝て何時に起きたか、記録しろ。', { href: '#recovery', label: '睡眠を記録する' })];
   const h = r.sleepMin / 60, ts = d.ctx.ts;
   const out = [B(`昨夜の睡眠は${Math.floor(h)}時間${r0(r.sleepMin % 60)}分${r.napMin ? `（仮眠${r.napMin}分は別）` : ''}。`)];
-  if (h < ts.sleepSafetyH) out.push(B('5時間未満だ。今日は自己ベストや重量アップに挑むな。今夜は早く寝ろ。'));
+  if (r.sleepMin <= 330) out.push(B(`5時間30分以下だ。${d.sched.pd && isTrainingDay(d.sched.pd) ? '今朝の筋トレは原則休養（翌日に詰め込まない）。' : ''}事業作業も減らしていい。今夜は早く寝て取り戻せ。`));
+  else if (h < ts.sleepSafetyH) out.push(B('5時間未満だ。今日は自己ベストや重量アップに挑むな。今夜は早く寝ろ。'));
   else if (h < ts.sleepMinH) out.push(B(`最低ラインの${ts.sleepMinH}時間に届いていない。睡眠が足りないと筋肉は育たない。今夜は30分早く寝ろ。`));
   else if (h < ts.sleepTargetH) out.push(B(`最低ラインは超えた。目標は${ts.sleepTargetH}時間。あと少し。`));
   else out.push(B('十分だ。この睡眠を続けろ。'));
@@ -302,18 +319,22 @@ function ansSleep(d) {
 
 function ansWeek(d) {
   const wk = weekReport(d.plan, d.ctx.sessions, d.ctx.exMap, weekStart(d.t), d.t);
-  const target = d.plan.weeklyTarget || 5, min = d.plan.weeklyMin || 4;
-  const out = [B(`今週は${wk.count}回（目標 週${target}回・最低${min}回）。残りの予定日は${wk.remaining}日。`)];
+  const ws2 = weekSummary(d.life, d.plan, d.t, d.t);
+  const target = ws2.mode, min = 4;
+  const remaining = ws2.days.filter((x) => x.date >= d.t && x.train && !x.actual.trained).length;
+  wk.remaining = remaining;
+  const out = [B(`今週は${wk.count}回（今週の設定 週${target}回・目標 週4〜5回）。残りの予定日は${remaining}日。`)];
   if (wk.startsMid) out.push(B('今週は計画の開始週だ。回数の判定は来週から。'));
   else if (wk.count >= target) out.push(B('今週の目標回数は達成。残りは回復と食事だ。'));
-  else if (wk.count + wk.remaining >= target) out.push(B(`残りの予定日を全部やれば週${target}回に届く。1日も落とすな。`));
-  else if (wk.count + wk.remaining >= min) out.push(B(`週${target}回にはもう届かない。最低${min}回は必ず守れ。`));
+  else if (wk.count + wk.remaining >= target) out.push(B(`残りの予定日を全部やれば週${target}回に届く。ただし睡眠不足の朝は休養。詰め込まない。`));
+  else if (wk.count + wk.remaining >= min) out.push(B(`週${target}回にはもう届かない。週4回は守れ。`));
   else out.push(B(`今週は最低${min}回にも届かない。休んだ分を詰め込まず、来週立て直せ。`));
   return out;
 }
 
 function ansHelp() {
-  return [B('聞けることはこれだ。\n・まだやるべき？（今日の残り・食事の残り）\n・おすすめは？（今やること）\n・今日の食事は足りてる？\n・次は何キロ？\n・休んでいい？\n・筋肉痛があるけどやるべき？\n・体重のペースは順調？\n・今週の回数は足りてる？\n・睡眠は足りてる？'),
+  return [B('記録から答える相談：「今の自分に必要なことは？」「肩を大きくするには？」「70kgまでの計画は？」「40分以内に終わらせるには？」「ベンチの重量を上げてもいい？」「今週の成長は？」「来週の調整」「面談で寝るのが遅くなったら？」「コンビニで買うなら？」「今週の事業作業は？」'),
+    B('聞けることはこれだ。\n・まだやるべき？（今日の残り・食事の残り）\n・おすすめは？（今やること）\n・今日の食事は足りてる？\n・次は何キロ？\n・休んでいい？\n・筋肉痛があるけどやるべき？\n・体重のペースは順調？\n・今週の回数は足りてる？\n・睡眠は足りてる？'),
     B(`一般的な質問のQ&Aは${FAQ.length}件：${CATEGORIES.filter((c) => FAQ.some((f) => f.c === c)).map((c) => `${c}（${FAQ.filter((f) => f.c === c).length}）`).join('・')}。言い回しが違っても、近い質問を探して出す。`),
     { text: '', suggest: ['全セット限界まで行ってもいい？', 'プロテインを飲むベストなタイミングは？', '食べても体重が増えない', '15:30〜16:30の休憩で何を食べる？', '温泉に入ると筋肉の回復は早くなる？', '筋力が伸びなくなった'] },
     B('報告もできる：「ベンチ20kg 10回 3セットやった」「ご飯2合食べた」「プロテイン飲んだ（25gなど量も書ける）」「体重54.2」「1時に寝て8時に起きた」「6時間寝た」「仮眠30分」「疲れてる」「体調悪い」「胸がひどい筋肉痛」「肘が痛い」。確認してから記録に登録し、判断に反映する。'),
@@ -327,7 +348,7 @@ const UNKNOWN = [
 
 // ---------- 励まし（記録された実績からだけ作る。やっていないことは褒めない） ----------
 function seedPick(list, seed) { let x = 0; for (const ch of seed) x = (x * 31 + ch.charCodeAt(0)) >>> 0; return list[x % list.length]; }
-export function cheer(d, kind = '') {
+export function cheer(d, kind = '', { resting = false } = {}) {
   const seed = d.t + kind + new Date().getHours();
   const prs = d.todaySessions.flatMap((s) => s.prs || []);
   const allDone = d.trainingDay && d.items.length && d.items.every((i) => i.left === 0);
@@ -336,7 +357,7 @@ export function cheer(d, kind = '') {
   const lines = [];
   if (prs.length) lines.push(`今日は自己ベストを更新した（${prs[0]}）。結果で証明した。誇っていい。`);
   if (allDone) lines.push(seedPick(['今日のメニューをやり切った。この1日が積み上がって身体が変わる。よくやった。', '完遂だ。やると決めたことをやった。それが一番強い。', 'メニュー完了。昨日の自分より確実に前にいる。'], seed));
-  else if (d.started && d.trainingDay) lines.push(seedPick(['もう始めている。ここで止めるな。最後のセットが一番効く。', 'ここまでは合格だ。残りをやり切れば今日は勝ちだ。', '始めた時点で半分勝っている。あと少し、押し切れ。'], seed));
+  else if (d.started && d.trainingDay && !resting) lines.push(seedPick(['もう始めている。ここで止めるな。最後のセットが一番効く。', 'ここまでは合格だ。残りをやり切れば今日は勝ちだ。', '始めた時点で半分勝っている。あと少し、押し切れ。'], seed));
   if (gain != null && gain >= 0.5) lines.push(`開始から${gain >= 0 ? '+' : ''}${gain.toFixed(1)}kg。数字は確実に動いている。続けている証拠だ。`);
   if (!lines.length) lines.push(seedPick(['70kgは遠くない。今日の1食、1セットが全部そこにつながっている。', 'できる。そのために記録している。やることをやれば身体は必ず応える。', '言い訳より行動。それができる人間だから、ここで聞いている。', 'NO PRESSURE, NO DIAMOND. 圧に耐えた分だけ身体は変わる。'], seed));
   return B(`💎 ${lines.slice(0, 2).join('\n')}`);
@@ -401,6 +422,57 @@ function ansDid(d, text) {
 }
 
 
+
+// ---------- 記録に基づく相談（Q&A集より優先） ----------
+const PARTS_RE = Object.entries(adv.PART_WORDS);
+const partOf = (text) => { for (const [k, re] of PARTS_RE) if (re.test(text) && !(k === '背中' && /ロー(?!マシン|イング)/.test(text) && !/背中/.test(text))) return k; return null; };
+const DOMAIN = /(食|タンパク|たんぱく|カロリー|ご飯|米|プロテイン|寝|睡眠|体重|重量|kg|キロ|筋肉痛|痛|事業|面談)/;
+async function route(text) {
+  const n = text.replace(/\s/g, '');
+  if (/(面談|打ち合わせ|打合せ|遅く).*(寝|就寝)|1:30|1時半|一時半/.test(n)) return adv.ansLateNight(await loadChatData());
+  if (/(40分|４０分|時間内|時間がない|時短|時間が足りない|時間オーバー)/.test(n)) return adv.ansTime(await loadChatData());
+  if (/事業/.test(n)) return adv.ansBiz(await loadChatData());
+  if (/(60|70|６０|７０)(kg|キロ)|目標まで|あと何(kg|キロ)|増量計画|月ごとの目標|達成までの計画|計画を見直|計画は/.test(n)) { const d = await loadChatData(); return adv.ansGoal(d, await adv.diagnose(d)); }
+  if (/(上げて(も)?いい|上げるべき|上げていい|重量アップ|増やしていい)/.test(n)) { const d = await loadChatData(); const ex = findExercise(text, Object.values(d.ctx.exMap), d.items.map((i) => i.name)); if (ex) return ansLift(d, ex); }
+  const part = partOf(n);
+  if (part && /(大きく|太く|厚く|広く|でかく|成長|伸ばし|足りて|弱い|左右差|おすすめの種目|鍛え方)/.test(n) && !/今日/.test(n)) { const d = await loadChatData(); return adv.ansPart(d, part, await adv.diagnose(d)); }
+  if (part && /(今日|鍛えたい|やりたい|の日|トレしたい|したい)/.test(n) && !/(痛|筋肉痛)/.test(n)) return adv.ansTrainPart(await loadChatData(), part);
+  if (/(脚|スクワット|レッグ|下半身|足トレ)/.test(n) && !/(痛|つる)/.test(n)) return [B('【結論】70kg達成までは脚トレはしない（本人方針）。'), B('【理由】限られた時間（筋トレ40分・週4〜5回）と回復力を、優先順位の高い肩・胸・腕・背中に集中させるため。本業の立ち仕事で脚はすでに使っている。'), B('【今どうするか】上半身のメニューを予定どおり続ける。70kgに到達したら、脚トレ・ランニングの追加をその時に相談して決める（自動では追加しない）。')];
+  if (/(前回と比較|前回より|前回と比べ|成長を教えて|成長して|伸びてる|伸びている|どの部位が|回数が減|重量が下が|落ちた)/.test(n)) return adv.ansGrowth(await loadChatData(), { worried: /(減|下が|落ち|問題)/.test(n) });
+  if (/(タンパク|たんぱく|カロリー|食事|ご飯).*(足り|十分|大丈夫|どう)/.test(n) && !/(必要|何g|どのくらい|いつ)/.test(n)) { const d = await loadChatData(); const g = await adv.diagnose(d); const f = g.findings.filter((x) => x.area === '食事'); return [...nutritionStatus(d), ...(f.length ? [B(`【直近7日】\n${f.map((x) => `・${x.title}：${x.fact}\n　→ ${x.action}`).join('\n')}`)] : g.nt.complete.length ? [B(`【直近7日】記録完了${g.nt.complete.length}日の平均 ${Math.round(g.nt.kcal || 0)}kcal・P${Math.round(g.nt.p || 0)}g。目標に届いている。`)] : [])]; }
+  if (/(来週|調整して|メニューを見直|メニューで改善)/.test(n)) return adv.ansNextWeek(await loadChatData());
+  if (/(コンビニ|安く|節約|外食|食材|何を食べ|何食べ|なに食べ|間食|前後の食事|トレーニング前|トレーニング後)/.test(n)) return adv.ansFoodIdeas(await loadChatData(), n);
+  if (/(体重が増えない|増えていない|増えてない|停滞)/.test(n) && !/(重量|ベンチ|回数)/.test(n)) return adv.ansOverall(await loadChatData(), { focus: ['体重', '食事', '睡眠'], lead: (g) => (g.wt.wk == null ? '体重の記録が足りず、増えているかどうか判定できない。まず毎朝測る（7日に3回以上）。' : g.wt.wk < 0.1 ? `記録上も増えていない（7日平均 ${g.wt.wk >= 0 ? '+' : ''}${g.wt.wk.toFixed(2)}kg/週）。食べる量を増やす。` : `記録上は増えている（7日平均 +${g.wt.wk.toFixed(2)}kg/週）。1日ごとの増減は気にしなくていい。`) });
+  if (/(足りないもの|何が足り|何が必要|必要なこと|どうしたらいい|どうすればいい|大丈夫|全部見直|見直して|何から|改善する|改善点|課題|効率よく|もっと大きく|今の自分|わからない|分からない|何をすればいい)/.test(n) && !(DOMAIN.test(n) && !/(今の自分|全部|課題|身体に足りない)/.test(n))) {
+    const d = await loadChatData(); return [...await adv.ansOverall(d), cheer(d, 'overall', { resting: !d.sched.train })];
+  }
+  if (/何を意識/.test(n)) return ansFocus(await loadChatData());
+  return null;
+}
+// 種目の重量を上げていいか（記録を確認してから答える）
+function ansLift(d, ex) {
+  const pr = adv.exerciseProgress(d.ctx, ex.id, d.t);
+  const item = adv.PART_WORDS && d.items.find((i) => i.exerciseId === ex.id) || Object.values(d.plan.days).flatMap((x) => x.items || []).find((i) => i.exerciseId === ex.id);
+  if (!pr.n) return [B(`【結論】${ex.name}の記録がまだないので判断できない。前回の重量・回数・セット数を教えてくれ（例：「${ex.name} 20kg 10回 3セットやった」）。`), B(ex.name.includes('ベンチ') ? 'ベンチプレスは20kg（バーのみ）でフォームを固めるところから。セーフティは必ず設定する。' : 'フォームを保って目標回数の範囲に収まる重量から始める。')];
+  const lo = item?.repLo || ex.repLo || 8, hi = item?.repHi || ex.repHi || 12;
+  const top = pr.last.sets.filter((x) => (Number(x.weight) || 0) === pr.last.top);
+  const allHi = top.length >= (item?.sets || 1) && top.every((x) => Number(x.reps) >= hi);
+  const sug = suggestNext({ date: pr.last.date, sets: pr.last.sets }, { ...ex, repLo: lo, repHi: hi }, { failureOk: d.plan.intensity !== 'rir' });
+  return [
+    B(`【結論】${allHi ? `上げていい。${sug ? sug.text : ''}` : `まだ上げない。${pr.last.top}kgのまま回数を伸ばす。`}`),
+    B(`【記録】前回（${jpDate(pr.last.date)}）${pr.last.sets.map((x) => `${Number(x.weight) || 0}kg×${x.reps}`).join(' / ')}\n目標 ${item?.sets || '—'}セット×${lo}〜${hi}回。${allHi ? '全セットで上限に届いている。' : `上限${hi}回に届いていないセットがある。`}`),
+    B(`【ルール】全セットで上限回数に届いたら、最小単位（ダンベル1〜2kg・マシン/バーベル2.5kg前後）で上げる。上げた後もフォームを崩さない。フォームが崩れた回は数えない。${ex.name.includes('ベンチ') ? '\nベンチはセーフティを必ず設定。' : ''}`),
+  ];
+}
+// 今日、何を意識するか
+function ansFocus(d) {
+  if (!d.sched.train) return [B(`【結論】今日の筋トレは${d.sched.trainWhy || '休養'}。意識するのは食事と睡眠。`), ...nutritionStatus(d, { brief: true })];
+  const p = d.adv.plan;
+  const tips = { 胸: '肩甲骨を寄せて下げ、胸で受ける。', 肩: '反動を使わない。肩をすくめない。', 背中: '腕ではなく肘で引く。胸を張る。', 二頭筋: '肘を固定。下ろす時もゆっくり。', 三頭筋: '肘を脇に固定して伸ばし切る。' };
+  const parts = [...new Set((p.items || []).map((i) => d.ctx.exMap[i.exerciseId]?.part || i.part))];
+  return [B(`【結論】今日の「${p.title}」で意識すること\n${parts.map((x) => `・${x}：${tips[x] || 'フォームを崩さない。'}`).join('\n')}\n・全セット限界まで。ただしフォームが崩れたらそのセットは終了\n・休憩はプレス・ロー系2〜3分、単関節60〜120秒`), B('【前回の記録から】' + d.items.slice(0, 3).map((i) => `\n・${i.name}：${i.sug ? i.sug.text : '前回の記録なし'}`).join(''))];
+}
+
 // fallback：質問の意図が読めない「報告だけ」の発言で、登録した記録の種類（weight/meal/recovery/training）に応じて答える
 const FALLBACK = { weight: 'pace', meal: 'food', recovery: 'more', training: 'more' };
 export const looksLikeQuestion = (text) => /([?？]|べき|いい|どう|何|なに|どれ|いつ|教えて|ますか|かな)/.test(text);
@@ -408,6 +480,8 @@ export async function answer(text, { fallback = null } = {}) {
   // 報告だけの発言（質問の言い方がない）は、登録した記録の種類に合わせて答える
   if (fallback && FALLBACK[fallback] && !looksLikeQuestion(text)) return answerIntent(FALLBACK[fallback]);
   if (!looksLikeQuestion(text) && DID.test(text)) return ansDid(await loadChatData(), text);
+  const routed = await route(text);
+  if (routed) return routed;
   let det = detect(text);
   if (det.type === 'faq') return det.f.a.map((x) => B(x));
   if (det.type === 'none' && fallback && FALLBACK[fallback]) det = { type: 'intent', id: FALLBACK[fallback] };
@@ -426,7 +500,7 @@ async function answerIntent(id) {
     case 'recommend': return withCheer(ansRecommend(d));
     case 'menu': return ansMenu(d);
     case 'weight': return withCheer(ansWeight(d));
-    case 'rest': return withCheer(ansRest(d));
+    case 'rest': return [...ansRest(d), cheer(d, id, { resting: d.adv.level === 'rest' || !d.sched.train })];
     case 'sore': return ansSore(d);
     case 'food': return withCheer(nutritionStatus(d));
     case 'pace': return withCheer(await ansPace(d));
@@ -434,6 +508,16 @@ async function answerIntent(id) {
     case 'week': return withCheer(ansWeek(d));
     default: return UNKNOWN;
   }
+}
+
+// 先回りの提案（1日1回、コーチ画面を開いた時）。記録から問題が見つかった時だけ出す
+export async function proactive() {
+  const d = await loadChatData();
+  const g = await adv.diagnose(d);
+  const probs = g.findings.filter((x) => x.level === 'high' || x.level === 'mid').slice(0, 3);
+  if (!probs.length) return [];
+  const ask = g.findings.find((x) => (x.level === 'high' || x.level === 'mid' || x.level === 'nodata') && x.ask);
+  return [B(`【今日の先回り提案】記録を確認した。直したいことがある。\n${probs.map((x, i) => `${i + 1}. ${x.title}（${x.fact}）\n　→ ${x.action}`).join('\n')}`), ...(ask ? [B(`ひとつ確認したい：${ask.ask}`)] : []), { text: '', suggest: ['今の自分に必要なことは？', '今週の課題は？'] }];
 }
 
 // 最初のあいさつ（履歴が空のとき）

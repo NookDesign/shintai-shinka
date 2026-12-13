@@ -4,11 +4,12 @@ import { initDefaults, seedPhotos, migrateShoulderWidth } from './data.js';
 import { getPlan } from './plan.js';
 import { h, esc } from './util.js';
 
-export const APP_VERSION = '0.7.7';
+export const APP_VERSION = '0.8.0';
 
 // status: ready=利用可 / partial=一部 / todo=未実装
 const ROUTES = [
   { id: 'home', label: 'ホーム', ic: '⌂', mod: './views/home.js', fn: 'renderHome' },
+  { id: 'schedule', label: '生活スケジュール', ic: '🗓', mod: './views/schedule.js', fn: 'renderSchedule' },
   { id: 'body', label: '身体管理', ic: '⚖', mod: './views/body.js', fn: 'renderBody' },
   { id: 'training', label: '筋トレ', ic: '🏋', mod: './views/training.js', fn: 'renderTraining' },
   { id: 'meals', label: '食事・栄養', ic: '🍚', mod: './views/meals.js', fn: 'renderMeals', phase: 'PHASE 4' },
