@@ -1,5 +1,5 @@
 // 身体進化 Service Worker — ネットワーク優先（更新を即反映）、オフライン時はキャッシュ
-const CACHE = 'shintai-shinka-v0.8.0';
+const CACHE = 'shintai-shinka-v0.8.1';
 const SHELL = ['./', './index.html', './css/app.css', './manifest.webmanifest',
   './js/app.js', './js/db.js', './js/util.js', './js/data.js', './js/charts.js', './js/forms.js',
   './js/views/home.js', './js/views/body.js', './js/views/training.js', './js/views/analysis.js', './js/views/settings.js', './js/views/meals.js', './js/views/recovery.js', './js/trainer.js', './js/plan.js', './js/soremap.js', './js/todayMenu.js', './js/muscleIcon.js', './js/formDraft.js', './js/trainerUI.js', './js/roadmap.js', './js/views/roadmap.js', './js/views/figure.js', './js/views/photos.js', './js/views/calendar.js', './js/views/coach.js', './js/coachChat.js', './js/coachFaq.js', './js/coachFaqUser.js', './js/chatRecords.js', './js/views/achievements.js', './js/life.js', './js/views/schedule.js', './js/coachAdvisor.js',

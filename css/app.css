@@ -753,3 +753,6 @@ input, select, textarea { font-size: max(16px, 1em); }
 .chat-cats { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 6px; scrollbar-width: none; }
 .chat-cats::-webkit-scrollbar { display: none; }
 .chat-cats .chip { flex: none; white-space: nowrap; font-size: 12px; padding: 5px 10px; }
+.sched-stack { display: flex; flex-direction: column; gap: 14px; }
+.sched-stack > .page-head { margin-bottom: 6px; }
+.sched-stack > .card, .sched-stack > .grid { margin: 0; }
