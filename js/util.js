@@ -31,18 +31,29 @@ export function toast(msg, type = 'ok') {
 }
 
 // モーダル（ブラウザ標準のconfirm/alertは使わない）
-export function modal({ title, body, actions = [] }) {
+// draftKey を渡すと入力途中の内容を自動保存し、次に開いたときに復元する（保存・キャンセルで消える。背景タップや画面切り替えでは残す）
+export function modal({ title, body, actions = [], draftKey = null }) {
   return new Promise((resolve) => {
     const wrap = h(`<div class="modal-wrap"><div class="modal card"><h3>${esc(title)}</h3><div class="modal-body"></div><div class="modal-actions"></div></div></div>`);
     const bodyEl = wrap.querySelector('.modal-body');
     if (typeof body === 'string') bodyEl.innerHTML = body; else if (body) bodyEl.appendChild(body);
-    const close = (v) => { wrap.classList.remove('show'); setTimeout(() => wrap.remove(), 200); resolve(v); };
+    let draft = null;
+    const close = (v, keepDraft = false) => { if (draft) (keepDraft ? draft.keep() : draft.clear()); wrap.classList.remove('show'); setTimeout(() => wrap.remove(), 200); resolve(v); };
     actions.forEach((a) => {
       const b = h(`<button class="btn ${a.cls || ''}">${esc(a.label)}</button>`);
       b.onclick = async () => { if (a.onClick) { const ok = await a.onClick(wrap); if (ok === false) return; } close(a.value); };
       wrap.querySelector('.modal-actions').appendChild(b);
     });
-    wrap.addEventListener('click', (e) => { if (e.target === wrap) close(null); });
+    wrap.addEventListener('click', (e) => { if (e.target === wrap) close(null, true); });
+    if (draftKey) import('./formDraft.js').then(async ({ attachDraft }) => {
+      draft = await attachDraft(bodyEl, draftKey);
+      if (draft.restored) {
+        const t = new Date(draft.restored);
+        const note = h(`<div class="draft-note"><span>入力途中の内容を復元しました（${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}）</span><button type="button" class="btn btn-sm btn-ghost">消す</button></div>`);
+        note.querySelector('button').onclick = async () => { const d = draft; await d.clear(); d.discardAndReset(); note.remove(); draft = await attachDraft(bodyEl, draftKey); };
+        bodyEl.prepend(note);
+      }
+    });
     document.body.appendChild(wrap);
     requestAnimationFrame(() => wrap.classList.add('show'));
   });

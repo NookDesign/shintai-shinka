@@ -107,7 +107,7 @@ export async function recoveryForm(existing = null) {
   body.querySelector('[name=pain]').onchange = (e) => { body.querySelector('.pain-parts').style.display = e.target.checked ? '' : 'none'; };
   const err = (w, m) => { const e = w.querySelector('.form-err'); e.textContent = m; e.style.display = ''; return false; };
   return modal({
-    title: existing ? '睡眠・体調を編集' : '睡眠・体調を記録', body,
+    title: existing ? '睡眠・体調を編集' : '睡眠・体調を記録', body, draftKey: `recovery:${existing?.id || 'new'}`,
     actions: [{ label: 'キャンセル', value: null }, { label: '保存', cls: 'btn-primary', value: true, onClick: async (w) => {
       const date = w.querySelector('[name=date]').value;
       if (!date || date > today()) return err(w, '日付を正しく入力してください');

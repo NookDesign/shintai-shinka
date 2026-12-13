@@ -129,9 +129,30 @@ function switchMode(f, mode) {
 export async function renderMeals(container) {
   injectStyle();
   root = container;
-  if (!state) state = initState();
+  if (!state) { state = initState(); await restoreDraft(); }
   if (!state.form) state.form = emptyForm();
   await draw();
+}
+
+// ---------- 入力途中の自動保存（画面が変わっても・アプリを閉じても消えない） ----------
+const DRAFT_KEY = 'mealDraft';
+let draftTimer = null;
+const blankJson = (f) => JSON.stringify({ ...f, mealType: null });
+function isBlank(f) { return !f || blankJson(f) === blankJson(emptyForm()); }
+async function writeDraft() {
+  clearTimeout(draftTimer); draftTimer = null;
+  if (!state) return;
+  const cur = await getSetting(DRAFT_KEY);
+  if (isBlank(state.form) && !state.editingId) { if (cur) await setSetting(DRAFT_KEY, null); return; }
+  await setSetting(DRAFT_KEY, { form: state.form, editingId: state.editingId, date: state.date, savedAt: new Date().toISOString() });
+}
+function persistDraft() { clearTimeout(draftTimer); draftTimer = setTimeout(writeDraft, 150); }
+const flushDraft = () => { if (draftTimer) writeDraft(); };
+window.addEventListener('pagehide', flushDraft); document.addEventListener('visibilitychange', flushDraft); window.addEventListener('hashchange', flushDraft);
+async function restoreDraft() {
+  const d = await getSetting(DRAFT_KEY);
+  if (!d || !d.form || Date.now() - new Date(d.savedAt).getTime() > 24 * 3600e3) return;
+  state.form = d.form; state.editingId = d.editingId || null; state.date = d.date || state.date; state.restoredAt = d.savedAt;
 }
 
 async function seedTargets() {
@@ -166,6 +187,7 @@ async function draw() {
     ${state.panel ? '<div class="ml-sheet-bg" data-act="closePanel"></div><div class="ml-sheet" id="ml-sheet"></div>' : ''}
   </div>`;
   bind();
+  persistDraft();
   drawAnalysis();
   if (state.panel) drawPanel();
 }
@@ -264,6 +286,7 @@ function formCard() {
         <button class="${f.mode === 'detail' ? 'on' : ''}" data-act="mode" data-v="detail">詳細入力</button>
       </div>
     </div>
+    ${state.restoredAt ? `<p class="ml-muted draft-line">入力途中の内容を復元しました（${new Date(state.restoredAt).toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' })}）。不要なら下の「クリア」（編集中は「キャンセル」）で消せます。</p>` : ''}
     <div class="ml-chips">${MEAL_TYPES.map((m) => `<button type="button" class="${f.mealType === m ? 'on' : ''}" data-act="mealType" data-v="${m}">${m}</button>`).join('')}</div>
     ${riceRow()}
     ${state.editingId ? '' : `<div class="ml-quick">
@@ -419,11 +442,13 @@ function bind(scope = root) {
         inp.classList.toggle('ml-bad', Number.isNaN(v));
         if (state.form.mode === 'detail') updateDetailTotal();
       } else setPath(state.form, path, inp.value);
+      persistDraft();
     });
   });
   
   scope.querySelectorAll('[data-src]').forEach((b) => b.addEventListener('click', () => {
     setPath(state.form, b.dataset.src, b.dataset.v);
+    persistDraft();
     b.parentElement.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b));
     if (state.form.mode === 'detail') updateDetailTotal();
   }));
@@ -477,8 +502,8 @@ async function onAct(act, el) {
       return draw();
     }
     case 'rmItem': f.items.splice(Number(el.dataset.i), 1); return draw();
-    case 'clear': state.form = emptyForm(); return draw();
-    case 'cancelEdit': state.editingId = null; state.form = emptyForm(); return draw();
+    case 'clear': state.form = emptyForm(); state.editingId = null; state.restoredAt = null; return draw();
+    case 'cancelEdit': state.editingId = null; state.form = emptyForm(); state.restoredAt = null; return draw();
     case 'panel': state.panel = el.dataset.v; return draw();
     case 'targets': state.panel = 'targets'; return draw();
     case 'closePanel': state.panel = null; return draw();
@@ -605,7 +630,7 @@ async function save() {
   }
   rec.updatedAt = now;
   await put('meals', rec);
-  state.editingId = null; state.form = emptyForm();
+  state.editingId = null; state.form = emptyForm(); state.restoredAt = null;
   await draw();
   flash('保存しました');
 }

@@ -95,12 +95,19 @@ async function editor(c, editId, params = {}) {
   if (editId && !original) { c.innerHTML = '<div class="card">記録が見つかりません。<a href="#training">戻る</a></div>'; return; }
   exMap = await exerciseMap();
   let state = original ? JSON.parse(JSON.stringify(original)) : { date: today(), durationMin: null, startTime: null, endTime: null, note: '', entries: [] };
-  // 記録途中の下書き（ジムで画面を離れても消えない）。新規記録のときだけ使う
-  const draft = original ? null : await db.getSetting('trainingDraft', null);
+  // 記録途中の下書き（ジムで画面を離れても・アプリを閉じても消えない）
+  // 新規記録は trainingDraft、保存済みの記録の編集（＋1セット等）は trainingEditDraft（記録IDごと）
+  const DKEY = original ? 'trainingEditDraft' : 'trainingDraft';
+  const draft = await db.getSetting(DKEY, null);
   let restored = false;
-  if (draft && draft.state && draft.state.date === today() && (draft.state.entries || []).length) { state = draft.state; restored = true; }
+  if (original) { if (draft && draft.editId === original.id && draft.state) { state = draft.state; restored = true; } }
+  else if (draft && draft.state && draft.state.date === today() && (draft.state.entries || []).length) { state = draft.state; restored = true; }
   let draftTimer = null;
-  const saveDraft = () => { if (original) return; clearTimeout(draftTimer); draftTimer = setTimeout(() => db.setSetting('trainingDraft', { state, savedAt: new Date().toISOString() }), 400); };
+  const writeDraft = () => { clearTimeout(draftTimer); draftTimer = null; return db.setSetting(DKEY, { state, ...(original ? { editId: original.id } : {}), savedAt: new Date().toISOString() }); };
+  const saveDraft = () => { clearTimeout(draftTimer); draftTimer = setTimeout(writeDraft, 150); };
+  // 画面を切り替えた・アプリを閉じた瞬間にも保存（300msの待ちを待たない）
+  const flushDraft = () => { if (draftTimer) writeDraft(); };
+  window.addEventListener('pagehide', flushDraft); document.addEventListener('visibilitychange', flushDraft); window.addEventListener('hashchange', flushDraft, { once: true });
   // 計画メニューを読み込む（未追加の種目だけ。セットは空欄＝実施した分だけ入力して保存）
   const loadPlan = (dow) => {
     const date = state.date;
@@ -123,7 +130,7 @@ async function editor(c, editId, params = {}) {
   let selDow = state.planDow ?? (choices.some((m) => m.dow === pmenu) ? pmenu : tm ?? dowOf(state.date));
   if (!restored && params.plan && isTrainingDay(plan.days[selDow] || {})) loadPlan(selDow);
   // 「もう1セット」：指定の種目に1セット追加（なければ種目ごと追加）して、その種目へ移動
-  if (params.addset) {
+  if (params.addset && !(restored && state.entries.find((x) => x.exerciseId === params.addset)?.sets.some((x) => !(Number(x.reps) > 0)))) {
     let e = state.entries.find((x) => x.exerciseId === params.addset);
     if (!e && exMap[params.addset]) { e = { exerciseId: params.addset, sets: [] }; state.entries.push(e); }
     if (e) { const last = e.sets.filter((x) => Number(x.reps) > 0).pop(); e.sets.push({ weight: last ? last.weight : null, reps: null, rpe: null }); e.done = false; }
@@ -133,7 +140,7 @@ async function editor(c, editId, params = {}) {
   c.appendChild(h(`<div class="page-head"><div><h1>${original ? 'トレーニングを編集' : 'トレーニングを記録'}</h1><p>実際に行ったセットだけを記録してください</p></div><a class="btn btn-ghost" href="#training">← 戻る</a></div>`));
   if (restored) {
     const rb = h(`<div class="card section-gap" style="border-color:rgba(124,192,232,.5)"><div class="row" style="align-items:center;margin:0"><span class="small grow">記録途中の内容を復元しました（${new Date(draft.savedAt).toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' })}保存）</span><button class="btn btn-sm btn-ghost" data-a="discard">破棄して最初から</button></div></div>`);
-    rb.querySelector('[data-a=discard]').onclick = async () => { await db.setSetting('trainingDraft', null); c.innerHTML = ''; editor(c, null, params); };
+    rb.querySelector('[data-a=discard]').onclick = async () => { clearTimeout(draftTimer); draftTimer = null; await db.setSetting(DKEY, null); c.innerHTML = ''; editor(c, editId, params); };
     c.appendChild(rb);
   }
   const nowHM = () => { const d = new Date(); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
@@ -263,7 +270,7 @@ async function editor(c, editId, params = {}) {
     if (state.planDow == null) { delete state.planDow; delete state.planTitle; }
     const prs = entries.flatMap((e) => detectPR(sessions, e, original?.id).map((p) => `${exMap[e.exerciseId]?.name}：${p}`));
     const saved = await db.put('sessions', { ...state, entries, ...(prs.length ? { prs } : {}) });
-    if (!original) { clearTimeout(draftTimer); await db.setSetting('trainingDraft', null); }
+    clearTimeout(draftTimer); draftTimer = null; await db.setSetting(DKEY, null);
     if (prs.length) toast(`🏆 自己ベスト更新！ ${prs.join(' / ')}`, 'pr'); else toast('トレーニングを保存しました');
     location.hash = `#training?summary=${saved.id}`;
   };
@@ -278,6 +285,8 @@ async function todayDoneCard(c, sessions, exMap) {
   const last = ss[ss.length - 1];
   const draft = await db.getSetting('trainingDraft', null);
   const hasDraft = draft?.state?.date === t && (draft.state.entries || []).some((e) => e.sets.some((x) => Number(x.reps) > 0));
+  const editDraft = await db.getSetting('trainingEditDraft', null);
+  const hasEditDraft = editDraft?.editId && ss.some((x) => x.id === editDraft.editId);
   // 種目ごとにまとめる（同じ種目を最後にもう一度やった分も合算して表示）
   const by = new Map();
   for (const x of ss) for (const e of x.entries) { const g = by.get(e.exerciseId) || { sets: [], sid: x.id }; g.sets.push(...e.sets); g.sid = x.id; by.set(e.exerciseId, g); }
@@ -286,6 +295,7 @@ async function todayDoneCard(c, sessions, exMap) {
   const mins = ss.reduce((a, x) => a + (Number(x.durationMin) || 0), 0);
   const card = h(`<div class="card today-done"><h2><span>今日やった内容｜${jpDate(t)}</span>${ss.length ? `<span class="small muted">${by.size}種目・${totalSets}セット・${Math.round(vol).toLocaleString()}kg${mins ? `・${mins}分` : ''}</span>` : ''}</h2>
     ${hasDraft ? '<div class="plan-advice"><p>記録途中の内容があります（まだ保存されていません）。<a href="#training?new=1">続きを入力 →</a></p></div>' : ''}
+    ${hasEditDraft ? `<div class="plan-advice"><p>追加・編集の途中の内容があります（まだ保存されていません）。<a href="#training?edit=${editDraft.editId}">続きを入力 →</a></p></div>` : ''}
     ${ss.length ? `<div class="list">${[...by.entries()].map(([id, g]) => { const ex = exMap[id] || { name: '削除された種目' }; const v = g.sets.reduce((a, x) => a + (Number(x.weight) || 0) * (Number(x.reps) || 0), 0);
       return `<div class="li"><div class="grow"><div class="t">${esc(ex.name)} <span class="small muted">${g.sets.length}セット${v ? `・${Math.round(v).toLocaleString()}kg` : ''}</span></div><div class="s td-sets">${g.sets.map((x) => `${x.weight ? x.weight + 'kg' : '自重'}×${x.reps}`).join(' / ')}</div></div><a class="btn btn-sm" href="#training?edit=${g.sid}&addset=${id}">＋1セット</a></div>`; }).join('')}</div>
       <div class="row section-gap" style="margin-bottom:0"><a class="btn btn-sm" href="#training?edit=${last.id}&plan=1">メニューの残りを追加</a><a class="btn btn-sm btn-ghost" href="#training?edit=${last.id}">種目を追加・編集</a><a class="btn btn-sm btn-ghost" href="#training?summary=${last.id}">まとめ</a></div>`
@@ -331,7 +341,7 @@ async function exerciseForm(existing = null) {
     <p class="small muted" style="margin-top:0">上限に全セット届いたら重量を上げる目安にします。空欄なら8〜12回。</p>
     <p class="small red form-err" style="display:none"></p></div>`);
   let saved = null;
-  await modal({ title: existing ? '種目を編集' : '新しい種目', body, actions: [{ label: 'キャンセル' }, { label: '保存', cls: 'btn-primary', onClick: async (w) => {
+  await modal({ title: existing ? '種目を編集' : '新しい種目', body, draftKey: `exercise:${existing?.id || 'new'}`, actions: [{ label: 'キャンセル' }, { label: '保存', cls: 'btn-primary', onClick: async (w) => {
     const name = w.querySelector('[name=name]').value.trim();
     const err = w.querySelector('.form-err');
     if (!name) { err.textContent = '種目名を入力してください'; err.style.display = ''; return false; }

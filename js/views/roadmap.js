@@ -165,7 +165,7 @@ function editDialog(rm, i, c) {
     <div class="field"><label>目標（1行に1つ）</label><textarea rows="4" data-f="goals">${esc(ph.goals.join('\n'))}</textarea></div>
     <div class="field"><label>具体的な取り組み（1行に1つ）</label><textarea rows="4" data-f="actions">${esc((ph.actions || []).join('\n'))}</textarea></div>
     <h4 class="rm-h4">達成条件</h4>${crit}</div>`);
-  modal({ title: `${ph.name}を編集`, body, actions: [{ label: 'キャンセル', value: null }, { label: '保存', cls: 'btn-primary', onClick: async () => {
+  modal({ title: `${ph.name}を編集`, body, draftKey: `roadmap:${ph.id || ph.name}`, actions: [{ label: 'キャンセル', value: null }, { label: '保存', cls: 'btn-primary', onClick: async () => {
     const g = (f) => body.querySelector(`[data-f=${f}]`).value.trim();
     const start = g('start'), end = g('end');
     if (!g('name')) { toast('段階名を入力してください', 'err'); return false; }

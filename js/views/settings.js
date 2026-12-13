@@ -111,7 +111,7 @@ function goalForm(existing = null) {
   const body = h(`<div><div class="row"><div class="field"><label>目標体重（kg）</label><input name="w" type="number" inputmode="decimal" step="0.1" value="${go.weight}"></div>
     <div class="field"><label>目標日（任意）</label><input name="d" type="date" value="${go.date || ''}"></div></div>
     <div class="field"><label>名前（任意）</label><input name="l" value="${esc(go.label || '')}" placeholder="例 中間目標"></div><p class="small red form-err" style="display:none"></p></div>`);
-  return modal({ title: existing ? '目標を編集' : '目標を追加', body, actions: [{ label: 'キャンセル', value: false }, { label: '保存', cls: 'btn-primary', value: true, onClick: async (w) => {
+  return modal({ title: existing ? '目標を編集' : '目標を追加', body, draftKey: existing ? null : 'goal:new', actions: [{ label: 'キャンセル', value: false }, { label: '保存', cls: 'btn-primary', value: true, onClick: async (w) => {
     const weight = num(w.querySelector('[name=w]').value);
     if (!weight || weight < 20 || weight > 300) { const e = w.querySelector('.form-err'); e.textContent = '目標体重を確認してください'; e.style.display = ''; return false; }
     const goals = await db.getSetting('goals', []);

@@ -25,7 +25,7 @@ export async function weightForm(existing = null) {
     <p class="small muted">実際に測った値だけを入力してください。1日1件まで記録できます。</p>
     <p class="small red form-err" style="display:none"></p></div>`);
   return modal({
-    title: existing ? '体重を編集' : '体重を記録', body,
+    title: existing ? '体重を編集' : '体重を記録', body, draftKey: `weight:${existing?.id || 'new'}`,
     actions: [{ label: 'キャンセル', value: null }, {
       label: '保存', cls: 'btn-primary', value: true,
       onClick: async (wrap) => {
@@ -56,7 +56,7 @@ export async function sizeForm(existing = null) {
     <p class="small muted" style="margin:6px 0 0">測った部位だけ入力（空欄は未記録）</p>
     <p class="small red form-err" style="display:none;margin:4px 0 0"></p></div>`);
   return modal({
-    title: existing ? '身体サイズを編集' : '身体サイズを記録', body,
+    title: existing ? '身体サイズを編集' : '身体サイズを記録', body, draftKey: `size:${existing?.id || 'new'}`,
     actions: [{ label: 'キャンセル', value: null }, {
       label: '保存', cls: 'btn-primary', value: true,
       onClick: async (wrap) => {
