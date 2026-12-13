@@ -4,14 +4,25 @@ import { BODY_PARTS, lastRecord, suggestNext, setRpe } from '../data.js';
 import { h, esc, today, addDays, jpDate, weekStart, daysBetween } from '../util.js';
 import { evaluateDay, trainingOfDay, settingsFor, GRADE_LABEL } from '../trainer.js';
 import { loadTrainerContext, dailyCard, weeklyCard, defaultEvalDate } from '../trainerUI.js';
+import { answer, QUICK, GREETING, CHAT_KEY, CHAT_MAX } from '../coachChat.js';
+import { confirmDialog } from '../util.js';
 
 const gradeCls = { excellent: 'green', good: 'blue', improve: 'warn', fail: 'red', na: 'muted', pending: 'muted' };
 const ST = { up: ['伸びた', 'green'], pr: ['自己ベスト', 'green'], same: ['維持', ''], down: ['後退', 'red'], mixed: ['重量↓回数↑', 'warn'], first: ['初回', 'muted'] };
 
 export async function renderCoach(c, params = {}) {
+  // 「相談」（チャット）と「評価」の切り替え。最後に開いた方を覚える（初回は相談）
+  const tab = params.tab === 'chat' || params.tab === 'eval' ? params.tab : params.date ? 'eval' : await db.getSetting('coachTab', 'chat');
+  if (params.tab) db.setSetting('coachTab', tab);
+  const seg = h(`<div class="seg coach-tabs"><button data-t="chat" class="${tab === 'chat' ? 'active' : ''}">相談</button><button data-t="eval" class="${tab === 'eval' ? 'active' : ''}">評価</button></div>`);
+  seg.querySelectorAll('button').forEach((b) => { b.onclick = async () => { if (b.dataset.t === tab) return; await db.setSetting('coachTab', b.dataset.t); location.hash = `#coach?tab=${b.dataset.t}`; }; });
+  if (tab === 'chat') {
+    c.appendChild(h(`<div class="page-head"><div><h1>コーチに相談</h1><p>答えは記録とルールから出します（AIではありません）</p></div></div>`)).appendChild(seg);
+    return renderChat(c);
+  }
   const ctx = await loadTrainerContext();
   const t = today();
-  c.appendChild(h(`<div class="page-head"><div><h1>専属トレーナー</h1><p>記録された実績だけで判定。未記録は未記録として扱います</p></div></div>`));
+  c.appendChild(h(`<div class="page-head"><div><h1>専属トレーナー</h1><p>記録された実績だけで判定。未記録は未記録として扱います</p></div></div>`)).appendChild(seg);
 
   // 1. 毎日の評価（履歴から選んだ日も表示）
   const dayHolder = h('<div></div>');
@@ -94,4 +105,67 @@ function historyCard(ctx, t, onPick) {
   }
   card.querySelector('.hist-sum').innerHTML = `${days.length}日分：${['excellent', 'good', 'improve', 'fail', 'na'].filter((g) => count[g]).map((g) => `${GRADE_LABEL[g]} ${count[g]}日`).join('・')}。「判定不可」は基本4項目（カロリー・タンパク質・睡眠・体重）のうち2つ以上が未記録の日です。`;
   return card;
+}
+
+// ================= 相談（チャット） =================
+const hhmm = (iso) => { const d = new Date(iso); return `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`; };
+const dayOf = (iso) => { const d = new Date(iso); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+const bubbleHtml = (m) => `<div class="msg ${m.role === 'me' ? 'me' : 'coach'}">${m.role === 'me' ? '' : '<img class="msg-av" src="icons/icon-192-v2.png" alt="">'}
+  <div class="msg-b">${esc(m.text).replace(/\n/g, '<br>')}${m.link ? `<a class="msg-link" href="${esc(m.link.href)}">${esc(m.link.label)} ›</a>` : ''}</div><span class="msg-t">${hhmm(m.at)}</span></div>`;
+
+async function renderChat(c) {
+  let log = await db.getSetting(CHAT_KEY, []);
+  const wrap = h(`<div class="chat section-gap">
+    <div class="chat-log"></div>
+    <div class="chat-compose">
+      <div class="chat-quick">${QUICK.map((x, i) => `<button type="button" class="chip" data-q="${i}">${esc(x.label)}</button>`).join('')}</div>
+      <form class="chat-form"><input name="q" type="text" enterkeyhint="send" autocomplete="off" placeholder="コーチに質問する" maxlength="200"><button class="chat-send" aria-label="送信"><svg viewBox="0 0 24 24"><path d="M4 12l16-8-6 16-2.5-6.5z"/></svg></button></form>
+    </div>
+    <p class="small muted chat-foot">会話はこの端末にだけ保存（最新${CHAT_MAX}件）。<button type="button" class="linkish" data-a="clear">会話を消す</button></p></div>`);
+  c.appendChild(wrap);
+  const box = wrap.querySelector('.chat-log');
+  let lastDay = null;
+  const append = (m) => {
+    const d = dayOf(m.at);
+    if (d !== lastDay) { box.insertAdjacentHTML('beforeend', `<div class="chat-day"><span>${d === today() ? '今日' : jpDate(d)}</span></div>`); lastDay = d; }
+    box.insertAdjacentHTML('beforeend', bubbleHtml(m));
+  };
+  const toBottom = (smooth = true) => requestAnimationFrame(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: smooth ? 'smooth' : 'auto' }));
+  const save = () => db.setSetting(CHAT_KEY, log.slice(-CHAT_MAX));
+  const draw = () => {
+    box.innerHTML = ''; lastDay = null;
+    if (!log.length) GREETING.forEach((g) => append({ role: 'coach', ...g, at: new Date().toISOString() }));
+    log.forEach(append);
+  };
+  draw();
+  toBottom(false);
+
+  let busy = false;
+  const ask = async (q) => {
+    q = q.trim();
+    if (!q || busy) return;
+    busy = true;
+    if (!log.length) { log.push(...GREETING.map((g) => ({ role: 'coach', ...g, at: new Date().toISOString() }))); }
+    const me = { role: 'me', text: q, at: new Date().toISOString() };
+    log.push(me); append(me); toBottom();
+    const typing = h('<div class="msg coach typing"><img class="msg-av" src="icons/icon-192-v2.png" alt=""><div class="msg-b"><i></i><i></i><i></i></div></div>');
+    let res;
+    try { res = await answer(q); } catch (e) { console.error(e); res = [{ text: `記録の読み込みでエラーが出た（${e.message}）。画面を開き直してもう一度聞け。` }]; }
+    for (const b of res) {
+      box.appendChild(typing); toBottom();
+      await new Promise((r) => setTimeout(r, 380 + Math.min(700, b.text.length * 6)));
+      typing.remove();
+      const m = { role: 'coach', text: b.text, ...(b.link ? { link: b.link } : {}), at: new Date().toISOString() };
+      log.push(m); append(m); toBottom();
+    }
+    await save();
+    busy = false;
+  };
+  const form = wrap.querySelector('.chat-form');
+  form.onsubmit = (e) => { e.preventDefault(); const v = form.q.value; form.q.value = ''; ask(v); };
+  wrap.querySelectorAll('[data-q]').forEach((b) => { b.onclick = () => ask(QUICK[Number(b.dataset.q)].q); });
+  wrap.querySelector('[data-a=clear]').onclick = async () => {
+    if (!log.length || !(await confirmDialog('会話を消す', 'コーチとの会話の履歴を消します。記録（体重・筋トレ・食事など）は消えません。'))) return;
+    log = []; await save(); draw();
+  };
 }

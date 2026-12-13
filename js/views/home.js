@@ -116,7 +116,7 @@ export async function renderHome(c) {
   grid.appendChild(checksCard);
   const ctx = await loadTrainerContext();
   const dc = await dailyCard(ctx, defaultEvalDate(ctx));
-  dc.insertAdjacentHTML('beforeend', '<p class="small" style="margin:8px 0 0"><a href="#coach">コーチ画面で筋トレ指導・評価の履歴を見る →</a></p>');
+  dc.insertAdjacentHTML('beforeend', '<p class="small" style="margin:8px 0 0"><a href="#coach?tab=eval">コーチ画面で筋トレ指導・評価の履歴を見る →</a>　<a href="#coach?tab=chat">コーチに相談する →</a></p>');
   dc.classList.add('full');
   grid.appendChild(dc);
   const wc = weeklyCard(ctx, weekStart(t), { compact: true });
