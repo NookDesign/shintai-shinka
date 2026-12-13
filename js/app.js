@@ -4,7 +4,7 @@ import { initDefaults, seedPhotos, migrateShoulderWidth } from './data.js';
 import { getPlan } from './plan.js';
 import { h, esc } from './util.js';
 
-export const APP_VERSION = '0.9.2';
+export const APP_VERSION = '0.9.3';
 
 // 左メニューは8項目（ホーム・身体管理・事業管理・人生設計・思考・自己成長・お金・資産管理・時間管理・設定）。
 // 身体管理（group: 'body'）の画面は、身体管理を開いている間だけ左メニューに小項目として表示する。
@@ -19,7 +19,7 @@ const ROUTES = [
   { id: 'roadmap', label: '成長ロードマップ', ic: '🗺', mod: './views/roadmap.js', fn: 'renderRoadmap', group: 'body' },
   { id: 'achievements', label: '達成記録', ic: '🏆', mod: './views/achievements.js', fn: 'renderAchievements', group: 'body' },
   { id: 'coach', label: '専属トレーナー', ic: '♥', mod: './views/coach.js', fn: 'renderCoach', group: 'body' },
-  { id: 'biz', label: '事業管理', ic: '💼', mod: './views/section.js', fn: 'renderSection' },
+  { id: 'biz', label: '事業管理', ic: '💼', mod: './views/biz.js', fn: 'renderBiz' },
   { id: 'life', label: '人生設計', ic: '🧭', mod: './views/section.js', fn: 'renderSection' },
   { id: 'mind', label: '思考・自己成長', ic: '💡', mod: './views/section.js', fn: 'renderSection' },
   { id: 'money', label: 'お金・資産管理', ic: '¥', mod: './views/money.js', fn: 'renderMoney' },
@@ -45,7 +45,7 @@ tabbar.innerHTML = TABBAR.map((t) => `<a href="${t.to || '#' + t.id}" data-tab="
 document.body.appendChild(tabbar);
 document.body.classList.add('has-tabbar');
 
-const SOON = new Set(['biz', 'life', 'mind']); // 準備中の画面
+const SOON = new Set(['life', 'mind']); // 準備中の画面
 function buildNav() {
   nav.innerHTML = ROUTES.map((r) => {
     if (r.group && r.id !== 'body') return `<a href="#${r.id}" data-id="${r.id}" data-group="${r.group}" class="nav-sub"><span class="ic">${r.ic}</span>${esc(r.label)}</a>`;
