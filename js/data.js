@@ -46,6 +46,15 @@ export async function initDefaults() {
   }
 }
 
+// 2026-12-13 本人確認：「肩周り」に入れていた値は実際には肩幅だった → 肩幅へ移す（肩幅が空の記録だけ。1度だけ）
+export async function migrateShoulderWidth() {
+  if ((await db.get('settings', 'migratedShoulderWidth')) != null) return;
+  for (const m of await db.getAll('measurements')) {
+    if (m.shoulder != null && m.shoulderWidth == null) { const { shoulder, ...rest } = m; await db.put('measurements', { ...rest, shoulderWidth: shoulder, note: m.note || '' }); }
+  }
+  await db.setSetting('migratedShoulderWidth', true);
+}
+
 // 本人提供の身体写真（公開を本人が承認、2026-12-12）。1度だけ端末内の写真に登録。同じ日付・向きが既にあれば追加しない。
 const SEED_PHOTOS = [['2026-12-06', 'front', 'images/body/2026-12-06-front.jpg'], ['2026-12-10', 'front', 'images/body/2026-12-10-front.jpg']];
 export async function seedPhotos() {
