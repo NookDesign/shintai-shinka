@@ -84,7 +84,7 @@ const INTENTS = [
   { id: 'recommend', kw: K('おすすめ', 'オススメ', '何をすれば', '何すれば', 'なにすれば', '何したら', '何をしたら', '今から何', 'やること', '残り') },
   { id: 'menu', kw: K('今日のメニュー', 'メニュー', '何の日', '今日は何', '種目') },
   { id: 'weight', kw: K('何キロ', '何kg', '重量', '次回', '重さ', '上げて', '上げる', '回数') },
-  { id: 'rest', kw: K('休んで', '休み', '休む', 'サボ', 'さぼ', 'だるい', 'しんどい', '行きたくない', 'めんどう', '面倒', 'オフ') },
+  { id: 'rest', kw: K('休んで', '休んだ方', '休むべき', '休み', '休む', 'サボ', 'さぼ', 'だるい', 'しんどい', '行きたくない', 'めんどう', '面倒', 'オフ') },
   { id: 'sore', kw: K('筋肉痛があ', '筋肉痛ある', '筋肉痛だけど', '筋肉痛', '張って', 'はって', '痛い', '痛み', 'いたい') },
   { id: 'food', kw: K('食事', '食べ', 'ご飯', 'ごはん', '米', 'カロリー', 'kcal', 'タンパク', 'たんぱく', 'プロテイン', '栄養', 'pfc', '何合') },
   { id: 'pace', kw: K('体重', 'ペース', '増えて', '増えない', '順調', '何kgまで', '目標まで', '間に合う') },
@@ -92,10 +92,10 @@ const INTENTS = [
   { id: 'week', kw: K('今週', '週何回', '週の回数', '頻度') },
 ];
 
-import { FAQ, similarFaq } from './coachFaq.js';
-const FAQN = FAQ.map((f) => ({ ...f, kwn: [norm(f.t), ...f.kw.map(norm)] }));
+import { FAQ, CATEGORIES, similarFaq, closestFaq } from './coachFaq.js';
+const FAQN = FAQ.map((f) => ({ ...f, kwn: [norm(f.t), ...(f.alt || []).map(norm), ...f.kw.map(norm)].filter((k) => k.length >= 2) }));
 
-function detect(text) {
+export function detect(text) {
   const n = norm(text);
   if (!n) return { type: 'none' };
   let best = null;
@@ -107,6 +107,9 @@ function detect(text) {
   FAQN.forEach((f) => { const m = f.kwn.filter((k) => n.includes(k)); const s = m.length ? m.reduce((a, k) => a + k.length, 0) + 3 : 0; if (s > 0 && (!faq || s > faq.s)) faq = { type: 'faq', f, s }; });
   // 一般的な質問の言い回し（「筋肉痛がない」など）が長く一致したらQ&Aを優先
   if (faq && (!best || faq.s >= best.s)) return faq;
+  // 言い換え例と文として近い（似ている度合い0.6以上）なら、短い単語の一致よりそちらを優先
+  const near = closestFaq(text, norm);
+  if (near && near.s >= 0.6 && (!best || best.s < 6)) return { type: 'faq', f: FAQN.find((f) => f.t === near.f.t), s: near.s };
   return best || { type: 'none' };
 }
 
@@ -311,8 +314,8 @@ function ansWeek(d) {
 
 function ansHelp() {
   return [B('聞けることはこれだ。\n・まだやるべき？（今日の残り・食事の残り）\n・おすすめは？（今やること）\n・今日の食事は足りてる？\n・次は何キロ？\n・休んでいい？\n・筋肉痛があるけどやるべき？\n・体重のペースは順調？\n・今週の回数は足りてる？\n・睡眠は足りてる？'),
-    B(`一般的な質問のQ&Aは${FAQ.length}件：${[...new Set(FAQ.map((f) => f.c))].map((c) => `${c}（${FAQ.filter((f) => f.c === c).length}）`).join('・')}。言い回しが違っても、近い質問を探して出す。`),
-    { text: '', suggest: ['限界まで追い込むとは', 'プロテインを飲むタイミング', '体重が増えない', '温泉・サウナ', '食欲がない・量が食べられない', '停滞した時'] },
+    B(`一般的な質問のQ&Aは${FAQ.length}件：${CATEGORIES.filter((c) => FAQ.some((f) => f.c === c)).map((c) => `${c}（${FAQ.filter((f) => f.c === c).length}）`).join('・')}。言い回しが違っても、近い質問を探して出す。`),
+    { text: '', suggest: ['全セット限界まで行ってもいい？', 'プロテインを飲むベストなタイミングは？', '食べても体重が増えない', '15:30〜16:30の休憩で何を食べる？', '温泉に入ると筋肉の回復は早くなる？', '筋力が伸びなくなった'] },
     B('報告もできる：「ベンチ20kg 10回 3セットやった」「ご飯2合食べた」「プロテイン飲んだ（25gなど量も書ける）」「体重54.2」「1時に寝て8時に起きた」「6時間寝た」「仮眠30分」「疲れてる」「体調悪い」「胸がひどい筋肉痛」「肘が痛い」。確認してから記録に登録し、判断に反映する。'),
     B('答えは全部、記録とルールから出している。記録がなければ答えられない。')];
 }
