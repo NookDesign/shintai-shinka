@@ -10,6 +10,23 @@ const KIND_IC = { wake: '☀', gym: '🏋', biz: '💼', prep: '🚪', work: '�
 const pct = (a, b) => (b ? Math.min(100, Math.round((a / b) * 100)) : 0);
 const nowHM = () => { const d = new Date(); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
 
+// 時刻の選択（0〜26時・5分刻み）。深夜は前日の続きとして「25:00」のように書ける（25:00＝翌1:00）
+const p2 = (n) => String(n).padStart(2, '0');
+function timeSel(name, value = '', { empty = false, maxH = 26 } = {}) {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(value || '');
+  const hh = m ? Number(m[1]) : null, mm = m ? Number(m[2]) : null;
+  const mins = Array.from({ length: 12 }, (_, i) => i * 5);
+  if (mm != null && !mins.includes(mm)) mins.push(mm), mins.sort((a, b) => a - b);
+  return `<div class="tsel" data-ts="${name}"><select data-h aria-label="時">${empty ? `<option value="" ${hh == null ? 'selected' : ''}>--</option>` : ''}${Array.from({ length: maxH + 1 }, (_, h) => `<option value="${h}" ${h === hh ? 'selected' : ''}>${h}${h >= 24 ? `（翌${h - 24}）` : ''}</option>`).join('')}</select><span>:</span><select data-m aria-label="分">${mins.map((x) => `<option value="${x}" ${x === mm ? 'selected' : ''}>${p2(x)}</option>`).join('')}</select><input type="hidden" name="${name}" value="${m ? `${p2(hh)}:${p2(mm)}` : ''}"></div>`;
+}
+function bindTimeSel(root) {
+  root.querySelectorAll('.tsel').forEach((t) => {
+    const hs = t.querySelector('[data-h]'), ms = t.querySelector('[data-m]'), inp = t.querySelector('input');
+    const upd = () => { inp.value = hs.value === '' ? '' : `${p2(hs.value)}:${p2(ms.value)}`; inp.dispatchEvent(new Event('input', { bubbles: true })); };
+    hs.onchange = upd; ms.onchange = upd;
+  });
+}
+
 // ---- 事業作業：計測・記録 ----
 async function toggleTimer(d) {
   const t = await db.getSetting('bizTimer', null);
@@ -44,11 +61,12 @@ export async function meetingForm(date = today(), m = null) {
   const people = [...new Set([...d.life.people, ...d.meetings.map((x) => x.with).filter(Boolean)])];
   const body = h(`<div>
     <div class="field"><label>日付</label><input type="date" name="date" value="${m?.date || date}"></div>
-    <div class="row" style="gap:8px"><div class="field" style="flex:1 1 0"><label>開始</label><input type="time" name="start" value="${m?.start || '12:00'}"></div>
-    <div class="field" style="flex:1 1 0"><label>終了</label><input type="time" name="end" value="${m?.end || ''}"></div></div>
+    <div class="row" style="gap:8px"><div class="field" style="flex:1 1 0"><label>開始</label>${timeSel('start', m?.start || '12:00')}</div>
+    <div class="field" style="flex:1 1 0"><label>終了</label>${timeSel('end', m?.end || '', { empty: true })}</div></div>
     <div class="field"><label>相手</label><div class="chips" style="margin-bottom:6px">${people.map((p) => `<button type="button" class="chip ${m?.with === p ? 'active' : ''}" data-p="${esc(p)}">${esc(p)}</button>`).join('')}</div><input name="with" value="${esc(m?.with || '')}" placeholder="名前を入力"></div>
     <div class="field"><label>内容（任意）</label><input name="title" value="${esc(m?.title || '')}" placeholder="例 打ち合わせ"></div>
-    <p class="small muted" style="margin:0">終了が23時以降の時は、終了30分後を就寝予定として計算し、翌朝の睡眠が5時間30分以下なら翌朝の筋トレを休養にします。</p></div>`);
+    <p class="small muted" style="margin:0">深夜は「25:00（翌1:00）」のように24〜26時で選べます。終了が23時以降の時は、終了30分後を就寝予定として計算し、翌朝の睡眠が5時間30分以下なら翌朝の筋トレを休養にします。</p></div>`);
+  bindTimeSel(body);
   body.querySelectorAll('[data-p]').forEach((b) => { b.onclick = () => { body.querySelector('[name=with]').value = b.dataset.p; body.querySelectorAll('[data-p]').forEach((x) => x.classList.toggle('active', x === b)); }; });
   const actions = [{ label: 'キャンセル', value: false }];
   if (m) actions.push({ label: '削除', cls: 'btn-danger', value: true, onClick: async () => { if (!(await confirmDialog('面談を削除', `${jpDate(m.date)} ${m.start}〜 ${m.with} の予定を削除します。`))) return false; await deleteMeeting(m.id); toast('削除しました'); } });
@@ -58,7 +76,7 @@ export async function meetingForm(date = today(), m = null) {
     await saveMeeting({ ...(m ? { id: m.id } : {}), date: v('date'), start: v('start'), end: v('end'), with: v('with'), title: v('title') });
     toast(m ? '保存しました' : '面談を登録しました');
   } });
-  return modal({ title: m ? '面談を編集' : '面談・打ち合わせを追加', body, draftKey: m ? null : 'meeting', actions });
+  return modal({ title: m ? '面談を編集' : '面談・打ち合わせを追加', body, actions });
 }
 
 // ---- 1日の変更（休養・勤務・事業目標・就寝予定） ----
@@ -77,9 +95,10 @@ async function dayForm(date) {
       <button type="button" data-v="off" class="${o.workOff ? 'active' : ''}">休み</button>
       <button type="button" data-v="on" class="${o.workOn ? 'active' : ''}">出勤</button></div></div>
     <div class="row" style="gap:8px"><div class="field" style="flex:1 1 0"><label>事業の目標（分）</label><input type="number" inputmode="numeric" name="biz" value="${o.bizTargetMin ?? ''}" placeholder="${s.bizTarget}"></div>
-    <div class="field" style="flex:1 1 0"><label>就寝予定</label><input type="time" name="bed" value="${o.bedPlan || ''}"></div></div>
+    <div class="field" style="flex:1 1 0"><label>就寝予定</label>${timeSel('bed', o.bedPlan || '', { empty: true })}</div></div>
     <div class="field"><label>メモ（任意）</label><input name="note" value="${esc(o.note || '')}"></div>
-    <p class="small muted" style="margin:0">就寝予定を1:30などにすると、翌朝の睡眠時間を計算し、5時間30分以下なら翌朝の筋トレを休養にします。</p></div>`);
+    <p class="small muted" style="margin:0">就寝予定を25:30（翌1:30）などにすると、翌朝の睡眠時間を計算し、5時間30分以下なら翌朝の筋トレを休養にします。</p></div>`);
+  bindTimeSel(body);
   body.querySelectorAll('.seg').forEach((g) => g.querySelectorAll('button').forEach((b) => { b.onclick = () => g.querySelectorAll('button').forEach((x) => x.classList.toggle('active', x === b)); }));
   return modal({ title: `予定を変更｜${jpDate(date)}`, body, actions: [{ label: 'キャンセル', value: false }, { label: '保存', cls: 'btn-primary', value: true, onClick: async (w) => {
     const sel = (k) => w.querySelector(`[data-k=${k}] .active`)?.dataset.v;

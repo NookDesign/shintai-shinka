@@ -756,3 +756,6 @@ input, select, textarea { font-size: max(16px, 1em); }
 .sched-stack { display: flex; flex-direction: column; gap: 14px; }
 .sched-stack > .page-head { margin-bottom: 6px; }
 .sched-stack > .card, .sched-stack > .grid { margin: 0; }
+.tsel { display: flex; align-items: center; gap: 4px; }
+.tsel select { flex: 1 1 0; min-width: 0; font-size: 16px; }
+.tsel span { color: var(--muted); font-weight: 700; }
