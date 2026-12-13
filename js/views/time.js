@@ -1,0 +1,306 @@
+// 人生再構築 — 時間管理（今日・生活スケジュール・タスク・予定・習慣）
+// 生活スケジュール（本業・事業作業・面談・睡眠と筋トレの連携）は既存の schedule.js をそのまま表示する。
+// タスク・予定・習慣は REBUILD と同じ表（tasks / events / habits / habit_logs）に保存する（二重管理しない）。
+import { rows, saveRow, removeRow } from '../rebuild.js';
+import { h, esc, today, addDays, jpDate, toast, modal, confirmDialog, parseDate } from '../util.js';
+
+const TABS = [['life', '生活スケジュール'], ['today', '今日'], ['tasks', 'タスク'], ['events', '予定'], ['habits', '習慣']];
+const PRIORITY = { 1: '高', 2: '中', 3: '低' };
+const REPEAT_LABEL = { daily: '毎日', weekdays: '平日', weekly: '毎週', biweekly: '隔週', monthly: '毎月', days: 'N日ごと', weeks: 'N週ごと' };
+const DOW = ['月', '火', '水', '木', '金', '土', '日'];
+const weekdayBit = (d) => 1 << ((parseDate(d).getDay() + 6) % 7); // 月=bit0 … 日=bit6（REBUILD と同じ）
+const parseRepeat = (r) => { if (!r) return null; try { return typeof r === 'string' ? JSON.parse(r) : r; } catch (_) { return null; } };
+const timeLabel = (t) => { if (!t) return ''; const hh = Number(t.slice(0, 2)); return hh >= 24 ? `翌${hh - 24}:${t.slice(3)}` : t; };
+const rerender = () => window.dispatchEvent(new HashChangeEvent('hashchange'));
+
+// ---------- 繰り返し（REBUILD shared/day.ts と同じ規則） ----------
+function nextDate(from, r) {
+  switch (r.freq) {
+    case 'daily': return addDays(from, 1);
+    case 'weekdays': { let d = addDays(from, 1); while ([0, 6].includes(parseDate(d).getDay())) d = addDays(d, 1); return d; }
+    case 'weekly': return addDays(from, 7);
+    case 'biweekly': return addDays(from, 14);
+    case 'days': return addDays(from, Math.max(1, r.n ?? 1));
+    case 'weeks': return addDays(from, 7 * Math.max(1, r.n ?? 1));
+    case 'monthly': { const [y, m, day] = from.split('-').map(Number); const last = new Date(y, m + 1, 0).getDate(); const d = new Date(y, m, Math.min(day, last)); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }
+    default: return addDays(from, 1);
+  }
+}
+export function occurrences(start, r, from, to) {
+  if (!r) return start >= from && start <= to ? [start] : [];
+  const out = [];
+  if (r.freq === 'monthly') {
+    const [y, m, day] = start.split('-').map(Number);
+    for (let k = 0; k < 600 && out.length < 400; k++) {
+      const last = new Date(y, m + k, 0).getDate(), dd = new Date(y, m - 1 + k, Math.min(day, last));
+      const d = `${dd.getFullYear()}-${String(dd.getMonth() + 1).padStart(2, '0')}-${String(dd.getDate()).padStart(2, '0')}`;
+      if (d > to || (r.until && d > r.until)) break;
+      if (d >= from) out.push(d);
+    }
+    return out;
+  }
+  let d = start;
+  if (r.freq === 'weekdays' && [0, 6].includes(parseDate(d).getDay())) d = nextDate(d, r);
+  for (let i = 0; i < 5000 && d <= to && (!r.until || d <= r.until) && out.length < 400; i++) { if (d >= from) out.push(d); d = nextDate(d, r); }
+  return out;
+}
+
+async function load() {
+  const [tasks, events, habits, logs] = await Promise.all([rows('tasks'), rows('events'), rows('habits'), rows('habit_logs')]);
+  return { tasks, events, habits: habits.filter((x) => !x.archived_at).sort((a, b) => (a.sort || 0) - (b.sort || 0)), logs };
+}
+export function eventsBetween(events, from, to) {
+  return events.flatMap((e) => occurrences(e.date, parseRepeat(e.repeat), from, to).map((d) => ({ ...e, seriesDate: e.date, date: d })))
+    .sort((a, b) => a.date.localeCompare(b.date) || String(a.start_time || '99').localeCompare(String(b.start_time || '99')));
+}
+const habitScheduled = (hb, d) => (hb.weekdays & weekdayBit(d)) !== 0 && hb.started_on <= d;
+
+export async function renderTime(c, params = {}) {
+  const tab = params.tab || 'life'; // 既存のリンク（#schedule、#schedule?w=…）は生活スケジュールを開く
+  c.appendChild(h(`<div class="page-head"><div><h1>時間管理</h1><p>予定・タスク・習慣と、本業・事業・筋トレ・睡眠の1日の流れ</p></div></div>`));
+  const seg = h(`<div class="seg tabs">${TABS.map(([id, l]) => `<button data-t="${id}" class="${id === tab ? 'active' : ''}">${l}</button>`).join('')}</div>`);
+  seg.querySelectorAll('button').forEach((b) => { b.onclick = () => { location.hash = `#schedule?tab=${b.dataset.t}`; }; });
+  c.appendChild(seg);
+  const body = h('<div></div>');
+  c.appendChild(body);
+  if (tab === 'life') {
+    const { renderSchedule } = await import('./schedule.js');
+    await renderSchedule(body, params);
+    body.querySelector('.page-head')?.remove(); // 見出しは「時間管理」に統一（説明はタブ名で分かる）
+    return;
+  }
+  const d = await load();
+  if (tab === 'today') todayTab(body, d);
+  else if (tab === 'tasks') tasksTab(body, d, params);
+  else if (tab === 'events') eventsTab(body, d);
+  else if (tab === 'habits') habitsTab(body, d);
+}
+
+// ---------- 今日 ----------
+function todayTab(body, d) {
+  const t = today();
+  const g = h('<div class="grid g2"></div>');
+  const ev = eventsBetween(d.events, t, t);
+  const evCard = h(`<div class="card"><h2><span>今日の予定</span><button class="btn btn-sm" data-a="ev">＋ 予定</button></h2>${ev.length ? ev.map((e) => `<div class="kv"><span>${esc(e.title)}</span><span>${e.start_time ? `${timeLabel(e.start_time)}${e.end_time ? `〜${timeLabel(e.end_time)}` : ''}` : '終日'}</span></div>`).join('') : '<p class="muted small">今日の予定はありません。</p>'}</div>`);
+  evCard.querySelector('[data-a=ev]').onclick = () => eventForm(null, t);
+  g.appendChild(evCard);
+  const due = d.tasks.filter((x) => x.status !== 'done' && x.due_date && x.due_date <= t).sort((a, b) => a.due_date.localeCompare(b.due_date) || a.priority - b.priority);
+  const top = d.tasks.filter((x) => x.status !== 'done' && !x.due_date && x.priority === 1);
+  const tkCard = h(`<div class="card"><h2><span>今日やること</span><button class="btn btn-sm" data-a="tk">＋ タスク</button></h2><div class="list"></div></div>`);
+  const list = tkCard.querySelector('.list');
+  [...due, ...top].forEach((x) => list.appendChild(taskRow(x, t)));
+  if (!due.length && !top.length) list.innerHTML = '<p class="muted small">期限が今日まで、または優先度「高」のタスクはありません。</p>';
+  tkCard.querySelector('[data-a=tk]').onclick = () => taskForm(null);
+  g.appendChild(tkCard);
+  const sched = d.habits.filter((hb) => habitScheduled(hb, t));
+  const hbCard = h(`<div class="card"><h2><span>今日の習慣</span><span class="small muted">${sched.filter((hb) => d.logs.some((l) => l.habit_id === hb.id && l.date === t && l.status === 'done')).length}/${sched.length}</span></h2><div class="list"></div></div>`);
+  sched.forEach((hb) => hbCard.querySelector('.list').appendChild(habitCheck(hb, t, d.logs)));
+  if (!sched.length) hbCard.querySelector('.list').innerHTML = '<p class="muted small">今日予定の習慣はありません。「習慣」タブで追加できます。</p>';
+  g.appendChild(hbCard);
+  g.appendChild(h(`<div class="card"><h2><span>本業・事業・筋トレ・睡眠</span></h2><p class="muted small">1日の流れ（本業・事業作業・面談・睡眠と筋トレの連携）は「生活スケジュール」タブで確認・記録できます。</p><a class="btn btn-sm" href="#schedule?tab=life">生活スケジュールを開く</a></div>`));
+  body.appendChild(g);
+}
+
+function habitCheck(hb, day, logs) {
+  const log = logs.find((l) => l.habit_id === hb.id && l.date === day);
+  const done = log?.status === 'done';
+  const el = h(`<div class="kv" style="cursor:pointer"><span>${done ? '✅' : '⬜️'} ${esc(hb.name)}</span><span class="small muted">${done ? '完了' : log?.status === 'skip' ? 'お休み' : '未完了'}</span></div>`);
+  el.onclick = async () => {
+    if (done) await removeRow('habit_logs', log, { hard: true });
+    else await saveRow('habit_logs', { ...(log || {}), habit_id: hb.id, date: day, status: 'done', source: 'manual', minutes: log?.minutes ?? null });
+    rerender();
+  };
+  return el;
+}
+
+// ---------- タスク ----------
+function taskRow(x, t = today()) {
+  const late = x.due_date && x.due_date < t && x.status !== 'done';
+  const rep = parseRepeat(x.repeat);
+  const el = h(`<div class="kv" style="align-items:center"><span style="display:flex;gap:10px;align-items:flex-start"><button class="btn btn-sm btn-ghost" data-a="done" aria-label="完了">${x.status === 'done' ? '✅' : '⬜️'}</button>
+    <span data-a="edit" style="cursor:pointer">${esc(x.title)}<br><span class="small ${late ? 'red' : 'muted'}">${x.due_date ? `${late ? '期限切れ ' : ''}${jpDate(x.due_date)}${x.due_time ? ' ' + timeLabel(x.due_time) : ''}` : '期限なし'}${rep ? `・${REPEAT_LABEL[rep.freq] || '繰り返し'}` : ''}${x.status === 'done' && x.done_on ? `・完了 ${jpDate(x.done_on)}` : ''}</span></span></span>
+    <span class="small">${PRIORITY[x.priority] ? `優先度 ${PRIORITY[x.priority]}` : ''}</span></div>`);
+  el.querySelector('[data-a=done]').onclick = () => toggleTask(x);
+  el.querySelector('[data-a=edit]').onclick = () => taskForm(x);
+  return el;
+}
+
+async function toggleTask(x) {
+  const t = today();
+  if (x.status === 'done') { await saveRow('tasks', { ...x, status: 'todo', done_on: null }); rerender(); return; }
+  await saveRow('tasks', { ...x, status: 'done', done_on: t });
+  // 繰り返すタスクは、完了したときに次の1件を作る（同じ日付の分が既にあれば作らない）
+  const rep = parseRepeat(x.repeat);
+  if (rep && x.due_date) {
+    let next = nextDate(x.due_date, rep);
+    while (next <= t && rep.freq !== 'monthly' && !rep.after_done) next = nextDate(next, rep);
+    if (!rep.until || next <= rep.until) {
+      const all = await rows('tasks');
+      if (!all.some((y) => y.title === x.title && y.due_date === next && String(y.repeat) === String(x.repeat))) {
+        const { id, created_at, updated_at, done_on, ...rest } = x;
+        await saveRow('tasks', { ...rest, status: 'todo', done_on: null, due_date: next, source: 'recurring' });
+      }
+    }
+  }
+  toast('完了にしました'); rerender();
+}
+
+function tasksTab(body, d, params) {
+  const show = params.show || 'todo';
+  const card = h(`<div class="card"><h2><span>タスク</span><button class="btn btn-sm btn-primary" data-a="new">＋ タスクを追加</button></h2>
+    <div class="seg" style="margin-bottom:10px"><button data-s="todo" class="${show === 'todo' ? 'active' : ''}">未完了</button><button data-s="done" class="${show === 'done' ? 'active' : ''}">完了済み</button></div><div class="list"></div></div>`);
+  card.querySelectorAll('[data-s]').forEach((b) => { b.onclick = () => { location.hash = `#schedule?tab=tasks&show=${b.dataset.s}`; }; });
+  card.querySelector('[data-a=new]').onclick = () => taskForm(null);
+  const list = card.querySelector('.list');
+  const items = d.tasks.filter((x) => (show === 'done' ? x.status === 'done' : x.status !== 'done'))
+    .sort(show === 'done' ? (a, b) => String(b.done_on).localeCompare(String(a.done_on)) : (a, b) => String(a.due_date || '9999').localeCompare(String(b.due_date || '9999')) || a.priority - b.priority);
+  items.slice(0, 200).forEach((x) => list.appendChild(taskRow(x)));
+  if (!items.length) list.innerHTML = `<p class="muted small">${show === 'done' ? '完了したタスクはありません。' : '未完了のタスクはありません。'}</p>`;
+  body.appendChild(card);
+}
+
+function repeatFields(rep) {
+  return `<div class="field"><label>繰り返し</label><select name="rep"><option value="">しない</option>${Object.entries(REPEAT_LABEL).filter(([k]) => !['days', 'weeks'].includes(k)).map(([k, l]) => `<option value="${k}" ${rep?.freq === k ? 'selected' : ''}>${l}</option>`).join('')}${rep && ['days', 'weeks'].includes(rep.freq) ? `<option value="${rep.freq}" selected>${rep.n}${rep.freq === 'days' ? '日' : '週'}ごと</option>` : ''}</select></div>`;
+}
+const readRepeat = (body, old) => { const v = body.querySelector('[name=rep]').value; if (!v) return null; if (old && old.freq === v) return JSON.stringify(old); return JSON.stringify({ freq: v }); };
+const timeOk = (t) => !t || /^([01]\d|2[0-8]):[0-5]\d$/.test(t);
+// 0:00〜4:59 は前日の 24:00〜28:59 として保存（REBUILD の「1日は5時から」）
+const toDayTime = (t) => { if (!t) return null; const hh = Number(t.slice(0, 2)); return hh < 5 ? `${String(hh + 24).padStart(2, '0')}${t.slice(2)}` : t; };
+const toInputTime = (t) => { if (!t) return ''; const hh = Number(t.slice(0, 2)); return hh >= 24 ? `${String(hh - 24).padStart(2, '0')}${t.slice(2)}` : t; };
+
+async function taskForm(x) {
+  const t = x || { title: '', priority: 2, due_date: '', due_time: '', memo: '', repeat: null };
+  const rep = parseRepeat(t.repeat);
+  const body = h(`<div><div class="field"><label>タスク</label><input name="title" value="${esc(t.title)}" maxlength="100"></div>
+    <div class="row"><div class="field" style="flex:1"><label>期限（任意）</label><input name="due" type="date" value="${esc(t.due_date || '')}"></div><div class="field" style="flex:1"><label>時刻（任意）</label><input name="time" type="time" value="${esc(toInputTime(t.due_time))}"></div></div>
+    <div class="row"><div class="field" style="flex:1"><label>優先度</label><select name="pr">${[1, 2, 3].map((p) => `<option value="${p}" ${t.priority === p ? 'selected' : ''}>${PRIORITY[p]}</option>`).join('')}</select></div><div style="flex:1">${repeatFields(rep)}</div></div>
+    <div class="field"><label>メモ（任意）</label><textarea name="memo" rows="2">${esc(t.memo || '')}</textarea></div><p class="small red form-err" style="display:none"></p></div>`);
+  const actions = [{ label: 'キャンセル', value: false }];
+  if (x) actions.push({ label: '削除', cls: 'btn-danger', value: 'del' });
+  actions.push({ label: '保存', cls: 'btn-primary', value: true, onClick: async () => {
+    const v = (n) => body.querySelector(`[name=${n}]`).value.trim();
+    const e = body.querySelector('.form-err'); const err = (s) => { e.textContent = s; e.style.display = ''; return false; };
+    if (!v('title')) return err('タスクを入れてください');
+    const repeat = readRepeat(body, rep);
+    if (repeat && !v('due')) return err('繰り返すときは期限の日付も入れてください');
+    await saveRow('tasks', { ...(x || { domain_code: null, category_id: null, goal_id: null, milestone_id: null, status: 'todo', done_on: null, deleted_at: null, source: 'manual' }),
+      title: v('title'), due_date: v('due') || null, due_time: toDayTime(v('time')), priority: Number(v('pr')), repeat, memo: v('memo') || null });
+    return true;
+  } });
+  const r = await modal({ title: x ? 'タスクを編集' : 'タスクを追加', body, actions });
+  if (r === 'del') { if (!(await confirmDialog('タスクを削除', `「${x.title}」を削除します。`))) return; await removeRow('tasks', x); }
+  if (r) { toast(r === 'del' ? '削除しました' : '保存しました'); rerender(); }
+}
+
+// ---------- 予定 ----------
+function eventsTab(body, d) {
+  const t = today(), to = addDays(t, 27);
+  const ev = eventsBetween(d.events, t, to);
+  const card = h(`<div class="card"><h2><span>これから4週間の予定</span><button class="btn btn-sm btn-primary" data-a="new">＋ 予定を追加</button></h2><div class="list"></div></div>`);
+  const list = card.querySelector('.list');
+  let last = '';
+  for (const e of ev) {
+    if (e.date !== last) { list.appendChild(h(`<div class="small muted" style="margin:10px 0 2px">${jpDate(e.date)}${e.date === t ? '・今日' : ''}</div>`)); last = e.date; }
+    const rep = parseRepeat(e.repeat);
+    const row = h(`<div class="kv" style="cursor:pointer"><span>${esc(e.title)}${rep ? `<br><span class="small muted">${REPEAT_LABEL[rep.freq] || '繰り返し'}</span>` : ''}</span><span>${e.start_time ? `${timeLabel(e.start_time)}${e.end_time ? `〜${timeLabel(e.end_time)}` : ''}` : '終日'}</span></div>`);
+    row.onclick = () => eventForm(d.events.find((x) => x.id === e.id), null);
+    list.appendChild(row);
+  }
+  if (!ev.length) list.innerHTML = '<p class="muted small">これから4週間の予定はありません。</p>';
+  card.querySelector('[data-a=new]').onclick = () => eventForm(null, t);
+  body.appendChild(card);
+  body.appendChild(h('<p class="small muted">面談は「生活スケジュール」で記録すると、睡眠・筋トレの予定と自動で連携します。</p>'));
+}
+
+async function eventForm(x, date) {
+  const e = x || { title: '', date: date || today(), start_time: '', end_time: '', memo: '', repeat: null };
+  const rep = parseRepeat(e.repeat);
+  const body = h(`<div><div class="field"><label>予定</label><input name="title" value="${esc(e.title)}" maxlength="100"></div>
+    <div class="field"><label>日付${rep ? '（繰り返しの開始日）' : ''}</label><input name="date" type="date" value="${esc(e.date)}"></div>
+    <div class="row"><div class="field" style="flex:1"><label>開始（任意）</label><input name="st" type="time" value="${esc(toInputTime(e.start_time))}"></div><div class="field" style="flex:1"><label>終了（任意）</label><input name="et" type="time" value="${esc(toInputTime(e.end_time))}"></div></div>
+    ${repeatFields(rep)}
+    <div class="field"><label>メモ（任意）</label><textarea name="memo" rows="2">${esc(e.memo || '')}</textarea></div><p class="small muted">0:00〜4:59 は前の日の続き（深夜）として記録します。</p><p class="small red form-err" style="display:none"></p></div>`);
+  const actions = [{ label: 'キャンセル', value: false }];
+  if (x) actions.push({ label: '削除', cls: 'btn-danger', value: 'del' });
+  actions.push({ label: '保存', cls: 'btn-primary', value: true, onClick: async () => {
+    const v = (n) => body.querySelector(`[name=${n}]`).value.trim();
+    const er = body.querySelector('.form-err'); const err = (s) => { er.textContent = s; er.style.display = ''; return false; };
+    const st = toDayTime(v('st')), et = toDayTime(v('et'));
+    if (!v('title')) return err('予定の名前を入れてください');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(v('date'))) return err('日付を入れてください');
+    if (!timeOk(st) || !timeOk(et)) return err('時刻が正しくありません');
+    if (et && !st) return err('終了だけを入れるときは開始も入れてください');
+    if (et && et < st) return err('終了は開始より後にしてください');
+    await saveRow('events', { ...(x || { task_id: null, deleted_at: null }), title: v('title'), date: v('date'), start_time: st, end_time: et, repeat: readRepeat(body, rep), memo: v('memo') || null });
+    return true;
+  } });
+  const r = await modal({ title: x ? '予定を編集' : '予定を追加', body, actions });
+  if (r === 'del') { if (!(await confirmDialog('予定を削除', `「${x.title}」を削除します。${rep ? '繰り返しの予定はすべての回が消えます。' : ''}`))) return; await removeRow('events', x); }
+  if (r) { toast(r === 'del' ? '削除しました' : '保存しました'); rerender(); }
+}
+
+// ---------- 習慣 ----------
+function habitsTab(body, d) {
+  const t = today(), days = Array.from({ length: 7 }, (_, i) => addDays(t, i - 6));
+  const card = h(`<div class="card"><h2><span>習慣（直近7日）</span><button class="btn btn-sm btn-primary" data-a="new">＋ 習慣を追加</button></h2><div class="list"></div>
+    <p class="small muted" style="margin:8px 0 0">マスを押すと完了／取り消し。— はその曜日は予定なしの日です。</p></div>`);
+  const list = card.querySelector('.list');
+  for (const hb of d.habits) {
+    const mine = d.logs.filter((l) => l.habit_id === hb.id);
+    let streak = 0;
+    for (let k = 0, day = t; k < 400; k++, day = addDays(day, -1)) {
+      if (!habitScheduled(hb, day)) { if (day < hb.started_on) break; continue; }
+      if (mine.some((l) => l.date === day && l.status === 'done')) streak++;
+      else if (day === t) continue; else break;
+    }
+    const row = h(`<div style="padding:8px 0;border-bottom:1px dashed rgba(51,65,85,.7)"><div class="kv" style="border:0;padding:0"><span data-a="edit" style="cursor:pointer">${esc(hb.name)}<br><span class="small muted">${hb.weekdays === 127 ? '毎日' : DOW.filter((_, i) => hb.weekdays & (1 << i)).join('・')}</span></span><span class="small">${streak ? `${streak}回連続` : ''}</span></div>
+      <div class="hb-week">${days.map((dd) => { const sch = habitScheduled(hb, dd); const dn = mine.some((l) => l.date === dd && l.status === 'done'); return `<button class="hb-cell ${dn ? 'on' : ''}" data-d="${dd}" ${sch || dn ? '' : 'disabled'}><small>${'日月火水木金土'[parseDate(dd).getDay()]}</small>${dn ? '✓' : sch ? '' : '—'}</button>`; }).join('')}</div></div>`);
+    row.querySelectorAll('.hb-cell').forEach((b) => { b.onclick = async () => {
+      const day = b.dataset.d, log = mine.find((l) => l.date === day);
+      if (log?.status === 'done') await removeRow('habit_logs', log, { hard: true });
+      else await saveRow('habit_logs', { ...(log || {}), habit_id: hb.id, date: day, status: 'done', source: 'manual', minutes: log?.minutes ?? null });
+      rerender();
+    }; });
+    row.querySelector('[data-a=edit]').onclick = () => habitForm(hb, d);
+    list.appendChild(row);
+  }
+  if (!d.habits.length) list.innerHTML = '<p class="muted small">習慣はまだありません。</p>';
+  card.querySelector('[data-a=new]').onclick = () => habitForm(null, d);
+  body.appendChild(card);
+}
+
+async function habitForm(x, d) {
+  const hb = x || { name: '', weekdays: 127, started_on: today(), domain_code: 'TIME' };
+  const body = h(`<div><div class="field"><label>習慣</label><input name="name" value="${esc(hb.name)}"></div>
+    <div class="field"><label>行う曜日</label><div class="chips">${DOW.map((l, i) => `<button type="button" class="chip ${hb.weekdays & (1 << i) ? 'active' : ''}" data-i="${i}">${l}</button>`).join('')}</div></div>
+    <div class="field"><label>始めた日</label><input name="start" type="date" value="${esc(hb.started_on)}"></div><p class="small red form-err" style="display:none"></p></div>`);
+  body.querySelectorAll('.chip').forEach((b) => { b.onclick = () => b.classList.toggle('active'); });
+  const actions = [{ label: 'キャンセル', value: false }];
+  if (x) actions.push({ label: 'やめる（記録は残す）', cls: 'btn-danger', value: 'arch' });
+  actions.push({ label: '保存', cls: 'btn-primary', value: true, onClick: async () => {
+    const name = body.querySelector('[name=name]').value.trim(), start = body.querySelector('[name=start]').value;
+    const wd = [...body.querySelectorAll('.chip.active')].reduce((s, b) => s | (1 << Number(b.dataset.i)), 0);
+    const e = body.querySelector('.form-err'); const err = (s) => { e.textContent = s; e.style.display = ''; return false; };
+    if (!name) return err('習慣の名前を入れてください');
+    if (!wd) return err('曜日を1つ以上選んでください');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(start)) return err('始めた日を入れてください');
+    await saveRow('habits', { ...(x || { sort: d.habits.length, archived_at: null }), name, weekdays: wd, started_on: start, domain_code: hb.domain_code || 'TIME' });
+    return true;
+  } });
+  const r = await modal({ title: x ? '習慣を編集' : '習慣を追加', body, actions });
+  if (r === 'arch') { if (!(await confirmDialog('習慣をやめる', `「${x.name}」を一覧から外します。これまでの記録は残ります。`, 'やめる'))) return; await saveRow('habits', { ...x, archived_at: new Date().toISOString() }); }
+  if (r) rerender();
+}
+
+// ホーム用：今日の予定・やること・習慣
+export async function timeHomeData() {
+  const d = await load(), t = today();
+  const sched = d.habits.filter((hb) => habitScheduled(hb, t));
+  return {
+    events: eventsBetween(d.events, t, t),
+    tasks: d.tasks.filter((x) => x.status !== 'done' && ((x.due_date && x.due_date <= t) || (!x.due_date && x.priority === 1))).sort((a, b) => String(a.due_date || '9999').localeCompare(String(b.due_date || '9999')) || a.priority - b.priority),
+    habitsDone: sched.filter((hb) => d.logs.some((l) => l.habit_id === hb.id && l.date === t && l.status === 'done')).length,
+    habitsTotal: sched.length,
+  };
+}
+export { timeLabel };

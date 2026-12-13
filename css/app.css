@@ -772,3 +772,10 @@ input, select, textarea { font-size: max(16px, 1em); }
 .money-bars .bar-val { white-space: nowrap; min-width: max-content; }
 .money-bars .bar-row { grid-template-columns: 90px minmax(0,1fr) auto; }
 .money-bars .bar-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* 時間管理（習慣の7日表示） */
+.hb-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; margin-top: 6px; }
+.hb-cell { border: 1px solid var(--border); background: #0F172A; border-radius: 10px; padding: 4px 0 6px; color: var(--muted); font-weight: 700; display: flex; flex-direction: column; align-items: center; min-height: 44px; cursor: pointer; }
+.hb-cell small { font-size: 10px; font-weight: 600; }
+.hb-cell.on { background: rgba(52,211,153,.15); border-color: rgba(52,211,153,.6); color: var(--green); }
+.hb-cell:disabled { opacity: .45; cursor: default; }
