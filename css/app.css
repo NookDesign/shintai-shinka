@@ -759,3 +759,11 @@ input, select, textarea { font-size: max(16px, 1em); }
 .tsel { display: flex; align-items: center; gap: 4px; }
 .tsel select { flex: 1 1 0; min-width: 0; font-size: 16px; }
 .tsel span { color: var(--muted); font-weight: 700; }
+
+/* 人生再構築 v0.9.0：左メニュー8項目＋身体管理の小項目（身体管理を開いている間だけ表示） */
+.nav a.nav-sub { display: none; padding: 7px 12px 7px 30px; font-size: 13.5px; gap: 10px; }
+.nav a.nav-sub .ic { width: 18px; font-size: 14px; }
+.nav.show-body a.nav-sub { display: flex; }
+.nav a[data-group-head].active { background: transparent; color: var(--blue); }
+.nav a.nav-sub.active { background: rgba(124,192,232,.12); color: var(--blue); font-weight: 600; }
+.brand small.brand-sub { letter-spacing: 0; }
