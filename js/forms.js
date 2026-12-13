@@ -3,13 +3,16 @@ import * as db from './db.js';
 import { today, num, esc, modal, toast, h, jpDateFull } from './util.js';
 
 export const SIZE_FIELDS = [
-  { k: 'chest', label: '胸囲' }, { k: 'shoulder', label: '肩周り' },
+  { k: 'chest', label: '胸囲' }, { k: 'shoulderWidth', label: '肩幅' },
   { k: 'armL', label: '上腕（左）' }, { k: 'armR', label: '上腕（右）' },
   { k: 'forearmL', label: '前腕（左）' }, { k: 'forearmR', label: '前腕（右）' },
   { k: 'waist', label: 'ウエスト' },
   { k: 'thighL', label: '太もも（左）' }, { k: 'thighR', label: '太もも（右）' },
   { k: 'calfL', label: 'ふくらはぎ（左）' }, { k: 'calfR', label: 'ふくらはぎ（右）' },
+  // 2026-12-13 本人指示で「肩周り」→「肩幅」に変更。以前の肩周りの値は消さず、記録がある場合だけ表示する
+  { k: 'shoulder', label: '肩周り（旧）', legacy: true },
 ];
+export const visibleSizeFields = (list) => SIZE_FIELDS.filter((f) => !f.legacy || list.some((m) => m[f.k] != null));
 
 function errBox(wrap, msg) { const e = wrap.querySelector('.form-err'); e.textContent = msg; e.style.display = msg ? '' : 'none'; }
 
@@ -43,13 +46,13 @@ export async function weightForm(existing = null) {
 
 export async function sizeForm(existing = null) {
   const rec = existing || { date: today() };
-  const ROWS = [['胸囲', 'chest'], ['肩周り', 'shoulder'], ['上腕', 'armL', 'armR'], ['前腕', 'forearmL', 'forearmR'], ['ウエスト', 'waist'], ['太もも', 'thighL', 'thighR'], ['ふくらはぎ', 'calfL', 'calfR']];
+  const ROWS = [['胸囲', 'chest'], ['肩幅', 'shoulderWidth'], ['上腕', 'armL', 'armR'], ['前腕', 'forearmL', 'forearmR'], ['ウエスト', 'waist'], ['太もも', 'thighL', 'thighR'], ['ふくらはぎ', 'calfL', 'calfR']];
   const inp = (k, ph) => `<input class="inp" type="number" inputmode="decimal" step="0.1" name="${k}" placeholder="${ph}" value="${rec[k] ?? ''}">`;
   const body = h(`<div class="compact">
     <div class="row" style="gap:8px"><div class="field" style="flex:1 1 45%"><label>測定日</label><input type="date" name="date" value="${esc(rec.date)}" max="${today()}"></div>
     <div class="field" style="flex:1 1 45%"><label>メモ（任意）</label><input name="note" value="${esc(rec.note || '')}"></div></div>
     <div class="size-grid"><span></span><span class="muted small">左</span><span class="muted small">右</span>
-    ${ROWS.map(([label, a, b]) => `<label>${label}</label>${b ? inp(a, '左') + inp(b, '右') : `<div class="span-lr">${inp(a, 'cm')}</div>`}`).join('')}</div>
+    ${(rec.shoulder != null ? [...ROWS, ['肩周り（旧）', 'shoulder']] : ROWS).map(([label, a, b]) => `<label>${label}</label>${b ? inp(a, '左') + inp(b, '右') : `<div class="span-lr">${inp(a, 'cm')}</div>`}`).join('')}</div>
     <p class="small muted" style="margin:6px 0 0">測った部位だけ入力（空欄は未記録）</p>
     <p class="small red form-err" style="display:none;margin:4px 0 0"></p></div>`);
   return modal({
@@ -62,7 +65,9 @@ export async function sizeForm(existing = null) {
         const out = { ...(existing || {}), date, note: wrap.querySelector('[name=note]').value.trim(), source: 'measured' };
         let n = 0;
         for (const f of SIZE_FIELDS) {
-          const v = num(wrap.querySelector(`[name=${f.k}]`).value);
+          const el = wrap.querySelector(`[name=${f.k}]`);
+          if (!el) continue; // 表示していない項目（旧・肩周り）は既存の値をそのまま残す
+          const v = num(el.value);
           if (v !== null && (v < 10 || v > 200)) return errBox(wrap, `${f.label}の値を確認してください（10〜200cm）`), false;
           out[f.k] = v; if (v !== null) n++;
         }

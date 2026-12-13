@@ -8,7 +8,7 @@ import { h, esc, jpDate, signed, today, addDays, daysBetween } from '../util.js'
 // 部位の定義：size = 身体サイズのキー、train = 筋トレの部位
 const REGIONS = {
   chest: { label: '胸', size: ['chest'], train: ['胸'] },
-  shoulder: { label: '肩', size: ['shoulder'], train: ['肩'] },
+  shoulder: { label: '肩（肩幅）', size: ['shoulderWidth'], train: ['肩'] },
   armR: { label: '上腕（右）', size: ['armR'], train: ['二頭筋', '三頭筋'] },
   armL: { label: '上腕（左）', size: ['armL'], train: ['二頭筋', '三頭筋'] },
   forearmR: { label: '前腕（右）', size: ['forearmR'], train: ['前腕'] },

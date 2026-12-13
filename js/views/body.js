@@ -1,7 +1,7 @@
 import * as db from '../db.js';
 import { weightStats } from '../data.js';
 import { h, esc, fmt, signed, jpDate, confirmDialog, toast } from '../util.js';
-import { weightForm, sizeForm, SIZE_FIELDS } from '../forms.js';
+import { weightForm, sizeForm, visibleSizeFields } from '../forms.js';
 import { periodChart } from '../charts.js';
 
 const TABS = [['weight', '体重'], ['size', '身体サイズ'], ['figure', '身体イラスト'], ['photo', '写真']];
@@ -73,6 +73,7 @@ async function sizeTab(c) {
   head.querySelector('button').onclick = async () => { if (await sizeForm()) rerender(c, sizeTab); };
   c.appendChild(head);
 
+  const SIZE_FIELDS = visibleSizeFields(list);
   // 部位ごとの最新値と前回比
   const g = h('<div class="grid g4"></div>');
   for (const f of SIZE_FIELDS) {
