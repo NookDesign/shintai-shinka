@@ -779,3 +779,16 @@ input, select, textarea { font-size: max(16px, 1em); }
 .hb-cell small { font-size: 10px; font-weight: 600; }
 .hb-cell.on { background: rgba(52,211,153,.15); border-color: rgba(52,211,153,.6); color: var(--green); }
 .hb-cell:disabled { opacity: .45; cursor: default; }
+/* ホーム司令塔（全体の状況） */
+.home-overview { margin-bottom: 14px; }
+.ov-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+@container main (max-width: 1099px) { .ov-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@container main (max-width: 520px) { .ov-grid { grid-template-columns: 1fr; } }
+.ov-tile { background: #0F172A; border: 1px solid var(--border, #334155); border-radius: 12px; padding: 10px 12px; min-width: 0; }
+.ov-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 4px; white-space: nowrap; }
+.ov-nums { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 13px; color: var(--muted, #94A3B8); }
+.ov-nums b { color: var(--text, #F1F5F9); font-size: 16px; }
+.ov-list .kv { padding: 5px 0; font-size: 13.5px; }
+.ov-list .kv span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.ov-list .kv span:last-child { white-space: nowrap; flex: 0 0 auto; }
+.ov-goal + .ov-goal { margin-top: 4px; }

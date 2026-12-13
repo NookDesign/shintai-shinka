@@ -9,6 +9,7 @@ import { weekStart } from '../util.js';
 import { getPlan, planDay, isTrainingDay, weekReport } from '../plan.js';
 import { todayCards } from '../todayMenu.js';
 import { lifeHomeCards } from './schedule.js';
+import { overviewCard } from './homeOverview.js';
 
 export async function renderHome(c) {
   const t = today();
@@ -50,6 +51,9 @@ export async function renderHome(c) {
   quick.querySelector('[data-a=training]').onclick = () => { location.hash = '#training?new=1&plan=1'; };
   quick.querySelector('[data-a=meal]').onclick = () => { location.hash = '#meals?new=1'; };
   c.appendChild(quick);
+  // 全体の状況（今日やること・事業・お金・長期目標）— 人生再構築の司令塔
+  const ov = await overviewCard();
+  if (ov) c.appendChild(ov);
   // 今日のメニュー（選択・記録へ）と筋肉痛・疲労の身体マップ
   const tc = await todayCards({ compact: matchMedia('(max-width: 600px)').matches, summary: true }) // iPhoneはコンパクト（1画面に収める）、iPadは従来表示（本人指定）;
 
