@@ -74,7 +74,7 @@ function lateBedFromMeetings(d, date) {
   const late = meetingsOn(d, date).map((m) => bedOrder(m.end)).filter((x) => x != null && x >= 23 * 60);
   if (!late.length) return null;
   const b = Math.max(...late) + 30;
-  return b > bedOrder(d.life.bedTo) ? fromMin(b) : null;
+  return b > bedOrder(d.life.bedTo) ? `${Math.floor(b / 60)}:${String(b % 60).padStart(2, '0')}` : null; // 深夜は 25:30 のように表示
 }
 
 // 1日の予定（予定＝計画から作る値。実績は別に返す）
