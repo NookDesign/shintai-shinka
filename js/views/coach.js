@@ -112,7 +112,9 @@ const hhmm = (iso) => { const d = new Date(iso); return `${d.getHours()}:${Strin
 const dayOf = (iso) => { const d = new Date(iso); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 // v0.7.0の「記録の続きへ」（新規記録画面）は、今日の記録（筋トレ画面の一番上）へ飛ばす
 const linkOf = (l) => (l && l.label === '記録の続きへ' ? { href: '#training', label: '今日の記録を開く' } : l);
-const bubbleHtml = (m0) => { const m = { ...m0, link: linkOf(m0.link) }; return `<div class="msg ${m.role === 'me' ? 'me' : 'coach'}">${m.role === 'me' ? '' : '<img class="msg-av" src="icons/icon-192-v2.png" alt="">'}
+const bubbleHtml = (m0) => { const m = { ...m0, link: linkOf(m0.link) };
+  if (m.suggest) return `<div class="msg coach msg-sugwrap"><span class="msg-av-sp"></span><div class="msg-sug">${m.suggest.map((t) => `<button type="button" class="chip" data-s="${esc(t)}">${esc(t)}</button>`).join('')}</div></div>`;
+  return `<div class="msg ${m.role === 'me' ? 'me' : 'coach'}">${m.role === 'me' ? '' : '<img class="msg-av" src="icons/icon-192-v2.png" alt="">'}
   <div class="msg-b">${esc(m.text).replace(/\n/g, '<br>')}${m.link ? `<a class="msg-link" href="${esc(m.link.href)}">${esc(m.link.label)} ›</a>` : ''}${m.confirm ? (m.confirm.status === 'pending' ? `<div class="msg-actions"><button type="button" class="btn btn-sm btn-primary" data-c="yes" data-id="${esc(m.id)}">登録する</button><button type="button" class="btn btn-sm" data-c="no" data-id="${esc(m.id)}">登録しない</button></div>` : `<div class="msg-state small ${m.confirm.status === 'saved' ? 'green' : 'muted'}">${m.confirm.status === 'saved' ? '✓ 登録済み' : '登録しなかった'}</div>`) : ''}</div><span class="msg-t">${hhmm(m.at)}</span></div>`; };
 
 async function renderChat(c) {
@@ -169,9 +171,9 @@ async function renderChat(c) {
     for (let i = 0; i < res.length; i++) {
       const b = res[i];
       box.appendChild(typing); toBottom();
-      await new Promise((r) => setTimeout(r, 380 + Math.min(700, b.text.length * 6)));
+      await new Promise((r) => setTimeout(r, b.suggest ? 150 : 380 + Math.min(700, b.text.length * 6)));
       typing.remove();
-      const m = { id: db.uid(), role: 'coach', text: b.text, ...(b.link ? { link: b.link } : {}), at: new Date().toISOString(), ...(i === res.length - 1 ? extra : {}) };
+      const m = { id: db.uid(), role: 'coach', text: b.text, ...(b.link ? { link: b.link } : {}), ...(b.suggest ? { suggest: b.suggest } : {}), at: new Date().toISOString(), ...(i === res.length - 1 ? extra : {}) };
       log.push(m); append(m); toBottom();
     }
   };
@@ -181,6 +183,8 @@ async function renderChat(c) {
     await coachSay(res);
   };
   box.addEventListener('click', async (e) => {
+    const sb = e.target.closest('[data-s]');
+    if (sb) { ask(sb.dataset.s); return; }
     const b = e.target.closest('[data-c]');
     if (!b || busy) return;
     const m = log.find((x) => x.id === b.dataset.id);
