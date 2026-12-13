@@ -630,3 +630,17 @@ input, select, textarea { font-size: max(16px, 1em); }
 .sm-compact .fig-svg { max-height: 170px; }
 .sm-compact .sm-figs { max-width: 220px; }
 .sm-compact .fig-legend { font-size: 10.5px; gap: 2px 8px; }
+/* 睡眠・体調の入力を1画面に（v0.5.8） */
+.rc-form .field { margin-bottom: 8px; }
+.rc-form .field label { margin-bottom: 3px; font-size: 12px; }
+.rc-row { display: flex; align-items: center; gap: 8px; margin: 0 0 7px; }
+.rc-lbl { flex: 0 0 46px; font-size: 12.5px; color: var(--muted); font-weight: 600; }
+.rc-row .seg.scale { flex: 1; padding: 2px; }
+.rc-form .seg.scale button { padding: 8px 1px; }
+.rc-form .seg.scale button small { font-size: 10.5px; letter-spacing: -.02em; }
+.rc-form .seg.scale button.active small { color: var(--blue); font-weight: 700; }
+.rc-map { flex: 1; min-width: 0; }
+.rc-row .inp { flex: 1; height: 38px !important; font-size: 16px; }
+.rc-checks { display: flex; gap: 14px; flex-wrap: wrap; }
+.rc-checks .rc-check { margin: 4px 0 8px; font-size: 13.5px; }
+.rc-form .calc { height: 40px; }

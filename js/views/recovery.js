@@ -72,7 +72,7 @@ export async function renderRecovery(c, params = {}) {
 }
 
 function scaleRow(key, label, val) {
-  return `<div class="field"><label>${label}</label><div class="seg scale" data-k="${key}">${SCALE[key].map((l, i) => `<button type="button" data-v="${i + 1}" class="${val === i + 1 ? 'active' : ''}"><b>${i + 1}</b><small>${l}</small></button>`).join('')}</div></div>`;
+  return `<div class="rc-row"><span class="rc-lbl">${label}</span><div class="seg scale" data-k="${key}">${SCALE[key].map((l, i) => `<button type="button" data-v="${i + 1}" class="${val === i + 1 ? 'active' : ''}"><small>${l.replace('非常に強い', '激しい')}</small></button>`).join('')}</div></div>`;
 }
 function partChips(name, selected = []) {
   return `<div class="chips" data-name="${name}">${BODY_PARTS.map((p) => `<button type="button" class="chip ${selected.includes(p) ? 'active' : ''}" data-v="${esc(p)}">${esc(p)}</button>`).join('')}</div>`;
@@ -81,20 +81,18 @@ function partChips(name, selected = []) {
 export async function recoveryForm(existing = null) {
   const r = existing || { date: today() };
   const useMap = !!(r.soreMap && Object.keys(r.soreMap).length);
-  const body = h(`<div class="compact">
-    <div class="field"><label>日付（起床した日）</label><input type="date" name="date" value="${esc(r.date)}" max="${today()}"></div>
-    <div class="row" style="gap:8px"><div class="field" style="flex:1 1 30%"><label>就寝</label><input type="time" name="bed" value="${esc(r.bedTime || '')}"></div>
-    <div class="field" style="flex:1 1 30%"><label>起床</label><input type="time" name="wake" value="${esc(r.wakeTime || '')}"></div>
-    <div class="field" style="flex:1 1 30%"><label>夜の睡眠</label><div class="calc" data-calc>—</div></div></div>
-    <div class="field"><label>仮眠（分・任意）</label><input type="number" inputmode="numeric" name="nap" placeholder="例 40（休憩中の仮眠）" value="${r.napMin ?? ''}"></div>
-    ${scaleRow('fatigue', '疲労感', r.fatigue)}${useMap ? `<div class="field"><label>筋肉痛</label><p class="small muted" style="margin:0">身体マップで記録中（${esc(Object.entries(r.soreMap).filter(([, v]) => v >= 1).map(([k, v]) => `${k}:${LEVELS[v]}`).join('・') || 'なし')}）。変更は身体マップから。</p></div>` : `${scaleRow('soreness', '筋肉痛', r.soreness)}
+  const body = h(`<div class="compact rc-form">
+    <div class="row" style="gap:8px"><div class="field" style="flex:1.3 1 0"><label>日付（起床した日）</label><input type="date" name="date" value="${esc(r.date)}" max="${today()}"></div>
+    <div class="field" style="flex:1 1 0"><label>仮眠（分）</label><input type="number" inputmode="numeric" name="nap" placeholder="例 40" value="${r.napMin ?? ''}"></div></div>
+    <div class="row" style="gap:8px"><div class="field" style="flex:1 1 0"><label>就寝</label><input type="time" name="bed" value="${esc(r.bedTime || '')}"></div>
+    <div class="field" style="flex:1 1 0"><label>起床</label><input type="time" name="wake" value="${esc(r.wakeTime || '')}"></div>
+    <div class="field" style="flex:0.8 1 0"><label>夜の睡眠</label><div class="calc" data-calc>—</div></div></div>
+    ${scaleRow('fatigue', '疲労', r.fatigue)}${useMap ? `<div class="rc-row"><span class="rc-lbl">筋肉痛</span><span class="small muted rc-map">身体マップ：${esc(Object.entries(r.soreMap).filter(([, v]) => v >= 1).map(([k, v]) => `${k} ${LEVELS[v]}`).join('・') || 'なし')}</span></div>` : `${scaleRow('soreness', '筋肉痛', r.soreness)}
     <div class="field sore-parts" style="${r.soreness >= 2 ? '' : 'display:none'}"><label>筋肉痛の部位</label>${partChips('soreParts', r.soreParts)}</div>`}
-    ${scaleRow('condition', '体調', r.condition)}${scaleRow('motivation', 'トレーニング意欲', r.motivation)}
-    <label class="rc-check"><input type="checkbox" name="pain" ${r.pain ? 'checked' : ''}> 関節・腰などに痛みがある</label>
+    ${scaleRow('condition', '体調', r.condition)}${scaleRow('motivation', '意欲', r.motivation)}
+    <div class="rc-checks"><label class="rc-check"><input type="checkbox" name="pain" ${r.pain ? 'checked' : ''}> 関節・腰の痛み</label><label class="rc-check"><input type="checkbox" name="sick" ${r.sick ? 'checked' : ''}> 発熱・体調不良</label></div>
     <div class="field pain-parts" style="${r.pain ? '' : 'display:none'}"><label>痛みの部位</label>${partChips('painParts', r.painParts)}<input name="painNote" placeholder="具体的な場所・状況（任意）" value="${esc(r.painNote || '')}" style="margin-top:6px"></div>
-    <label class="rc-check"><input type="checkbox" name="sick" ${r.sick ? 'checked' : ''}> 発熱・体調不良</label>
-    <div class="field"><label>メモ（任意）</label><input name="note" value="${esc(r.note || '')}"></div>
-    <p class="small muted" style="margin:4px 0 0">入力した項目だけ保存されます（空欄・未選択は未記録）。</p>
+    <div class="rc-row"><span class="rc-lbl">メモ</span><input class="inp" name="note" value="${esc(r.note || '')}" placeholder="任意（空欄の項目は未記録）"></div>
     <p class="small red form-err" style="display:none;margin:4px 0 0"></p></div>`);
   const vals = { fatigue: r.fatigue ?? null, soreness: r.soreness ?? null, condition: r.condition ?? null, motivation: r.motivation ?? null };
   const calc = () => { const m = sleepMinutes(body.querySelector('[name=bed]').value, body.querySelector('[name=wake]').value); body.querySelector('[data-calc]').textContent = m == null ? '—' : hm(m); return m; };
