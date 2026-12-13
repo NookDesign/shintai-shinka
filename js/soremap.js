@@ -26,17 +26,16 @@ export function deriveSoreness(rec) {
 // 部位ごとのレベル（soreMap が無い古い記録は soreParts と soreness から推定しない＝未記録）
 export const soreLevel = (rec, part) => (rec?.soreMap ? rec.soreMap[part] ?? null : null);
 
-export async function soreMapCard(date = today(), { onChange } = {}) {
+export async function soreMapCard(date = today(), { onChange, compact = false } = {}) {
   let rec = (await db.getByDate('recovery', date))[0] || null;
   const map = { ...(rec?.soreMap || {}) };
   let fatigue = rec?.fatigue ?? null; // 1〜5（ここでは なし=1〜強い=4）
-  const card = h(`<div class="card soremap"><h2><span>今日の筋肉痛・疲労</span><span class="small muted">タップで切り替え</span></h2>
-    <div class="sm-fatigue"><span>全身の疲労</span><button type="button" class="sm-btn" data-f="1"></button></div>
+  const card = h(`<div class="card soremap ${compact ? 'sm-compact' : ''}"><h2><span>筋肉痛・疲労</span><span class="sm-fatigue"><span class="small muted">全身の疲労</span><button type="button" class="sm-btn" data-f="1"></button></span></h2>
     <div class="fig-wrap sm-figs"><div data-side="front">${FRONT}</div><div data-side="back">${BACK}</div></div>
     <div class="sm-list"></div>
     <div class="fig-legend"><span><i class="sm-na"></i>未記録</span>${LEVELS.map((l, i) => `<span><i class="sm-l${i}"></i>${l}</span>`).join('')}</div>
-    <div class="row section-gap" style="margin-bottom:0"><button type="button" class="btn btn-sm" data-a="none">残りを全部「なし」</button><button type="button" class="btn btn-sm btn-ghost" data-a="clear">リセット</button></div>
-    <p class="small muted" style="margin:8px 0 0">1回タップ＝なし → 軽い → 中 → 強い → 未記録。トレーナーが今日のメニュー判断と評価に使います。</p></div>`);
+    <div class="sm-actions"><button type="button" class="btn btn-sm" data-a="none">残りを全部「なし」</button>${compact ? '' : '<button type="button" class="btn btn-sm btn-ghost" data-a="clear">リセット</button>'}</div>
+    ${compact ? '' : '<p class="small muted" style="margin:8px 0 0">部位をタップするたびに なし → 軽い → 中 → 強い → 未記録。トレーナーが今日のメニュー判断と評価に使います。</p>'}</div>`);
   const fatigueLabel = (f) => (f == null ? '未記録' : LEVELS[Math.min(3, f - 1)]);
   const paint = () => {
     for (const side of ['front', 'back']) card.querySelectorAll(`[data-side=${side}] [data-r]`).forEach((el) => {
@@ -69,7 +68,7 @@ export async function soreMapCard(date = today(), { onChange } = {}) {
   });
   card.querySelector('[data-f]').onclick = () => { const v = next(fatigue == null ? null : Math.min(3, fatigue - 1)); fatigue = v == null ? null : v + 1; paint(); save(); };
   card.querySelector('[data-a=none]').onclick = () => { MAP_PARTS.forEach((p) => { if (map[p] == null) map[p] = 0; }); if (fatigue == null) fatigue = 1; paint(); save(); toast('残りの部位を「なし」にしました'); };
-  card.querySelector('[data-a=clear]').onclick = () => { Object.keys(map).forEach((k) => delete map[k]); fatigue = null; paint(); save(); };
+  if (!compact) card.querySelector('[data-a=clear]').onclick = () => { Object.keys(map).forEach((k) => delete map[k]); fatigue = null; paint(); save(); };
   paint();
   return card;
 }

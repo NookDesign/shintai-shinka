@@ -50,7 +50,7 @@ export async function renderHome(c) {
   quick.querySelector('[data-a=meal]').onclick = () => { location.hash = '#meals?new=1'; };
   c.appendChild(quick);
   // 今日のメニュー（選択・記録へ）と筋肉痛・疲労の身体マップ
-  const tc = await todayCards({ compact: true });
+  const tc = await todayCards({ compact: matchMedia('(max-width: 600px)').matches, summary: true }) // iPhoneはコンパクト（1画面に収める）、iPadは従来表示（本人指定）;
 
   const L = ws.latest;
   const grid = h('<div class="grid home-grid"></div>');

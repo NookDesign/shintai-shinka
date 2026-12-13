@@ -14,7 +14,7 @@ export async function getTodayMenu(plan, t = today()) {
 }
 
 // 戻り値：{ menu: 今日のメニューのカード, sore: 身体マップのカード }
-export async function todayCards({ compact = false } = {}) {
+export async function todayCards({ compact = false, summary = compact } = {}) {
   const t = today();
   const plan = await getPlan();
   const [exMap, sessions, weights] = [await exerciseMap(), await db.getAll('sessions'), await db.getAll('weights')];
@@ -30,24 +30,27 @@ export async function todayCards({ compact = false } = {}) {
     const p = adv.plan;
     const levelBadge = adv.level === 'rest' ? '<span class="badge">休息</span>' : adv.level === 'lighten' ? '<span class="badge badge-est">軽減を提案</span>' : '';
     const items = p.items || [];
-    const n = h(`<div class="card today-menu"><h2><span>今日のメニュー｜${DOW_JP[sched]}曜日</span>${levelBadge}</h2>
-      <div class="menu-pick"><span class="small muted">今日やるメニュー（タップで変更）</span><div class="chips">${menuChoices(plan).map((m) => `<button type="button" class="chip ${m.dow === selDow ? 'active' : ''}" data-m="${m.dow}">${esc(m.title)}${m.dow === sched ? '<small>（予定）</small>' : ''}</button>`).join('')}</div></div>
-      <div class="plan-title">${esc(p.title)}</div><p class="small muted" style="margin:2px 0 8px">${esc(p.purpose || '')}</p>
-      ${adv.notes.length ? `<div class="plan-advice">${adv.notes.map((x) => `<p>${esc(x)}</p>`).join('')}</div>` : ''}
-      ${!adv.recorded ? '<p class="small muted" style="margin:6px 0">今日の筋肉痛・疲労が未記録。身体マップをタップすると判断に使います。</p>' : ''}
-      ${compact ? (items.length ? `<p class="small" style="margin:4px 0 0">${items.map((i) => `${esc(itemName(i, exMap))} ${i.sets}×${i.repLo}〜${i.repHi}`).join('　/　')}</p>` : '')
+    const short = (s) => s.replace(/（.*?）/g, '').replace(/筋/g, '');
+    const notes = compact ? adv.notes.filter((x) => !x.startsWith('今日の予定「')).slice(0, 2) : adv.notes;
+    const n = h(`<div class="card today-menu ${compact ? 'tm-compact' : ''}"><h2><span>今日のメニュー｜${DOW_JP[sched]}</span>${levelBadge}</h2>
+      <div class="menu-pick">${compact ? '' : '<span class="small muted">今日やるメニュー（タップで変更）</span>'}<div class="chips">${menuChoices(plan).map((m) => `<button type="button" class="chip ${m.dow === selDow ? 'active' : ''}" data-m="${m.dow}">${esc(compact ? short(m.title) : m.title)}${m.dow === sched ? (compact ? '<small>・予定</small>' : '<small>（予定）</small>') : ''}</button>`).join('')}</div></div>
+      ${compact ? `<div class="tm-head"><div class="plan-title">${esc(p.title)}</div>${isTrainingDay(p) ? `<a class="btn btn-primary btn-sm" href="${recHref}">${doneToday ? '追加で記録' : '記録する'} ›</a>` : ''}</div>` : `<div class="plan-title">${esc(p.title)}</div><p class="small muted" style="margin:2px 0 8px">${esc(p.purpose || '')}</p>`}
+      ${notes.length ? `<div class="plan-advice">${notes.map((x) => `<p>${esc(x)}</p>`).join('')}</div>` : ''}
+      ${!adv.recorded && !compact ? '<p class="small muted" style="margin:6px 0">今日の筋肉痛・疲労が未記録。身体マップをタップすると判断に使います。</p>' : ''}
+      ${summary ? (items.length ? `<p class="small muted tm-items"${compact ? '' : ' style="display:block"'}>${items.map((i) => `${esc(itemName(i, exMap))} ${i.sets}×${i.repLo}〜${i.repHi}`).join(' ・ ')}</p>` : '')
         : `<div class="list">${items.map((i) => itemLine(i, exMap)).join('')}</div>`}
-      ${isTrainingDay(p) ? `<div class="row section-gap">${doneToday ? `<span class="small green" style="align-self:center">✓ 今日の記録あり</span><a class="btn btn-sm" href="${recHref}">追加で記録</a>` : `<a class="btn btn-primary btn-block" href="${recHref}">このメニューで記録する</a>`}</div>` : ''}</div>`);
+      ${isTrainingDay(p) && !compact ? `<div class="row section-gap">${doneToday ? `<span class="small green" style="align-self:center">✓ 今日の記録あり</span><a class="btn btn-sm" href="${recHref}">追加で記録</a>` : `<a class="btn btn-primary btn-block" href="${recHref}">このメニューで記録する</a>`}</div>` : ''}</div>`);
     n.querySelectorAll('[data-m]').forEach((b) => { b.onclick = async () => {
       const d = Number(b.dataset.m);
       menuDow = d === sched ? null : d;
       await db.setSetting('todayMenu', menuDow == null ? null : { date: t, dow: menuDow });
       redraw();
     }; });
+    if (compact) requestAnimationFrame(() => { const a = n.querySelector('.chip.active'); if (a) a.parentElement.scrollLeft = a.offsetLeft - a.parentElement.offsetLeft - 20; });
     return n;
   };
   const redraw = () => { const n = build(); if (el) el.replaceWith(n); el = n; };
   redraw();
-  const sore = await soreMapCard(t, { onChange: (r) => { rec = r; redraw(); } });
+  const sore = await soreMapCard(t, { compact, onChange: (r) => { rec = r; redraw(); } });
   return { get menu() { return el; }, sore };
 }

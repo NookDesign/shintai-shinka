@@ -4,7 +4,7 @@ import { initDefaults, seedPhotos } from './data.js';
 import { getPlan } from './plan.js';
 import { h, esc } from './util.js';
 
-export const APP_VERSION = '0.5.4';
+export const APP_VERSION = '0.5.5';
 
 // status: ready=利用可 / partial=一部 / todo=未実装
 const ROUTES = [
