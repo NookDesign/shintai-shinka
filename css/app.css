@@ -597,3 +597,5 @@ img.brand-logo { display: block; width: 44px; height: 44px; border-radius: 12px;
 html, body { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 button, a, [data-r], .chip, .sm-btn, input, select, textarea { touch-action: manipulation; }
 input, select, textarea { font-size: max(16px, 1em); }
+
+.today-menu { display: flex; flex-direction: column; } .today-menu > .row:last-child { margin-top: auto; padding-top: 14px; }

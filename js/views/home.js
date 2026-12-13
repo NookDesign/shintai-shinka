@@ -7,6 +7,7 @@ import { loadTrainerContext, dailyCard, weeklyCard, defaultEvalDate } from '../t
 import { recoveryForm } from './recovery.js';
 import { weekStart } from '../util.js';
 import { getPlan, planDay, isTrainingDay, weekReport } from '../plan.js';
+import { todayCards } from '../todayMenu.js';
 
 export async function renderHome(c) {
   const t = today();
@@ -45,9 +46,11 @@ export async function renderHome(c) {
   quick.querySelector('[data-a=sleep]').onclick = async () => { if (await recoveryForm((await db.getByDate('recovery', t))[0] || null)) renderAgain(c); };
   quick.querySelector('[data-a=weight]').onclick = async () => { if (await weightForm()) renderAgain(c); };
   quick.querySelector('[data-a=size]').onclick = async () => { if (await sizeForm()) renderAgain(c); };
-  quick.querySelector('[data-a=training]').onclick = () => { location.hash = '#training?new=1'; };
+  quick.querySelector('[data-a=training]').onclick = () => { location.hash = '#training?new=1&plan=1'; };
   quick.querySelector('[data-a=meal]').onclick = () => { location.hash = '#meals?new=1'; };
   c.appendChild(quick);
+  // 今日のメニュー（選択・記録へ）と筋肉痛・疲労の身体マップ
+  const tc = await todayCards({ compact: true });
 
   const L = ws.latest;
   const grid = h('<div class="grid home-grid"></div>');
@@ -62,6 +65,7 @@ export async function renderHome(c) {
       </div><div class="mini-chart section-gap"></div>`
     : `<div class="value muted">—</div><p class="muted small">まだ体重の実測記録がありません。上の「体重」から最初の記録をつけましょう。<br>開始体重 ${fmt(ws.profile.startWeight, 'kg')} は初期設定値（実測記録ではありません）。</p>`}
   </div>`));
+  grid.appendChild(tc.menu); grid.appendChild(tc.sore); // 体重と目標の間（本人指定）
   if (L) lineChart(grid.querySelector('.mini-chart'), { points: ws.list.slice(-30).map((w) => ({ date: w.date, value: w.weight })), unit: 'kg', height: 120 });
 
   const fg = ws.finalGoal, ng = ws.nextGoal;
