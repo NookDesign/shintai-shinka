@@ -47,7 +47,7 @@ function monotonePath(pts) {
 export function lineChart(container, opts) {
   container._redraw = () => lineChart(container, opts);
   if (!whenSized(container, container._redraw)) return;
-  const { points = [], unit = '', goal = null, height = 220, digits = 1, color = 'var(--blue)', emptyText = 'まだ記録がありません' } = opts;
+  const { points = [], unit = '', goal = null, height = 220, digits = 1, color = 'var(--blue)', emptyText = 'まだ記録がありません', axisFmt = null, valFmt = null, legend = null } = opts;
   container.innerHTML = '';
   container.classList.add('chart');
   if (!points.length) { container.innerHTML = `<div class="chart-empty">${esc(emptyText)}</div>`; return; }
@@ -71,7 +71,7 @@ export function lineChart(container, opts) {
   const ticks = 4; let grid = '';
   for (let i = 0; i <= ticks; i++) {
     const v = y0 + ((y1 - y0) * i) / ticks, y = sy(v);
-    grid += `<line x1="${pad.l}" x2="${W - pad.r}" y1="${y}" y2="${y}" class="grid"/><text x="${pad.l - 6}" y="${y + 4}" class="axis" text-anchor="end">${v.toFixed(span < 5 ? 1 : 0)}</text>`;
+    grid += `<line x1="${pad.l}" x2="${W - pad.r}" y1="${y}" y2="${y}" class="grid"/><text x="${pad.l - 6}" y="${y + 4}" class="axis" text-anchor="end">${axisFmt ? esc(axisFmt(v)) : v.toFixed(span < 5 ? 1 : 0)}</text>`;
   }
   const first = points[0].date, last = points[points.length - 1].date;
   const xl = `<text x="${pad.l}" y="${H - 6}" class="axis">${jpDate(first).replace(/（.）/, '')}</text><text x="${W - pad.r}" y="${H - 6}" class="axis" text-anchor="end">${jpDate(last).replace(/（.）/, '')}</text>`;
@@ -90,7 +90,7 @@ export function lineChart(container, opts) {
       <circle class="cursor-dot" r="5" style="display:none"/>
     </svg>
     <div class="chart-tip" style="display:none"></div>
-    <div class="chart-legend"><span><i class="lg-dot"></i>実測値</span><span><i class="lg-line"></i>曲線は表示上の補間</span></div>`;
+    <div class="chart-legend"><span><i class="lg-dot"></i>${esc(legend || '実測値')}</span><span><i class="lg-line"></i>曲線は表示上の補間</span></div>`;
   const svg = container.querySelector('svg'), tip = container.querySelector('.chart-tip');
   const cur = svg.querySelector('.cursor'), cd = svg.querySelector('.cursor-dot');
   const show = (clientX) => {
@@ -100,7 +100,7 @@ export function lineChart(container, opts) {
     for (const q of pts) if (Math.abs(q.x - x) < Math.abs(best.x - x)) best = q;
     cur.setAttribute('x1', best.x); cur.setAttribute('x2', best.x); cur.style.display = '';
     cd.setAttribute('cx', best.x); cd.setAttribute('cy', best.y); cd.style.display = '';
-    tip.innerHTML = `<b>${best.p.value.toFixed(digits)}${esc(unit)}</b><span>${jpDate(best.p.date)}${best.p.note ? ' ・' + esc(best.p.note) : ''}</span>`;
+    tip.innerHTML = `<b>${valFmt ? esc(valFmt(best.p.value)) : best.p.value.toFixed(digits) + esc(unit)}</b><span>${jpDate(best.p.date)}${best.p.note ? ' ・' + esc(best.p.note) : ''}</span>`;
     tip.style.display = '';
     const left = (best.x / W) * rect.width;
     tip.style.left = `${Math.min(Math.max(left, 60), rect.width - 60)}px`;
@@ -157,7 +157,7 @@ export function barList(container, items, unit = '') {
 export function barChart(container, opts) {
   container._redraw = () => barChart(container, opts);
   if (!whenSized(container, container._redraw)) return;
-  const { bars = [], unit = '', digits = 0, height = 180, target = null, emptyText = 'まだ記録がありません', color = '#7CC0E8' } = opts;
+  const { bars = [], unit = '', digits = 0, height = 180, target = null, emptyText = 'まだ記録がありません', color = '#7CC0E8', axisFmt = null } = opts;
   container.innerHTML = '';
   container.classList.add('chart');
   if (!bars.some((b) => b.value != null)) { container.innerHTML = `<div class="chart-empty">${esc(emptyText)}</div>`; return; }
@@ -170,7 +170,7 @@ export function barChart(container, opts) {
   const n = bars.length, slot = (W - pad.l - pad.r) / n, bw = Math.min(30, slot * 0.6);
   const id = `b${++gid}`;
   let grid = '';
-  for (let i = 0; i <= 3; i++) { const v = (y1 * i) / 3, y = sy(v); grid += `<line x1="${pad.l}" x2="${W - pad.r}" y1="${y}" y2="${y}" class="grid"/><text x="${pad.l - 6}" y="${y + 4}" class="axis" text-anchor="end">${v >= 10000 ? Math.round(v / 1000) + 'k' : v.toFixed(v < 10 ? 1 : 0)}</text>`; }
+  for (let i = 0; i <= 3; i++) { const v = (y1 * i) / 3, y = sy(v); grid += `<line x1="${pad.l}" x2="${W - pad.r}" y1="${y}" y2="${y}" class="grid"/><text x="${pad.l - 6}" y="${y + 4}" class="axis" text-anchor="end">${axisFmt ? esc(axisFmt(v)) : v >= 10000 ? Math.round(v / 1000) + 'k' : v.toFixed(v < 10 ? 1 : 0)}</text>`; }
   const every = Math.ceil(n / 6);
   const rects = bars.map((b, i) => {
     const cx = pad.l + slot * i + slot / 2;

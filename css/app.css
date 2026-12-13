@@ -767,3 +767,8 @@ input, select, textarea { font-size: max(16px, 1em); }
 .nav a[data-group-head].active { background: transparent; color: var(--blue); }
 .nav a.nav-sub.active { background: rgba(124,192,232,.12); color: var(--blue); font-weight: 600; }
 .brand small.brand-sub { letter-spacing: 0; }
+
+/* お金・資産管理（v0.9.2）：金額を途中で改行しない */
+.money-bars .bar-val { white-space: nowrap; min-width: max-content; }
+.money-bars .bar-row { grid-template-columns: 90px minmax(0,1fr) auto; }
+.money-bars .bar-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

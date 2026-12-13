@@ -1,0 +1,334 @@
+// 人生再構築 — お金・資産管理（概要・収支・口座・借入）。記録は REBUILD と同じ表の形で端末に保存
+import { saveRow as putRow, removeRow as deleteRow } from '../rebuild.js';
+import { loadMoney, accountsAt, loansAt, monthSummary, history, budgetsFor, shiftMonth, yen, man, ACCOUNT_TYPES, LENDER_TYPES, TX_TYPES } from '../money.js';
+import { h, esc, today, jpDate, toast, modal, confirmDialog } from '../util.js';
+import { lineChart, barList } from '../charts.js';
+
+const TABS = [['summary', '概要'], ['tx', '収支'], ['accounts', '口座・残高'], ['loans', '借入']];
+const ymLabel = (ym) => `${Number(ym.slice(0, 4))}年${Number(ym.slice(5, 7))}月`;
+const go = (p) => { location.hash = `#money?${new URLSearchParams(p)}`; };
+
+export async function renderMoney(c, params = {}) {
+  const tab = params.tab || 'summary';
+  const ym = /^\d{4}-\d{2}$/.test(params.m || '') ? params.m : today().slice(0, 7);
+  c.appendChild(h(`<div class="page-head"><div><h1>お金・資産管理</h1><p>収入・支出・口座残高・借入を記録から計算します</p></div>
+    <button class="btn btn-primary" data-a="add">＋ 収支を記録</button></div>`));
+  const seg = h(`<div class="seg tabs">${TABS.map(([id, l]) => `<button data-t="${id}" class="${id === tab ? 'active' : ''}">${l}</button>`).join('')}</div>`);
+  seg.querySelectorAll('button').forEach((b) => { b.onclick = () => go({ tab: b.dataset.t, m: ym }); });
+  c.appendChild(seg);
+  const m = await loadMoney();
+  c.querySelector('[data-a=add]').onclick = () => txForm(m, null, c);
+  const body = h('<div></div>');
+  c.appendChild(body);
+  if (!m.accounts.length && !m.tx.length) {
+    body.appendChild(h(`<div class="card"><h3>まだお金の記録がありません</h3><p class="muted small">REBUILDで記録していた場合は、設定の「REBUILDのデータを取り込む」から読み込めます。新しく始める場合は、まず「口座・残高」で口座を追加してください。</p>
+      <div class="row"><a class="btn" href="#settings?to=rebuildImport">取り込み画面へ</a><button class="btn btn-primary" data-a="acc">口座を追加</button></div></div>`));
+    body.querySelector('[data-a=acc]').onclick = () => accountForm(m, null, c);
+    return;
+  }
+  if (tab === 'summary') summaryTab(body, m, ym);
+  else if (tab === 'tx') txTab(body, m, ym, c);
+  else if (tab === 'accounts') accountsTab(body, m, c);
+  else if (tab === 'loans') loansTab(body, m, c);
+}
+
+function monthNav(ym, tab) {
+  const el = h(`<div class="row" style="align-items:center;justify-content:space-between;margin-bottom:12px"><button class="btn btn-sm" data-d="-1">◀ 前の月</button><b>${ymLabel(ym)}</b><button class="btn btn-sm" data-d="1" ${ym >= today().slice(0, 7) ? 'disabled' : ''}>次の月 ▶</button></div>`);
+  el.querySelectorAll('[data-d]').forEach((b) => { b.onclick = () => go({ tab, m: shiftMonth(ym, Number(b.dataset.d)) }); });
+  return el;
+}
+
+// ---------- 概要 ----------
+function summaryTab(body, m, ym) {
+  body.appendChild(monthNav(ym, 'summary'));
+  const s = monthSummary(m, ym);
+  const isNow = ym === today().slice(0, 7);
+  const day = isNow ? today() : s.to;
+  const a = accountsAt(m, day), l = loansAt(m, day);
+  const g = h('<div class="grid g2"></div>');
+  g.appendChild(h(`<div class="card stat hero"><h2><span>${ymLabel(ym)}の収支</span><span class="small muted">${s.count}件の記録から</span></h2>
+    <div class="label">収入 − 支出（返済を含む）</div><div class="value ${s.left < 0 ? 'red' : ''}">${yen(s.left)}</div>
+    <div class="sub">${s.income ? `収入の${s.leftPct}%が残っています` : '収入の記録がないため割合は出せません'}</div></div>`));
+  g.appendChild(h(`<div class="card"><h2><span>内訳</span></h2>
+    <div class="kv"><span>収入</span><span class="green">${yen(s.income)}</span></div>
+    <div class="kv"><span>支出</span><span>${yen(s.expense)}</span></div>
+    <div class="kv"><span>　うち固定費</span><span>${yen(s.fixed)}</span></div>
+    <div class="kv"><span>　うち変動費</span><span>${yen(s.variable)}</span></div>
+    <div class="kv"><span>借入の返済</span><span>${yen(s.repayment)}</span></div>
+    <div class="kv"><span>支出の合計</span><span>${yen(s.spend)}${s.spendPct !== null ? `（${s.spendPct}%）` : ''}</span></div>
+    ${s.plan ? `<p class="small muted" style="margin:8px 0 0">月の計画：手取り ${yen(s.plan.take_home)}・生活費 ${yen(s.plan.living_cost)}（計画値。実績には足していません）</p>` : ''}</div>`));
+  g.appendChild(h(`<div class="card"><h2><span>資産（${isNow ? '今日' : jpDate(day)}時点）</span><a class="small" href="#money?tab=accounts">口座へ</a></h2>
+    <div class="kv"><span>口座の合計</span><span>${yen(a.total)}</span></div>
+    <div class="kv"><span>貯金</span><span>${a.savingsSet ? yen(a.savings) : '未設定'}</span></div>
+    <div class="kv"><span>借入残高</span><span class="${l.total ? 'red' : ''}">${yen(l.total)}</span></div>
+    <div class="kv"><span>純資産（口座 − 借入）</span><span>${yen(a.total - l.total)}</span></div>
+    ${a.notRecorded.length ? `<p class="small muted" style="margin:8px 0 0">残高が未記録の口座（合計に入れていません）：${esc(a.notRecorded.join('・'))}</p>` : ''}
+    ${l.pending ? '<p class="small muted" style="margin:4px 0 0">元本・利息の内訳が未入力の返済があります（その分は借入残高を減らしていません）</p>' : ''}</div>`));
+  const cat = h(`<div class="card money-bars"><h2><span>支出の内訳</span></h2><div class="bars"></div></div>`);
+  g.appendChild(cat);
+  barList(cat.querySelector('.bars'), s.byCat.slice(0, 10).map((x) => ({ label: x.name, value: x.amount })), '円');
+  cat.querySelectorAll('.bar-val').forEach((el) => { el.textContent = yen(Number(el.textContent.replace('円', ''))); });
+  const hist = history(m, 12);
+  const ch = h(`<div class="card span2 full"><h2><span>資産の推移（月末時点）</span></h2><div class="c1"></div><h2 style="margin-top:14px"><span>借入残高の推移</span></h2><div class="c2"></div></div>`);
+  g.appendChild(ch);
+  c2Charts(ch, hist);
+  body.appendChild(g);
+}
+function c2Charts(ch, hist) {
+  const opt = { unit: '円', height: 180, axisFmt: man, valFmt: yen, legend: '月末の残高（記録から計算）' };
+  lineChart(ch.querySelector('.c1'), { ...opt, points: hist.filter((x) => x.assets !== null).map((x) => ({ date: x.date, value: x.assets, note: x.net !== null ? `純資産 ${yen(x.net)}` : '' })), emptyText: '口座の残高がまだ記録されていません' });
+  lineChart(ch.querySelector('.c2'), { ...opt, color: '#F87171', points: hist.filter((x) => x.debt !== null).map((x) => ({ date: x.date, value: x.debt })), emptyText: '借入の記録がありません' });
+}
+
+// ---------- 収支 ----------
+function txTab(body, m, ym, c) {
+  body.appendChild(monthNav(ym, 'tx'));
+  const from = `${ym}-01`, to = `${ym}-31`;
+  const items = [
+    ...m.tx.filter((t) => t.date >= from && t.date <= to).map((t) => ({ kind: 'tx', r: t })),
+    ...m.payments.filter((p) => p.date >= from && p.date <= to).map((p) => ({ kind: 'pay', r: p })),
+    ...m.draws.filter((d) => d.date >= from && d.date <= to).map((d) => ({ kind: 'draw', r: d })),
+  ].sort((a, b) => b.r.date.localeCompare(a.r.date) || String(b.r.created_at || '').localeCompare(String(a.r.created_at || '')));
+  const card = h(`<div class="card"><h2><span>${ymLabel(ym)}の記録</span><span class="small muted">${items.length}件</span></h2><div class="list"></div></div>`);
+  const list = card.querySelector('.list');
+  if (!items.length) list.innerHTML = '<p class="muted small">この月の記録はありません。</p>';
+  let last = '';
+  for (const it of items) {
+    if (it.r.date !== last) { list.appendChild(h(`<div class="small muted" style="margin:10px 0 2px">${jpDate(it.r.date)}</div>`)); last = it.r.date; }
+    const r = it.r, acc = m.accMap[r.account_id]?.name || '口座不明';
+    let label, amt, cls = '';
+    if (it.kind === 'tx') {
+      const cat = m.catMap[r.category_id]?.name;
+      label = r.type === 'transfer' ? `振替 ${acc} → ${m.accMap[r.to_account_id]?.name || '口座不明'}` : `${cat || 'カテゴリなし'}・${acc}`;
+      amt = r.type === 'income' ? `+${yen(r.amount)}` : r.type === 'expense' ? `−${yen(r.amount)}` : yen(r.amount);
+      cls = r.type === 'income' ? 'green' : '';
+    } else if (it.kind === 'pay') {
+      label = `返済：${m.loans.find((l) => l.id === r.loan_id)?.name || '借入'}・${acc}`; amt = `−${yen(r.amount)}`;
+    } else { label = `借入：${m.loans.find((l) => l.id === r.loan_id)?.name || '借入'}・${acc}`; amt = `+${yen(r.amount)}`; }
+    const row = h(`<div class="kv" style="cursor:pointer"><span>${esc(label)}${r.memo ? `<br><span class="small muted">${esc(r.memo)}</span>` : ''}</span><span class="${cls}">${amt}</span></div>`);
+    row.onclick = () => (it.kind === 'tx' ? txForm(m, r, c) : it.kind === 'pay' ? paymentForm(m, m.loans.find((l) => l.id === r.loan_id), r, c) : toast('借入の記録の編集は「借入」から行えます'));
+    list.appendChild(row);
+  }
+  body.appendChild(card);
+}
+
+const opts = (list, sel, empty = '') => `${empty ? `<option value="">${esc(empty)}</option>` : ''}${list.map((x) => `<option value="${esc(x.id)}" ${x.id === sel ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}`;
+const activeAccounts = (m) => m.accounts.filter((a) => !a.archived_at);
+const intOrNull = (v) => { const n = Number(String(v).replace(/[,，円\s]/g, '')); return v !== '' && Number.isInteger(n) ? n : null; };
+const rerender = (c) => window.dispatchEvent(new HashChangeEvent('hashchange'));
+
+async function txForm(m, ex, c) {
+  if (!activeAccounts(m).length) { toast('先に「口座・残高」で口座を追加してください', 'err'); return; }
+  const t = ex || { type: 'expense', date: today(), amount: '', account_id: activeAccounts(m)[0].id, category_id: '', to_account_id: '', memo: '' };
+  const cats = (k) => m.categories.filter((x) => x.kind === k && !x.archived_at).sort((a, b) => (a.sort || 0) - (b.sort || 0));
+  const body = h(`<div>
+    <div class="seg" style="margin-bottom:12px">${Object.entries(TX_TYPES).map(([k, l]) => `<button type="button" data-k="${k}" class="${k === t.type ? 'active' : ''}">${l}</button>`).join('')}</div>
+    <div class="row"><div class="field" style="flex:1"><label>日付</label><input name="date" type="date" value="${esc(t.date)}"></div><div class="field" style="flex:1"><label>金額（円）</label><input name="amount" inputmode="numeric" value="${esc(t.amount)}"></div></div>
+    <div class="field f-cat"><label>カテゴリ</label><select name="cat"></select></div>
+    <div class="field"><label class="l-acc">口座</label><select name="acc">${opts(activeAccounts(m), t.account_id)}</select></div>
+    <div class="field f-to"><label>移動先の口座</label><select name="to">${opts(activeAccounts(m), t.to_account_id, '選んでください')}</select></div>
+    <div class="field"><label>メモ（任意）</label><input name="memo" value="${esc(t.memo || '')}"></div>
+    <p class="small red form-err" style="display:none"></p></div>`);
+  let type = t.type;
+  const sync = () => {
+    body.querySelectorAll('.seg button').forEach((b) => b.classList.toggle('active', b.dataset.k === type));
+    body.querySelector('.f-cat').style.display = type === 'transfer' ? 'none' : '';
+    body.querySelector('.f-to').style.display = type === 'transfer' ? '' : 'none';
+    body.querySelector('.l-acc').textContent = type === 'transfer' ? '移動元の口座' : type === 'income' ? '入金した口座' : '支払った口座';
+    const list = cats(type === 'income' ? 'income' : 'expense');
+    body.querySelector('[name=cat]').innerHTML = opts(list, t.category_id, list.length ? 'カテゴリを選ぶ' : 'カテゴリがありません（新しく作る）') + '<option value="__new">＋ 新しいカテゴリ</option>';
+  };
+  body.querySelectorAll('.seg button').forEach((b) => { b.onclick = () => { type = b.dataset.k; sync(); }; });
+  sync();
+  const err = (msg) => { const e = body.querySelector('.form-err'); e.textContent = msg; e.style.display = ''; return false; };
+  const actions = [{ label: 'キャンセル', value: false }];
+  if (ex) actions.push({ label: '削除', cls: 'btn-danger', value: 'del' });
+  actions.push({ label: '保存', cls: 'btn-primary', value: true, onClick: async () => {
+    const v = (n) => body.querySelector(`[name=${n}]`).value;
+    const amount = intOrNull(v('amount'));
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(v('date'))) return err('日付を入れてください');
+    if (!amount || amount <= 0) return err('金額は1円以上の整数で入れてください');
+    let cat = v('cat');
+    if (type !== 'transfer') {
+      if (cat === '__new') {
+        const name = (prompt('新しいカテゴリの名前') || '').trim();
+        if (!name) return err('カテゴリを選んでください');
+        const kind = type === 'income' ? 'income' : 'expense';
+        const dup = m.categories.find((x) => x.kind === kind && x.name === name);
+        cat = dup ? dup.id : (await putRow('categories', { kind, name, cost_type: kind === 'expense' ? 'variable' : null, domain_code: null, color: null, sort: 0, archived_at: null })).id;
+      }
+      if (!cat) return err('カテゴリを選んでください');
+    } else if (!v('to') || v('to') === v('acc')) return err('移動先には、移動元と別の口座を選んでください');
+    await putRow('money_tx', { ...(ex || { recurring_id: null, recurring_month: null, wish_id: null, deleted_at: null, source: 'manual' }),
+      date: v('date'), type, amount, account_id: v('acc'), to_account_id: type === 'transfer' ? v('to') : null, category_id: type === 'transfer' ? null : cat, memo: v('memo').trim() || null });
+    return true;
+  } });
+  const r = await modal({ title: ex ? '収支を編集' : '収支を記録', body, actions });
+  if (r === 'del') {
+    if (!(await confirmDialog('この記録を削除', `${jpDate(ex.date)} ${yen(ex.amount)} の記録を削除します。`))) return;
+    await deleteRow('money_tx', ex); toast('削除しました');
+  } else if (r) toast('保存しました');
+  if (r) rerender(c);
+}
+
+// ---------- 口座 ----------
+function accountsTab(body, m, c) {
+  const a = accountsAt(m);
+  const card = h(`<div class="card"><h2><span>口座の残高（今日）</span><button class="btn btn-sm" data-a="new">＋ 口座を追加</button></h2><div class="list"></div>
+    <div class="kv" style="margin-top:6px"><span><b>合計</b>（残高を記録した口座）</span><span><b>${yen(a.total)}</b></span></div>
+    <p class="small muted" style="margin:8px 0 0">残高は「最後に記録した残高＋その後の収支」で計算します。銀行アプリなどで確認した残高を時々記録すると、ずれを直せます。</p></div>`);
+  const list = card.querySelector('.list');
+  for (const x of a.list) {
+    const tags = [ACCOUNT_TYPES[x.type] || x.type, x.is_savings === 1 && x.type !== 'saving' ? '貯金用' : '', x.is_business === 1 ? '事業用' : ''].filter(Boolean).join('・');
+    const row = h(`<div class="kv"><span>${esc(x.name)}<br><span class="small muted">${esc(tags)}${x.snapDate ? `・残高の記録 ${jpDate(x.snapDate)}` : ''}</span></span>
+      <span>${x.balance === null ? '<span class="muted">記録なし</span>' : yen(x.balance)}<br><button class="btn btn-sm" data-a="bal">残高を記録</button> <button class="btn btn-sm btn-ghost" data-a="edit">編集</button></span></div>`);
+    row.querySelector('[data-a=bal]').onclick = () => balanceForm(m, x, c);
+    row.querySelector('[data-a=edit]').onclick = () => accountForm(m, x, c);
+    list.appendChild(row);
+  }
+  if (!a.list.length) list.innerHTML = '<p class="muted small">口座がありません。</p>';
+  card.querySelector('[data-a=new]').onclick = () => accountForm(m, null, c);
+  body.appendChild(card);
+}
+
+async function accountForm(m, ex, c) {
+  const a = ex || { name: '', type: 'bank', is_savings: 0, is_business: 0 };
+  const body = h(`<div><div class="field"><label>口座の名前</label><input name="name" value="${esc(a.name)}" placeholder="例 〇〇銀行"></div>
+    <div class="field"><label>種類</label><select name="type">${Object.entries(ACCOUNT_TYPES).map(([k, l]) => `<option value="${k}" ${k === a.type ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+    <div class="field"><label>役割</label><select name="role"><option value="">ふつうの口座</option><option value="s" ${a.is_savings === 1 ? 'selected' : ''}>貯金用</option><option value="b" ${a.is_business === 1 ? 'selected' : ''}>事業用（今月の収支に入れない）</option></select></div>
+    ${ex ? '' : '<div class="field"><label>今日の残高（円・分かれば）</label><input name="bal" inputmode="numeric" placeholder="空欄なら「記録なし」"></div>'}
+    <p class="small red form-err" style="display:none"></p></div>`);
+  const err = (msg) => { const e = body.querySelector('.form-err'); e.textContent = msg; e.style.display = ''; return false; };
+  const actions = [{ label: 'キャンセル', value: false }];
+  if (ex) actions.push({ label: '使わない口座にする', cls: 'btn-danger', value: 'arch' });
+  actions.push({ label: '保存', cls: 'btn-primary', value: true, onClick: async () => {
+    const name = body.querySelector('[name=name]').value.trim();
+    if (!name) return err('名前を入れてください');
+    if (m.accounts.some((x) => x.name === name && x.id !== ex?.id)) return err('同じ名前の口座があります');
+    const role = body.querySelector('[name=role]').value;
+    const bal = ex ? '' : body.querySelector('[name=bal]').value.trim();
+    if (bal !== '' && intOrNull(bal) === null) return err('残高は整数で入れてください');
+    const saved = await putRow('accounts', { ...(ex || { sort: m.accounts.length, archived_at: null }), name, type: body.querySelector('[name=type]').value, is_savings: role === 's' ? 1 : 0, is_business: role === 'b' ? 1 : 0 });
+    if (bal !== '') await putRow('asset_snapshots', { account_id: saved.id, date: today(), balance: intOrNull(bal) });
+    return true;
+  } });
+  const r = await modal({ title: ex ? '口座を編集' : '口座を追加', body, actions });
+  if (r === 'arch') {
+    if (!(await confirmDialog('使わない口座にする', `「${ex.name}」を一覧と合計から外します。過去の記録は消えません。`, '外す'))) return;
+    await putRow('accounts', { ...ex, archived_at: new Date().toISOString() });
+  }
+  if (r) rerender(c);
+}
+
+async function balanceForm(m, acc, c) {
+  const body = h(`<div><p class="small muted">銀行アプリなどで確認した残高を入れてください。その日の終わりの残高として記録します（同じ日に記録し直すと上書き）。</p>
+    <div class="row"><div class="field" style="flex:1"><label>日付</label><input name="date" type="date" value="${today()}"></div><div class="field" style="flex:1"><label>残高（円）</label><input name="bal" inputmode="numeric" value="${acc.balance ?? ''}"></div></div>
+    <p class="small red form-err" style="display:none"></p></div>`);
+  const r = await modal({ title: `${acc.name}の残高を記録`, body, actions: [{ label: 'キャンセル', value: false }, { label: '記録', cls: 'btn-primary', value: true, onClick: async () => {
+    const date = body.querySelector('[name=date]').value, bal = intOrNull(body.querySelector('[name=bal]').value.trim());
+    const e = body.querySelector('.form-err');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || bal === null) { e.textContent = '日付と残高（整数）を入れてください'; e.style.display = ''; return false; }
+    const same = m.snaps.find((s) => s.account_id === acc.id && s.date === date);
+    await putRow('asset_snapshots', { ...(same || {}), account_id: acc.id, date, balance: bal });
+    return true;
+  } }] });
+  if (r) { toast('残高を記録しました'); rerender(c); }
+}
+
+// ---------- 借入 ----------
+function loansTab(body, m, c) {
+  const l = loansAt(m);
+  const card = h(`<div class="card"><h2><span>借入残高（今日）</span><button class="btn btn-sm" data-a="new">＋ 借入を追加</button></h2><div class="list"></div>
+    <div class="kv" style="margin-top:6px"><span><b>合計</b></span><span class="${l.total ? 'red' : ''}"><b>${yen(l.total)}</b></span></div>
+    ${l.pending ? '<p class="small muted" style="margin:8px 0 0">元本・利息の内訳が未入力の返済は、借入残高を減らしていません（推測で減らさないため）。返済を開いて内訳を入れてください。</p>' : ''}</div>`);
+  const list = card.querySelector('.list');
+  for (const x of l.list) {
+    const pays = m.payments.filter((p) => p.loan_id === x.id).sort((a, b) => b.date.localeCompare(a.date));
+    const row = h(`<div style="padding:8px 0;border-bottom:1px dashed rgba(51,65,85,.7)"><div class="kv" style="border:0;padding:0"><span>${esc(x.name)}<br><span class="small muted">${esc(LENDER_TYPES[x.lender_type] || x.lender_type)}${x.scope === 'business' ? '・事業' : ''}${x.monthly_payment ? `・毎月 ${yen(x.monthly_payment)}` : ''}${x.payment_day ? `（${x.payment_day}日）` : ''}${x.closed_on ? '・完済' : ''}</span></span>
+      <span>${x.balance === null ? '<span class="muted">記録なし</span>' : yen(x.balance)}${x.pending ? '<br><span class="small muted">内訳待ちあり</span>' : ''}</span></div>
+      <div class="row" style="margin-top:6px"><button class="btn btn-sm btn-primary" data-a="pay">返済を記録</button><button class="btn btn-sm" data-a="bal">残高を記録</button><button class="btn btn-sm btn-ghost" data-a="hist">返済履歴（${pays.length}件）</button></div>
+      <div class="hist" style="display:none"></div></div>`);
+    row.querySelector('[data-a=pay]').onclick = () => paymentForm(m, x, null, c);
+    row.querySelector('[data-a=bal]').onclick = () => loanBalanceForm(m, x, c);
+    row.querySelector('[data-a=hist]').onclick = () => {
+      const hEl = row.querySelector('.hist');
+      hEl.style.display = hEl.style.display === 'none' ? '' : 'none';
+      hEl.innerHTML = pays.length ? pays.slice(0, 60).map((p) => `<div class="kv small" data-id="${esc(p.id)}" style="cursor:pointer"><span>${jpDate(p.date)}${p.principal_part != null ? `<br><span class="muted">元本 ${yen(p.principal_part)}・利息等 ${yen(p.interest_part)}</span>` : '<br><span class="muted">内訳未入力</span>'}</span><span>${yen(p.amount)}</span></div>`).join('') : '<p class="small muted">返済の記録はありません。</p>';
+      hEl.querySelectorAll('[data-id]').forEach((el) => { el.onclick = () => paymentForm(m, x, pays.find((p) => p.id === el.dataset.id), c); });
+    };
+    list.appendChild(row);
+  }
+  if (!l.list.length) list.innerHTML = '<p class="muted small">借入の記録はありません。</p>';
+  card.querySelector('[data-a=new]').onclick = () => loanForm(m, c);
+  body.appendChild(card);
+}
+
+async function paymentForm(m, loan, ex, c) {
+  if (!activeAccounts(m).length) { toast('先に口座を追加してください', 'err'); return; }
+  const p = ex || { date: today(), amount: loan.monthly_payment || '', account_id: activeAccounts(m)[0].id, principal_part: '', interest_part: '', memo: '' };
+  const body = h(`<div><div class="row"><div class="field" style="flex:1"><label>日付</label><input name="date" type="date" value="${esc(p.date)}"></div><div class="field" style="flex:1"><label>返済額（円）</label><input name="amount" inputmode="numeric" value="${esc(p.amount)}"></div></div>
+    <div class="field"><label>支払った口座</label><select name="acc">${opts(activeAccounts(m), p.account_id)}</select></div>
+    <div class="row"><div class="field" style="flex:1"><label>うち元本（任意）</label><input name="pr" inputmode="numeric" value="${esc(p.principal_part ?? '')}"></div><div class="field" style="flex:1"><label>うち利息・手数料（任意）</label><input name="in" inputmode="numeric" value="${esc(p.interest_part ?? '')}"></div></div>
+    <p class="small muted">内訳は明細を見て両方入れてください。未入力のままだと、借入残高はその分を減らしません。</p>
+    <div class="field"><label>メモ（任意）</label><input name="memo" value="${esc(p.memo || '')}"></div><p class="small red form-err" style="display:none"></p></div>`);
+  const err = (msg) => { const e = body.querySelector('.form-err'); e.textContent = msg; e.style.display = ''; return false; };
+  const actions = [{ label: 'キャンセル', value: false }];
+  if (ex) actions.push({ label: '削除', cls: 'btn-danger', value: 'del' });
+  actions.push({ label: '保存', cls: 'btn-primary', value: true, onClick: async () => {
+    const v = (n) => body.querySelector(`[name=${n}]`).value.trim();
+    const amount = intOrNull(v('amount')), pr = v('pr') === '' ? null : intOrNull(v('pr')), it = v('in') === '' ? null : intOrNull(v('in'));
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(v('date')) || !amount || amount <= 0) return err('日付と返済額（1円以上の整数）を入れてください');
+    if ((pr === null) !== (it === null)) return err('元本と利息・手数料は両方入れるか、両方空にしてください');
+    if (pr !== null && pr + it !== amount) return err('元本＋利息・手数料が返済額と一致しません');
+    await putRow('loan_payments', { ...(ex || { loan_id: loan.id, recurring_id: null, recurring_month: null, deleted_at: null, source: 'manual' }), date: v('date'), amount, account_id: v('acc'), principal_part: pr, interest_part: it, memo: v('memo') || null });
+    return true;
+  } });
+  const r = await modal({ title: `${loan.name}の返済`, body, actions });
+  if (r === 'del') {
+    if (!(await confirmDialog('返済の記録を削除', `${jpDate(ex.date)} ${yen(ex.amount)} の返済を削除します。`))) return;
+    await deleteRow('loan_payments', ex);
+  }
+  if (r) { toast(r === 'del' ? '削除しました' : '保存しました'); rerender(c); }
+}
+
+async function loanBalanceForm(m, loan, c) {
+  const body = h(`<div><p class="small muted">明細などで確認した残高を入れてください（同じ日に記録し直すと上書き）。</p>
+    <div class="row"><div class="field" style="flex:1"><label>日付</label><input name="date" type="date" value="${today()}"></div><div class="field" style="flex:1"><label>残高（円）</label><input name="bal" inputmode="numeric" value="${loan.balance ?? ''}"></div></div><p class="small red form-err" style="display:none"></p></div>`);
+  const r = await modal({ title: `${loan.name}の残高を記録`, body, actions: [{ label: 'キャンセル', value: false }, { label: '記録', cls: 'btn-primary', value: true, onClick: async () => {
+    const date = body.querySelector('[name=date]').value, bal = intOrNull(body.querySelector('[name=bal]').value.trim());
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || bal === null || bal < 0) { const e = body.querySelector('.form-err'); e.textContent = '日付と残高（0以上の整数）を入れてください'; e.style.display = ''; return false; }
+    const same = m.loanBals.find((b) => b.loan_id === loan.id && b.date === date);
+    await putRow('loan_balances', { ...(same || {}), loan_id: loan.id, date, balance: bal });
+    return true;
+  } }] });
+  if (r) { toast('残高を記録しました'); rerender(c); }
+}
+
+async function loanForm(m, c) {
+  const body = h(`<div><div class="field"><label>名前</label><input name="name" placeholder="例 〇〇カードローン"></div>
+    <div class="row"><div class="field" style="flex:1"><label>借入先の種類</label><select name="lt">${Object.entries(LENDER_TYPES).map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select></div><div class="field" style="flex:1"><label>区分</label><select name="scope"><option value="personal">個人</option><option value="business">事業</option></select></div></div>
+    <div class="row"><div class="field" style="flex:1"><label>借りた金額（円）</label><input name="pr" inputmode="numeric"></div><div class="field" style="flex:1"><label>今日の残高（円）</label><input name="bal" inputmode="numeric"></div></div>
+    <div class="row"><div class="field" style="flex:1"><label>毎月の返済額（任意）</label><input name="mp" inputmode="numeric"></div><div class="field" style="flex:1"><label>返済日（任意・日）</label><input name="pd" inputmode="numeric"></div></div>
+    <p class="small red form-err" style="display:none"></p></div>`);
+  const r = await modal({ title: '借入を追加', body, actions: [{ label: 'キャンセル', value: false }, { label: '保存', cls: 'btn-primary', value: true, onClick: async () => {
+    const v = (n) => body.querySelector(`[name=${n}]`).value.trim();
+    const e = body.querySelector('.form-err'); const err = (s) => { e.textContent = s; e.style.display = ''; return false; };
+    const pr = intOrNull(v('pr')), bal = intOrNull(v('bal')), mp = v('mp') === '' ? null : intOrNull(v('mp')), pd = v('pd') === '' ? null : intOrNull(v('pd'));
+    if (!v('name')) return err('名前を入れてください');
+    if (!pr || pr <= 0 || bal === null || bal < 0) return err('借りた金額と今日の残高を整数で入れてください');
+    if (pd !== null && (pd < 1 || pd > 31)) return err('返済日は1〜31で入れてください');
+    const loan = await putRow('loans', { name: v('name'), lender_type: v('lt'), scope: v('scope'), purpose: null, borrowed_on: null, principal: pr, opening_balance: bal, opening_date: today(), annual_rate_bp: null, rate_basis: 'unknown', monthly_payment: mp, payment_day: pd, closed_on: null, archived_at: null });
+    await putRow('loan_balances', { loan_id: loan.id, date: today(), balance: bal });
+    return true;
+  } }] });
+  if (r) { toast('借入を追加しました'); rerender(c); }
+}
+
+// ホーム用：今月の収支と資産のまとめ（記録が無ければ null）
+export async function moneyHomeData() {
+  const m = await loadMoney();
+  if (!m.accounts.length && !m.tx.length) return null;
+  const ym = today().slice(0, 7);
+  return { month: monthSummary(m, ym), accounts: accountsAt(m), loans: loansAt(m) };
+}
+export { budgetsFor };
