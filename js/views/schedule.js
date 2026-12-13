@@ -157,6 +157,7 @@ export async function renderSchedule(c, params = {}) {
   const w = weekSummary(d, plan, ws, t);
   const left = daysUntil(d.life, t);
   const rerender = () => { c.innerHTML = ''; renderSchedule(c, params); };
+  c.classList.add('sched-stack'); // カード同士の間隔（重なり防止）
   c.appendChild(h(`<div class="page-head"><div><h1>生活スケジュール</h1><p>本業・事業・筋トレ・睡眠を1日の流れで管理。${left >= 0 ? `4/30（退職）まで残り${left}日。` : '期間（4/30まで）は終了しました。'}</p></div></div>`));
 
   // 今日
