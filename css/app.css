@@ -644,3 +644,25 @@ input, select, textarea { font-size: max(16px, 1em); }
 .rc-checks { display: flex; gap: 14px; flex-wrap: wrap; }
 .rc-checks .rc-check { margin: 4px 0 8px; font-size: 13.5px; }
 .rc-form .calc { height: 40px; }
+/* 種目イラスト・ジム記録（v0.6.0） */
+.mi { display: inline-block; width: 34px; height: 64px; flex: 0 0 34px; }
+.mi-svg { width: 34px; height: 64px; display: block; }
+.mi-svg .base { fill: #2B3A52; stroke: none; }
+.mi-svg .mi-main { fill: var(--blue); }
+.mi-svg .mi-sec { fill: rgba(168,85,247,.55); }
+.ex-head { align-items: center; }
+.ex-card.done { border-color: rgba(52,211,153,.55); }
+.ex-card.done .ex-body { display: none; }
+.ex-card .done-btn { border: 1px solid var(--border); background: #0F172A; color: var(--muted); border-radius: 99px; padding: 5px 10px; font-size: 12.5px; font-weight: 700; cursor: pointer; white-space: nowrap; }
+.ex-card.done .done-btn { border-color: var(--green); color: var(--green); background: rgba(52,211,153,.12); }
+.ex-done-sum { display: none; font-size: 13px; color: var(--muted); margin-top: 6px; }
+.ex-card.done .ex-done-sum { display: block; }
+.time-row { display: grid; grid-template-columns: 1fr 1fr 0.9fr; gap: 8px; }
+.time-row .field { margin-bottom: 6px; }
+.time-now { font-size: 11px; color: var(--blue); background: none; border: 0; padding: 0 0 0 6px; cursor: pointer; }
+.dur-box { height: 48px; display: flex; flex-direction: column; justify-content: center; font-weight: 700; color: var(--blue); line-height: 1.2; }
+.dur-box small { font-weight: 500; font-size: 11px; color: var(--muted); }
+.sum-hero { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 8px; text-align: center; }
+.sum-hero b { display: block; font-size: 22px; }
+.sum-hero span { font-size: 11.5px; color: var(--muted); }
+.plan-hist summary { cursor: pointer; font-weight: 600; padding: 6px 0; } .plan-hist { border-top: 1px solid rgba(51,65,85,.6); padding: 4px 0 8px; }

@@ -3,9 +3,12 @@ import { BODY_PARTS, EQUIPMENT, exerciseMap, lastRecord, personalBest, suggestNe
 import { h, esc, today, addDays, jpDate, num, toast, modal, confirmDialog, daysBetween, weekStart, signed } from '../util.js';
 import { periodChart, barList, barChart } from '../charts.js';
 import { todayCards, itemLine, getTodayMenu } from '../todayMenu.js';
-import { getPlan, savePlan, resetPlan, getPlanLog, planDay, isTrainingDay, itemName, weekReport, frequencyComparison, plannedSetsByPart, todayAdvice, DOW_JP, WEEK_ORDER, FOCUS_PARTS, REST_TEXT, planRules, INTENSITY, dowOf, menuChoices } from '../plan.js';
+import { muscleIcon } from '../muscleIcon.js';
+const SORE_LV = ['なし', '軽い', '中', '強い'];
+import { getPlan, savePlan, resetPlan, getPlanLog, planDay, isTrainingDay, itemName, weekReport, frequencyComparison, plannedSetsByPart, todayAdvice, DOW_JP, WEEK_ORDER, FOCUS_PARTS, REST_TEXT, planRules, INTENSITY, dowOf, menuChoices, timeText, getPlanHistory } from '../plan.js';
 
 export async function renderTraining(c, params = {}) {
+  if (params.summary) return summaryView(c, params.summary);
   if (params.new || params.edit) return editor(c, params.edit || null, params);
   if (params.view === 'exercises') return exerciseManager(c);
   if (params.view === 'plan') return params.edit_plan ? planEditor(c) : planView(c);
@@ -89,7 +92,13 @@ async function editor(c, editId, params = {}) {
   const original = editId ? sessions.find((s) => s.id === editId) : null;
   if (editId && !original) { c.innerHTML = '<div class="card">記録が見つかりません。<a href="#training">戻る</a></div>'; return; }
   exMap = await exerciseMap();
-  const state = original ? JSON.parse(JSON.stringify(original)) : { date: today(), durationMin: null, note: '', entries: [] };
+  let state = original ? JSON.parse(JSON.stringify(original)) : { date: today(), durationMin: null, startTime: null, endTime: null, note: '', entries: [] };
+  // 記録途中の下書き（ジムで画面を離れても消えない）。新規記録のときだけ使う
+  const draft = original ? null : await db.getSetting('trainingDraft', null);
+  let restored = false;
+  if (draft && draft.state && draft.state.date === today() && (draft.state.entries || []).length) { state = draft.state; restored = true; }
+  let draftTimer = null;
+  const saveDraft = () => { if (original) return; clearTimeout(draftTimer); draftTimer = setTimeout(() => db.setSetting('trainingDraft', { state, savedAt: new Date().toISOString() }), 400); };
   // 計画メニューを読み込む（未追加の種目だけ。セットは空欄＝実施した分だけ入力して保存）
   const loadPlan = (dow) => {
     const date = state.date;
@@ -100,7 +109,7 @@ async function editor(c, editId, params = {}) {
       if (!exMap[it.exerciseId] || state.entries.some((e) => e.exerciseId === it.exerciseId)) continue;
       const last = lastRecord(sessions, it.exerciseId, { beforeDate: date, excludeId: original?.id });
       const w = !last && it.startWeight ? it.startWeight : null;
-      state.entries.push({ exerciseId: it.exerciseId, target: { sets: it.sets, repLo: it.repLo, repHi: it.repHi, rest: it.rest || null, note: it.note || '' }, sets: Array.from({ length: it.sets }, () => ({ weight: w, reps: null, rpe: null })) });
+      state.entries.push({ exerciseId: it.exerciseId, target: { name: it.name, sets: it.sets, repLo: it.repLo, repHi: it.repHi, rest: it.rest || null, note: it.note || '' }, sets: Array.from({ length: it.sets }, () => ({ weight: w, reps: null, rpe: null })) });
       n++;
     }
     state.planDow = dow; state.planTitle = pd.title;
@@ -110,29 +119,74 @@ async function editor(c, editId, params = {}) {
   const pmenu = params.menu != null && params.menu !== '' ? Number(params.menu) : null;
   const tm = state.date === today() ? await getTodayMenu(plan) : null;
   let selDow = state.planDow ?? (choices.some((m) => m.dow === pmenu) ? pmenu : tm ?? dowOf(state.date));
-  if (!original && params.plan && isTrainingDay(plan.days[selDow] || {})) loadPlan(selDow);
+  if (!original && !restored && params.plan && isTrainingDay(plan.days[selDow] || {})) loadPlan(selDow);
+  const todayRec = (await db.getByDate('recovery', state.date))[0] || null;
 
   c.appendChild(h(`<div class="page-head"><div><h1>${original ? 'トレーニングを編集' : 'トレーニングを記録'}</h1><p>実際に行ったセットだけを記録してください</p></div><a class="btn btn-ghost" href="#training">← 戻る</a></div>`));
+  if (restored) {
+    const rb = h(`<div class="card section-gap" style="border-color:rgba(124,192,232,.5)"><div class="row" style="align-items:center;margin:0"><span class="small grow">記録途中の内容を復元しました（${new Date(draft.savedAt).toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' })}保存）</span><button class="btn btn-sm btn-ghost" data-a="discard">破棄して最初から</button></div></div>`);
+    rb.querySelector('[data-a=discard]').onclick = async () => { await db.setSetting('trainingDraft', null); c.innerHTML = ''; editor(c, null, params); };
+    c.appendChild(rb);
+  }
+  const nowHM = () => { const d = new Date(); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
   const meta = h(`<div class="card"><div class="row">
-    <div class="field"><label>日付</label><input type="date" name="date" value="${state.date}" max="${today()}"></div>
-    <div class="field"><label>トレーニング時間（分・任意）</label><input type="number" inputmode="numeric" name="dur" placeholder="未入力可" value="${state.durationMin ?? ''}"></div></div>
+    <div class="field"><label>日付</label><input type="date" name="date" value="${state.date}" max="${today()}"></div></div>
+    <div class="time-row"><div class="field"><label>開始<button type="button" class="time-now" data-now="start">今</button></label><input type="time" name="start" value="${esc(state.startTime || '')}"></div>
+    <div class="field"><label>終了<button type="button" class="time-now" data-now="end">今</button></label><input type="time" name="end" value="${esc(state.endTime || '')}"></div>
+    <div class="field"><label>所要時間</label><div class="dur-box"></div></div></div>
+    <div class="field manual-dur" style="display:none"><label>所要時間（分・開始と終了がない場合）</label><input type="number" inputmode="numeric" name="dur" placeholder="未入力可" value="${state.durationMin ?? ''}"></div>
+    <p class="small muted plan-time" style="margin:0 0 8px"></p>
     <div class="field" style="margin:0"><label>メモ（任意）</label><input name="note" value="${esc(state.note || '')}" placeholder="例 調子良い・肩に違和感"></div></div>`);
   c.appendChild(meta);
-  const planBar = h(`<div class="card section-gap plan-bar"><div class="grow small"></div><div class="row section-gap" style="align-items:center;margin-bottom:0"><select class="inp" name="menu" style="flex:1 1 160px">${choices.map((m) => `<option value="${m.dow}">${esc(m.title)}（${DOW_JP[m.dow]}）</option>`).join('')}</select><button class="btn btn-sm" data-a="lp">このメニューを読み込む</button></div></div>`);
+  const calcDur = () => {
+    const st = meta.querySelector('[name=start]').value, en = meta.querySelector('[name=end]').value;
+    state.startTime = st || null; state.endTime = en || null;
+    let d = null;
+    if (st && en) { const [a, b] = [st, en].map((x) => { const [hh, mm] = x.split(':').map(Number); return hh * 60 + mm; }); d = b - a; if (d <= 0) d += 1440; }
+    const manual = meta.querySelector('.manual-dur');
+    manual.style.display = st && en ? 'none' : '';
+    if (d != null) state.durationMin = d; else state.durationMin = num(meta.querySelector('[name=dur]').value);
+    const pd = plan.days[state.planDow ?? dowOf(state.date)];
+    const planned = pd?.time ? pd.time.warmup + pd.time.main + pd.time.cleanup : plan.plannedMin || null;
+    meta.querySelector('.dur-box').innerHTML = state.durationMin != null ? `${state.durationMin}分${planned ? `<small>予定${planned}分との差 ${state.durationMin - planned >= 0 ? '+' : '−'}${Math.abs(state.durationMin - planned)}分</small>` : ''}` : (st ? '<small>終了時に「今」を押す</small>' : '<small>開始時に「今」を押す</small>');
+    meta.querySelector('.plan-time').textContent = pd?.time ? `${timeText(pd)}。60分を超えても切り上げなくてOK。時間の目標は未設定です。` : '';
+  };
+  meta.querySelectorAll('[data-now]').forEach((b) => { b.onclick = () => { meta.querySelector(`[name=${b.dataset.now}]`).value = nowHM(); calcDur(); saveDraft(); }; });
+  meta.querySelectorAll('[name=start],[name=end],[name=dur],[name=note]').forEach((i) => i.addEventListener('input', () => { calcDur(); state.note = meta.querySelector('[name=note]').value; saveDraft(); }));
+  calcDur();
+  const planBar = h(`<div class="card section-gap plan-bar"><div class="grow small"></div><div class="row section-gap" style="align-items:center;margin-bottom:0"><select class="inp" name="menu" style="flex:1 1 160px">${choices.map((m) => `<option value="${m.dow}">${esc(m.title)}（${DOW_JP[m.dow]}）</option>`).join('')}</select><button class="btn btn-sm" data-a="lp">このメニューを読み込む</button><button class="btn btn-sm btn-ghost" data-a="cpm">前回の同じメニューをコピー</button></div><p class="small muted sore-line" style="margin:8px 0 0"></p></div>`);
   const menuSel = planBar.querySelector('[name=menu]');
   if (choices.some((m) => m.dow === selDow)) menuSel.value = String(selDow);
   const drawPlanBar = () => {
     const pd = planDay(plan, state.date);
     planBar.querySelector('.grow').innerHTML = `${DOW_JP[dowOf(state.date)]}曜日の予定：<b>${esc(pd.title)}</b>${pd.optional ? '（週4なら休み可）' : ''}${state.planTitle && state.planTitle !== pd.title ? `・今回のメニュー：<b class="blue">${esc(state.planTitle)}</b>` : ''}・強度：${esc((INTENSITY[plan.intensity] || INTENSITY.rir).label)}<br><span class="muted">予定どおりできない日は、別のメニューを選んで読み込めます。</span>`;
   };
-  planBar.querySelector('[data-a=lp]').onclick = () => { const n = loadPlan(Number(menuSel.value)); drawPlanBar(); toast(n ? `${n}種目を読み込みました。実施したセットだけ入力してください` : '追加する種目はありません'); draw(); };
+  const sm = todayRec?.soreMap && Object.keys(todayRec.soreMap).length ? Object.entries(todayRec.soreMap).filter(([, v]) => v >= 1).map(([k, v]) => `${k} ${SORE_LV[v]}`).join('・') || 'なし' : null;
+  planBar.querySelector('.sore-line').innerHTML = `今日の筋肉痛：${sm ? esc(sm) : '未記録'}${todayRec?.fatigue ? `・疲労 ${SORE_LV[Math.min(3, todayRec.fatigue - 1)]}` : ''}　<a href="#home">身体マップで記録 →</a>`;
+  planBar.querySelector('[data-a=cpm]').onclick = () => {
+    const dow = Number(menuSel.value);
+    const prev = sessions.filter((x) => x.planDow === dow && x.id !== original?.id && x.date <= state.date).sort((a, b) => b.date.localeCompare(a.date) || (b.createdAt || '').localeCompare(a.createdAt || ''))[0];
+    if (!prev) return toast('このメニューの前回の記録がありません', 'err');
+    let n = 0;
+    for (const e of prev.entries || []) {
+      const ex = state.entries.find((x) => x.exerciseId === e.exerciseId);
+      const sets = e.sets.map((x) => ({ weight: x.weight, reps: x.reps, rpe: null }));
+      if (ex) ex.sets = sets; else state.entries.push({ exerciseId: e.exerciseId, ...(e.target ? { target: e.target } : {}), sets });
+      n++;
+    }
+    state.planDow = dow; state.planTitle = plan.days[dow]?.title || prev.planTitle;
+    drawPlanBar(); draw(); saveDraft();
+    toast(`${jpDate(prev.date)}の「${prev.planTitle || 'メニュー'}」から${n}種目をコピーしました`);
+  };
+  planBar.querySelector('[data-a=lp]').onclick = () => { const n = loadPlan(Number(menuSel.value)); drawPlanBar(); toast(n ? `${n}種目を読み込みました。実施したセットだけ入力してください` : '追加する種目はありません'); draw(); saveDraft(); };
   drawPlanBar();
   c.appendChild(planBar);
   const list = h('<div class="section-gap"></div>');
   c.appendChild(list);
   const actions = h(`<div class="row section-gap"><button class="btn" data-a="add" style="flex:1">＋ 種目を追加</button><button class="btn btn-primary" data-a="save" style="flex:1">保存する</button></div>`);
   c.appendChild(actions);
-  meta.querySelector('[name=date]').onchange = (e) => { state.date = e.target.value; drawPlanBar(); draw(); };
+  meta.querySelector('[name=date]').onchange = (e) => { state.date = e.target.value; drawPlanBar(); draw(); calcDur(); saveDraft(); };
+  list.addEventListener('input', saveDraft); list.addEventListener('click', () => setTimeout(saveDraft, 0));
 
   function draw() {
     list.innerHTML = '';
@@ -145,8 +199,8 @@ async function editor(c, editId, params = {}) {
       const pb = personalBest(sessions, entry.exerciseId, { excludeId: original?.id });
       const sug = suggestNext(last, ex, { failureOk: plan.intensity !== 'rir' });
       const [rLo, rHi] = repRange(ex);
-      const card = h(`<div class="ex-card"><div class="ex-head"><span class="name">${esc(ex.name)}</span><span class="badge">${esc(ex.part)}</span><span class="badge">${esc(ex.equipment)}</span><button class="icon-btn" data-a="rm" aria-label="種目を外す">✕</button></div>
-        <div class="ex-info">${last ? `前回（${jpDate(last.date)}）：<b>${last.sets.map((s) => `${s.weight ? s.weight + 'kg' : '自重'}×${s.reps}${setRpe(s) != null ? `@${setRpe(s)}` : ''}`).join(' / ')}</b>` : '前回の記録：なし（初回）'}
+      const card = h(`<div class="ex-card ${entry.done ? 'done' : ''}"><div class="ex-head">${muscleIcon(ex0)}<span class="name">${esc(tg?.name || ex.name)}${tg?.name && tg.name !== ex.name ? `<small class="muted">（${esc(ex.name)}の記録を引き継ぎ）</small>` : ''}<br><span class="badge">${esc(ex.part)}</span> <span class="badge">${esc(ex.equipment)}</span></span><button type="button" class="done-btn" data-a="done">${entry.done ? '✓ 完了' : '完了'}</button><button class="icon-btn" data-a="rm" aria-label="種目を外す">✕</button></div>
+        <div class="ex-done-sum"></div><div class="ex-body"><div class="ex-info">${last ? `前回（${jpDate(last.date)}）：<b>${last.sets.map((s) => `${s.weight ? s.weight + 'kg' : '自重'}×${s.reps}${setRpe(s) != null ? `@${setRpe(s)}` : ''}`).join(' / ')}</b>` : '前回の記録：なし（初回）'}
         <br>${tg ? `計画：<b>${tg.sets}セット × ${rLo}〜${rHi}回</b>${tg.rest ? `・${REST_TEXT[tg.rest]}` : ''}` : `目標回数：<b>${rLo}〜${rHi}回</b>${ex.repLo ? '' : '<span class="muted">（初期値・種目管理で変更可）</span>'}`}
         ${tg?.note ? `<br><span class="warn">${esc(tg.note)}</span>` : ''}
         ${pb ? `<br>自己ベスト：<b>${pb.maxWeight ? pb.maxWeight + 'kg' : '自重'}×${pb.repsAtMax}回</b>・最大回数 <b>${pb.maxReps}回</b>` : ''}
@@ -154,7 +208,10 @@ async function editor(c, editId, params = {}) {
         <div class="row" style="margin-bottom:10px">${last ? '<button class="btn btn-sm" data-a="copy">前回をコピー</button>' : ''}${sug ? '<button class="btn btn-sm" data-a="sug">目安を入力</button>' : ''}</div>
         <div class="set-head"><span>SET</span><span>重量(kg)</span><span>回数</span><span>RPE</span><span></span></div><div class="sets"></div>
         <button class="btn btn-sm btn-ghost" data-a="addset">＋ セット追加</button><span class="small muted vol" style="margin-left:10px"></span>
-        <p class="small muted" style="margin:6px 0 0">RPE＝きつさ（10＝限界・9＝あと1回・8＝あと2回）。任意。</p></div>`);
+        <p class="small muted" style="margin:6px 0 0">RPE＝きつさ（10＝限界・9＝あと1回・8＝あと2回）。任意。</p></div></div>`);
+      const doneSum = () => { const ok = entry.sets.filter((x) => Number(x.reps) > 0); card.querySelector('.ex-done-sum').textContent = ok.length ? ok.map((x) => `${x.weight ? x.weight + 'kg' : '自重'}×${x.reps}`).join(' / ') + `（${ok.length}セット）` : 'セット未入力'; };
+      card.querySelector('[data-a=done]').onclick = () => { entry.done = !entry.done; card.classList.toggle('done', entry.done); card.querySelector('[data-a=done]').textContent = entry.done ? '✓ 完了' : '完了'; doneSum(); saveDraft(); if (entry.done) { const nx = card.nextElementSibling; if (nx && !nx.classList.contains('done')) nx.scrollIntoView({ behavior: 'smooth', block: 'start' }); } };
+      doneSum();
       const setsEl = card.querySelector('.sets');
       const updVol = () => { card.querySelector('.vol').textContent = `ボリューム ${Math.round(entryVolume(entry)).toLocaleString()}kg`; };
       const drawSets = () => {
@@ -168,7 +225,7 @@ async function editor(c, editId, params = {}) {
         });
         updVol();
       };
-      card.querySelector('[data-a=rm]').onclick = () => { state.entries.splice(idx, 1); draw(); };
+      card.querySelector('[data-a=rm]').onclick = () => { state.entries.splice(idx, 1); draw(); saveDraft(); };
       card.querySelector('[data-a=addset]').onclick = () => { const p = entry.sets[entry.sets.length - 1]; entry.sets.push(p ? { weight: p.weight, reps: null, rpe: null } : { weight: null, reps: null, rpe: null }); drawSets(); };
       const cp = card.querySelector('[data-a=copy]'); if (cp) cp.onclick = () => { entry.sets = last.sets.map((s) => ({ weight: s.weight, reps: s.reps, rpe: null })); drawSets(); toast('前回の内容をコピーしました'); };
       const sg = card.querySelector('[data-a=sug]'); if (sg) sg.onclick = () => { entry.sets = Array.from({ length: sug.sets }, () => ({ weight: sug.weight, reps: sug.reps })); drawSets(); toast('目安を入力しました。実際の結果に合わせて修正してください'); };
@@ -183,23 +240,24 @@ async function editor(c, editId, params = {}) {
     exMap = await exerciseMap();
     if (state.entries.some((e) => e.exerciseId === id)) { toast('この種目は既に追加されています', 'err'); return; }
     state.entries.push({ exerciseId: id, sets: [{ weight: null, reps: null }] });
-    draw();
+    draw(); saveDraft();
     list.lastElementChild?.scrollIntoView({ behavior: 'smooth', block: 'center' });
   };
   actions.querySelector('[data-a=save]').onclick = async () => {
     state.date = meta.querySelector('[name=date]').value;
-    state.durationMin = num(meta.querySelector('[name=dur]').value);
+    calcDur();
     state.note = meta.querySelector('[name=note]').value.trim();
     if (!state.date || state.date > today()) return toast('日付を正しく入力してください', 'err');
     if (state.durationMin !== null && (state.durationMin <= 0 || state.durationMin > 600)) return toast('トレーニング時間を確認してください', 'err');
     for (const e of state.entries) for (const s of e.sets) if (s.rpe != null && (s.rpe < 1 || s.rpe > 10)) return toast('RPEは1〜10で入力してください', 'err');
-    const entries = state.entries.map((e) => ({ ...e, ...(e.target ? { target: { sets: e.target.sets, repLo: e.target.repLo, repHi: e.target.repHi } } : {}), sets: e.sets.filter((s) => Number(s.reps) > 0).map((s) => (s.rpe != null ? { weight: Number(s.weight) || 0, reps: Number(s.reps), rpe: Number(s.rpe) } : { weight: Number(s.weight) || 0, reps: Number(s.reps) })) })).filter((e) => e.sets.length);
+    const entries = state.entries.map(({ done, ...e }) => ({ ...e, ...(e.target ? { target: { sets: e.target.sets, repLo: e.target.repLo, repHi: e.target.repHi } } : {}), sets: e.sets.filter((s) => Number(s.reps) > 0).map((s) => (s.rpe != null ? { weight: Number(s.weight) || 0, reps: Number(s.reps), rpe: Number(s.rpe) } : { weight: Number(s.weight) || 0, reps: Number(s.reps) })) })).filter((e) => e.sets.length);
     if (!entries.length) return toast('回数が入力されたセットがありません', 'err');
     if (state.planDow == null) { delete state.planDow; delete state.planTitle; }
     const prs = entries.flatMap((e) => detectPR(sessions, e, original?.id).map((p) => `${exMap[e.exerciseId]?.name}：${p}`));
-    await db.put('sessions', { ...state, entries });
+    const saved = await db.put('sessions', { ...state, entries, ...(prs.length ? { prs } : {}) });
+    if (!original) { clearTimeout(draftTimer); await db.setSetting('trainingDraft', null); }
     if (prs.length) toast(`🏆 自己ベスト更新！ ${prs.join(' / ')}`, 'pr'); else toast('トレーニングを保存しました');
-    location.hash = '#training';
+    location.hash = `#training?summary=${saved.id}`;
   };
   draw();
 }
@@ -322,6 +380,23 @@ async function planSection(c, sessions, exMap, params = {}) {
     ${cmp.weeks.length ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>回数</th><th>週数</th><th>平均セット</th><th>平均ボリューム</th><th>体重 週平均の変化</th></tr></thead><tbody>${row('週5回以上', cmp.g5)}${row('週4回', cmp.g4)}${row('週3回以下', cmp.g3)}</tbody></table></div>` : '<p class="small muted">まだ比較できる週がありません。計画採用（' + jpDate(plan.adoptedAt) + '）の週が終わると集計を始めます。</p>'}</div>`);
   c.appendChild(fq);
   barChart(fq.querySelector('.wk-chart'), { bars, unit: '回', height: 150, target: { value: target, label: '目標' }, emptyText: 'まだトレーニングの記録がありません' });
+
+  // 週次分析（直近8週）：回数・自己ベスト更新数・平均滞在時間・部位別セット（直接＋間接）
+  const wkRows = Array.from({ length: 8 }, (_, i) => addDays(cur, -7 * i)).map((ws) => {
+    const we = addDays(ws, 6);
+    const ss = sessions.filter((x) => x.date >= ws && x.date <= we && (x.entries || []).length);
+    const r = weekReport(plan, sessions, exMap, ws, t);
+    let prs = 0;
+    for (const x of ss) { const before = sessions.filter((y) => y.date < x.date); for (const e of x.entries || []) if (detectPR(before, e, null).length) prs++; }
+    const durs = ss.map((x) => Number(x.durationMin)).filter((v) => v > 0);
+    return { ws, r, prs, n: ss.length, dur: durs.length ? Math.round(durs.reduce((a, b) => a + b, 0) / durs.length) : null, durN: durs.length };
+  }).filter((x) => x.n || x.ws === cur);
+  const cell = (a) => (a.direct || a.indirect ? `${a.direct}${a.indirect ? `<small class="muted">+${a.indirect}</small>` : ''}` : '<span class="muted">0</span>');
+  c.appendChild(h(`<div class="card section-gap"><h2><span>週次分析</span><span class="small muted">直近8週・記録のある週</span></h2>
+    <div class="tbl-wrap"><table class="tbl"><thead><tr><th>週</th><th>回数</th><th>自己ベスト</th><th>平均滞在</th>${FOCUS_PARTS.map((p) => `<th>${p}</th>`).join('')}</tr></thead><tbody>
+    ${wkRows.map((w) => `<tr><td>${jpDate(w.ws)}〜${w.ws === cur ? '<small class="muted">（途中）</small>' : ''}</td><td>${w.n}回</td><td>${w.prs}件</td><td>${w.dur != null ? `${w.dur}分<small class="muted">（${w.durN}回分）</small>` : '<span class="muted">未記録</span>'}</td>${FOCUS_PARTS.map((p) => `<td>${cell(w.r.sets[p])}</td>`).join('')}</tr>`).join('')}
+    </tbody></table></div>
+    <p class="small muted" style="margin:8px 0 0">部位の数字＝直接のセット数、＋は複合種目による間接刺激（1セット＝0.5換算）。滞在時間は記録した回だけで平均し、未記録の回は推測で補いません。重量・回数の推移は下の「種目別の推移」で確認できます。</p></div>`));
 }
 
 // ================= 週間メニュー（表示） =================
@@ -329,7 +404,7 @@ async function planView(c) {
   const plan = await getPlan();
   const exMap = await exerciseMap();
   const log = await getPlanLog();
-  c.appendChild(h(`<div class="page-head"><div><h1>週間メニュー</h1><p>${esc(plan.name)}・${jpDate(plan.adoptedAt)}採用</p></div>
+  c.appendChild(h(`<div class="page-head"><div><h1>週間メニュー</h1><p>${esc(plan.name)}・${jpDate(plan.adoptedAt)}採用${plan.updatedAt ? '' : ''}</p></div>
     <div class="row"><a class="btn btn-ghost" href="#training">← 戻る</a><a class="btn btn-primary" href="#training?view=plan&edit_plan=1">メニューを編集</a></div></div>`));
   c.appendChild(h(`<div class="card"><h2><span>方針</span></h2><p style="margin:0 0 6px">上半身の筋肥大と体重増加に集中。重点：${plan.focus.map(esc).join(' → ')}。</p>
     <p style="margin:0 0 6px">強度：<b>${esc((INTENSITY[plan.intensity] || INTENSITY.rir).label)}</b></p>
@@ -339,11 +414,21 @@ async function planView(c) {
   for (const d of WEEK_ORDER) {
     const day = plan.days[d];
     g.appendChild(h(`<div class="card ${dowOf(t) === d ? 'plan-today' : ''}"><h2><span>${DOW_JP[d]}曜日｜${esc(day.title)}</span>${day.rest ? '<span class="badge">休息</span>' : day.optional ? '<span class="badge">週4なら休み可</span>' : ''}</h2>
-      <p class="small muted" style="margin:0 0 6px">${esc(day.purpose || '')}</p>
+      <p class="small muted" style="margin:0 0 6px">${esc(day.purpose || '')}${day.time ? `<br>${esc(timeText(day))}` : ''}</p>
       ${(day.items || []).length ? `<div class="list">${day.items.map((i) => itemLine(i, exMap)).join('')}</div>` : ''}</div>`));
   }
   c.appendChild(g);
   c.appendChild(h(`<div class="card section-gap"><h2><span>ルール（重量・回数・回復）</span></h2><ul class="plan-rules">${planRules(plan).map((r) => `<li>${esc(r)}</li>`).join('')}</ul></div>`));
+  const hist = await getPlanHistory();
+  if (hist.length) {
+    const hc = h(`<div class="card section-gap"><h2><span>旧メニュー（履歴）</span></h2></div>`);
+    hist.slice().reverse().forEach((old) => {
+      const d = h(`<details class="plan-hist"><summary>${esc(old.name)}（${jpDate(old.adoptedAt)}〜${jpDate(old.archivedDate)}）</summary>
+        ${WEEK_ORDER.map((dw) => { const day = old.days[dw]; return `<p class="small" style="margin:8px 0 2px"><b>${DOW_JP[dw]}｜${esc(day.title)}</b></p>${(day.items || []).length ? `<p class="small muted" style="margin:0">${day.items.map((i) => `${esc(i.name)} ${i.sets}×${i.repLo}〜${i.repHi}`).join(' ・ ')}</p>` : ''}`; }).join('')}</details>`);
+      hc.appendChild(d);
+    });
+    c.appendChild(hc);
+  }
   if (log.length) c.appendChild(h(`<div class="card section-gap"><h2><span>変更履歴</span></h2>${log.slice().reverse().slice(0, 20).map((l) => `<div class="kv"><span>${jpDate(l.date)}</span><span>${esc(l.text)}</span></div>`).join('')}</div>`));
 }
 
@@ -417,4 +502,42 @@ async function planEditor(c) {
     await savePlan(plan, 'メニューを編集');
     toast('メニューを保存しました'); location.hash = '#training?view=plan';
   };
+}
+
+// ================= トレーニング終了後のまとめ =================
+async function summaryView(c, id) {
+  const sessions = await db.getAll('sessions');
+  const s = sessions.find((x) => x.id === id);
+  if (!s) { c.innerHTML = '<div class="card">記録が見つかりません。<a href="#training">戻る</a></div>'; return; }
+  const exMap = await exerciseMap();
+  const plan = await getPlan();
+  const others = sessions.filter((x) => x.id !== s.id);
+  const rec = (await db.getByDate('recovery', s.date))[0] || null;
+  const prs = (s.entries || []).flatMap((e) => detectPR(sessions, e, s.id).map((p) => `${exMap[e.exerciseId]?.name || '種目'}：${p}`));
+  const pd = s.planDow != null ? plan.days[s.planDow] : null;
+  const planned = pd?.time ? pd.time.warmup + pd.time.main + pd.time.cleanup : null;
+  const vol = sessionVolume(s);
+  const sets = (s.entries || []).reduce((a, e) => a + e.sets.length, 0);
+  c.appendChild(h(`<div class="page-head"><div><h1>今日のまとめ</h1><p>${jpDate(s.date)}${s.planTitle ? `・${esc(s.planTitle)}` : ''}</p></div><div class="row"><a class="btn btn-ghost" href="#training?edit=${s.id}">編集</a><a class="btn btn-primary" href="#training">筋トレへ</a></div></div>`));
+  c.appendChild(h(`<div class="card"><div class="sum-hero">
+    <div><b>${s.durationMin != null ? s.durationMin + '<small>分</small>' : '—'}</b><span>${s.durationMin != null && planned ? `予定${planned}分との差 ${s.durationMin - planned >= 0 ? '+' : '−'}${Math.abs(s.durationMin - planned)}分` : s.durationMin != null ? '所要時間' : '時間は未記録'}</span></div>
+    <div><b>${sets}<small>セット</small></b><span>${(s.entries || []).length}種目</span></div>
+    <div><b>${Math.round(vol).toLocaleString()}<small>kg</small></b><span>総ボリューム</span></div></div>
+    ${s.startTime && s.endTime ? `<p class="small muted" style="margin:10px 0 0;text-align:center">${esc(s.startTime)}〜${esc(s.endTime)}</p>` : ''}
+    ${prs.length ? `<div class="plan-advice" style="margin-top:12px;border-color:rgba(52,211,153,.5);background:rgba(52,211,153,.08)"><p>🏆 自己ベスト更新 ${prs.length}件：${esc(prs.join(' / '))}</p></div>` : ''}</div>`));
+  const list = h('<div class="card section-gap"><h2><span>種目ごとの結果</span><span class="small muted">前回との比較</span></h2><div class="list"></div></div>');
+  for (const e of s.entries || []) {
+    const ex = exMap[e.exerciseId] || { name: '削除された種目', part: '' };
+    const last = lastRecord(others, e.exerciseId, { beforeDate: s.date });
+    const top = (sets_) => { const ok = sets_.filter((x) => Number(x.reps) > 0); if (!ok.length) return null; const w = Math.max(...ok.map((x) => Number(x.weight) || 0)); return { w, reps: ok.filter((x) => (Number(x.weight) || 0) === w).reduce((a, x) => a + Number(x.reps), 0) }; };
+    const cur = top(e.sets), prev = last ? top(last.sets) : null;
+    const verdict = !prev ? '<span class="muted">初回</span>' : cur.w > prev.w || (cur.w === prev.w && cur.reps > prev.reps) ? '<span class="green">前進</span>' : cur.w === prev.w && cur.reps === prev.reps ? '<span class="muted">維持</span>' : '<span class="warn">後退</span>';
+    list.querySelector('.list').appendChild(h(`<div class="li">${muscleIcon(ex)}<div class="grow"><div class="t">${esc(ex.name)}</div>
+      <div class="s">今回：${e.sets.map((x) => `${x.weight ? x.weight + 'kg' : '自重'}×${x.reps}`).join(' / ')}</div>
+      <div class="s">前回：${last ? `${last.sets.map((x) => `${x.weight ? x.weight + 'kg' : '自重'}×${x.reps}`).join(' / ')}（${jpDate(last.date)}）` : 'なし'}</div></div><div class="v small">${verdict}</div></div>`));
+  }
+  c.appendChild(list);
+  const sm = rec?.soreMap && Object.keys(rec.soreMap).length ? Object.entries(rec.soreMap).filter(([, v]) => v >= 1).map(([k, v]) => `${k} ${SORE_LV[v]}`).join('・') || 'なし' : null;
+  c.appendChild(h(`<div class="card section-gap"><h2><span>疲労・筋肉痛（${jpDate(s.date)}）</span></h2><p class="small" style="margin:0">筋肉痛：${sm ? esc(sm) : '<span class="muted">未記録</span>'}・疲労：${rec?.fatigue ? SORE_LV[Math.min(3, rec.fatigue - 1)] : '<span class="muted">未記録</span>'}</p>
+    <p class="small muted" style="margin:6px 0 0">トレーニング後の状態は、明日の朝にホームの身体マップで記録すると次のメニュー判断に使えます。</p></div>`));
 }

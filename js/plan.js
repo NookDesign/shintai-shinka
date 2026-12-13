@@ -14,51 +14,58 @@ export const REST_TEXT = { big: '休憩 2〜3分', small: '休憩 60〜120秒' }
 
 const it = (name, part, equipment, sets, repLo, repHi, rest, extra = {}) => ({ name, part, equipment, sets, repLo, repHi, rest, ...extra });
 
+// v2（2026-12-13 本人が正式採用）：エニタイムフィットネス松山大街道店のジム専用メニュー。
+// 旧メニュー（v1）は settings.trainingPlanHistory に保存して残す。
+// aliases：同じマシンの旧名。旧名の種目に記録があればその種目を引き継ぐ（記録を分断しない）。
+const T = (warmup, main, cleanup) => ({ warmup, main, cleanup });
 export const DEFAULT_PLAN = {
-  version: 1,
-  name: '筋肥大プラン（70kg達成まで）',
+  version: 2,
+  kind: 'gym',
+  name: 'ジム用メニュー（エニタイム松山大街道店）',
+  gym: 'エニタイムフィットネス松山大街道店',
   adoptedAt: '2026-12-13',
   focus: ['肩（横幅と丸み）', '胸（胸板の厚み）', '腕（上腕の太さ）', '背中（広がりと厚み）'],
   weeklyTarget: 5, weeklyMin: 4, optionalDow: 6,
-  intensity: 'failure', // 本人方針（2026-12-13）：回数・セット数に関係なく限界まで追い込む。'failure' | 'lastSet' | 'rir'
+  plannedMin: 60, // 予定の滞在時間（休憩込み）。目標時間ではない（超えても切り上げさせない）
+  intensity: 'failure',
   noLegsUntilKg: 70,
   days: {
-    1: { title: '背中・二頭筋', purpose: '背中の広がりと厚み、上腕二頭筋の成長', items: [
+    1: { title: '背中・二頭筋', purpose: '背中の広がりと厚み、上腕二頭筋の成長', time: T(8, 47, 5), items: [
       it('ラットプルダウン', '背中', 'マシン', 3, 8, 12, 'big'),
-      it('シーテッドロウ', '背中', 'マシン', 3, 8, 12, 'big'),
+      it('ローマシン', '背中', 'マシン', 3, 8, 12, 'big', { aliases: ['シーテッドロウ'] }),
       it('Tバーロウ', '背中', 'マシン', 2, 10, 12, 'big'),
-      it('ダンベルカール', '二頭筋', 'ダンベル', 2, 10, 15, 'small'),
+      it('ダンベルカール', '二頭筋', 'ダンベル', 2, 10, 15, 'small', { aliases: ['アームカール'] }),
     ] },
-    2: { title: '胸・三頭筋', purpose: '胸の筋量と三頭筋の成長', items: [
+    2: { title: '胸・三頭筋', purpose: '胸の筋量と三頭筋の成長', time: T(8, 47, 5), items: [
       it('チェストプレス', '胸', 'マシン', 3, 8, 12, 'big'),
-      it('インクラインダンベルプレス', '胸', 'ダンベル', 3, 8, 12, 'big'),
-      it('ケーブルフライ', '胸', 'ケーブル', 2, 12, 15, 'small'),
-      it('ケーブルプレスダウン', '三頭筋', 'ケーブル', 3, 10, 15, 'small'),
+      it('インクラインダンベルプレス', '胸', 'ダンベル', 2, 8, 12, 'big'),
+      it('ペクトラルフライ', '胸', 'マシン', 2, 12, 15, 'small', { aliases: ['ペックデック'] }),
+      it('ケーブルプレスダウン', '三頭筋', 'ケーブル', 3, 10, 15, 'small', { aliases: ['プレスダウン'] }),
     ] },
     3: { rest: true, title: '休息', purpose: '筋肉の回復を優先する', items: [] },
-    4: { title: '肩', purpose: '肩の横幅・丸み・後部の発達（見た目を特に重視）', items: [
-      it('サイドレイズ', '肩', 'ダンベル', 3, 12, 20, 'small'),
-      it('ショルダープレス', '肩', 'ダンベル', 3, 8, 12, 'big'),
+    4: { title: '肩', purpose: '肩の横幅・丸み・後部の発達（見た目を特に重視）', time: T(8, 47, 5), items: [
+      it('ダンベルサイドレイズ', '肩', 'ダンベル', 4, 12, 20, 'small', { aliases: ['サイドレイズ'] }),
+      it('ショルダープレス', '肩', 'ダンベル', 2, 8, 12, 'big'),
       it('リアデルトフライ', '肩', 'マシン', 3, 12, 15, 'small'),
       it('ケーブルサイドレイズ', '肩', 'ケーブル', 2, 12, 20, 'small'),
     ] },
-    5: { rest: true, title: '休息', purpose: '疲労回復を優先する', items: [] },
-    6: { optional: true, title: '背中・腕', purpose: '背中への追加刺激と腕の筋肥大（週4回の週は休みにしてよい）', items: [
-      it('ラットプルダウン', '背中', 'マシン', 3, 10, 12, 'big'),
-      it('シーテッドロウ', '背中', 'マシン', 2, 10, 12, 'big'),
+    5: { rest: true, title: '休息', purpose: '筋肉の回復を優先する', items: [] },
+    6: { optional: true, title: '背中・腕', purpose: '背中への追加刺激と腕の筋肥大（週4回の週は休みにしてよい）', time: T(8, 47, 5), items: [
+      it('ラットプルダウン', '背中', 'マシン', 2, 10, 12, 'big'),
+      it('ローマシン', '背中', 'マシン', 2, 10, 12, 'big', { aliases: ['シーテッドロウ'] }),
       it('EZバーカール', '二頭筋', 'バーベル', 3, 8, 12, 'small'),
       it('ハンマーカール', '二頭筋', 'ダンベル', 2, 10, 15, 'small'),
-      it('ケーブルプレスダウン', '三頭筋', 'ケーブル', 2, 10, 15, 'small'),
-      it('オーバーヘッドトライセプスエクステンション', '三頭筋', 'ケーブル', 2, 10, 15, 'small'),
+      it('ケーブルプレスダウン', '三頭筋', 'ケーブル', 2, 10, 15, 'small', { aliases: ['プレスダウン'] }),
     ] },
-    0: { title: '胸（ベンチプレス重点）', purpose: 'ベンチプレスの成長と胸板の厚み。胸だけの独立した日（肩・腕・背中を足さない）', items: [
-      it('ベンチプレス', '胸', 'バーベル', 3, 6, 10, 'big', { startWeight: 20, note: 'フォーム優先。セーフティバー（または補助者）を必ず使う。20kg（バーのみ）から始めるが、20kgを最大重量と決めつけない。実力は安全な初回測定で判断する。' }),
-      it('インクラインチェストプレス', '胸', 'マシン', 3, 8, 12, 'big'),
-      it('ペックデック', '胸', 'マシン', 2, 10, 15, 'small'),
-      it('ケーブルフライ', '胸', 'ケーブル', 2, 12, 15, 'small'),
+    0: { title: '胸（ベンチプレス重点）', purpose: 'ベンチプレスの成長と胸板の厚み。胸だけの独立した日（肩・腕・背中を足さない）', time: T(10, 45, 5), items: [
+      it('ベンチプレス', '胸', 'バーベル', 3, 6, 10, 'big', { startWeight: 20, note: 'フォーム優先。セーフティバー（または補助者）を必ず使う。20kg（バーのみ）は初期のフォーム確認重量で、最大重量ではない。' }),
+      it('インクラインチェストプレス', '胸', 'マシン', 2, 8, 12, 'big'),
+      it('ペクトラルフライ', '胸', 'マシン', 2, 10, 15, 'small', { aliases: ['ペックデック'] }),
     ] },
   },
 };
+export const PLAN_HISTORY_KEY = 'trainingPlanHistory';
+export const timeText = (d) => (d?.time ? `予定 約${d.time.warmup + d.time.main + d.time.cleanup}分（準備${d.time.warmup}・トレーニング${d.time.main}・片付け${d.time.cleanup}）` : '');
 
 export const INTENSITY = {
   failure: { label: '全セット限界まで', text: '全セット限界まで追い込む（本人方針）。ただし限界＝正しいフォームで挙げられなくなった所。フォームが崩れた回は数えない。ベンチプレスなどフリーウェイトの複合種目はセーフティバーか補助者を必ず使う。' },
@@ -87,6 +94,11 @@ async function attachExercises(plan) {
   for (const d of Object.values(plan.days)) for (const item of d.items || []) {
     if (item.exerciseId && all.some((e) => e.id === item.exerciseId)) continue;
     let ex = byName[item.name];
+    if (!ex && item.aliases) {
+      // 旧名の種目に記録があれば引き継ぐ（記録を分断しない）
+      const used = new Set((await db.getAll('sessions')).flatMap((x) => (x.entries || []).map((e) => e.exerciseId)));
+      ex = item.aliases.map((n) => byName[n]).find((x) => x && used.has(x.id)) || null;
+    }
     if (!ex) {
       ex = await db.put('exercises', { name: item.name, part: item.part, equipment: item.equipment, builtin: true, repLo: item.repLo, repHi: item.repHi, source: 'plan' });
       byName[item.name] = ex;
@@ -102,9 +114,20 @@ export async function getPlan() {
   if (!plan) {
     plan = await attachExercises(clone(DEFAULT_PLAN));
     await db.setSetting(PLAN_KEY, plan);
-    await addPlanLog('筋肥大トレーニング計画を正式採用（70kg達成までの基本計画）');
+    await addPlanLog('ジム用メニュー（エニタイム松山大街道店）を正式採用');
+  } else if ((plan.version || 1) < DEFAULT_PLAN.version) {
+    // 旧メニューを履歴へ保存し、ジム用メニューに切り替える（強度などの本人設定は引き継ぐ）
+    const hist = await db.getSetting(PLAN_HISTORY_KEY, []);
+    hist.push({ ...plan, archivedAt: new Date().toISOString(), archivedDate: today() });
+    await db.setSetting(PLAN_HISTORY_KEY, hist);
+    const next = await attachExercises({ ...clone(DEFAULT_PLAN), intensity: plan.intensity || DEFAULT_PLAN.intensity, weeklyTarget: plan.weeklyTarget || 5, weeklyMin: plan.weeklyMin || 4 });
+    await db.setSetting(PLAN_KEY, next);
+    await addPlanLog(`ジム用メニュー（エニタイム松山大街道店）を正式採用。旧メニュー「${plan.name}」は履歴に保存`);
+    plan = next;
   }
   return plan;
+}
+export async function getPlanHistory() { return db.getSetting(PLAN_HISTORY_KEY, []);
 }
 export async function savePlan(plan, logText) {
   await attachExercises(plan);
@@ -129,7 +152,7 @@ export const isTrainingDay = (d) => !d.rest && (d.items || []).length > 0;
 export const menuChoices = (plan) => WEEK_ORDER.filter((d) => isTrainingDay(plan.days[d] || {})).map((d) => ({ dow: d, ...plan.days[d] }));
 // その週のうちに、そのメニュー（曜日）が別の日に実施済みか
 export const menuDoneInWeek = (sessions, date, dow) => { const ws = weekStart(date), we = addDays(ws, 6); return sessions.some((s) => s.planDow === dow && s.date >= ws && s.date <= we && (s.entries || []).length); };
-export const itemName = (item, exMap) => exMap?.[item.exerciseId]?.name || item.name;
+export const itemName = (item, exMap) => item.name || exMap?.[item.exerciseId]?.name || '種目';
 
 // ---- 部位別セット数（直接＝1、複合種目による間接刺激＝0.5で換算） ----
 export function secondaryParts(ex) {
@@ -239,7 +262,7 @@ export function todayAdvice(plan, date, { rec = null, sessions = [], exMap = {},
   if (y >= (plan.adoptedAt || y) && isTrainingDay(yp) && !yp.optional && !sessions.some((s) => s.date === y && (s.entries || []).length) && !menuDoneInWeek(sessions, y, dowOf(y))) {
     notes.push(`昨日（${DOW_JP[dowOf(y)]}）の「${yp.title}」は未実施。今日に詰め込まない。${isTrainingDay(p) ? `今日は予定どおり「${p.title}」。` : ''}`);
   }
-  if (p.optional && isTrainingDay(p)) notes.push('土曜は追加メニュー。週4回の週は休みにしてよい。');
+  if (p.optional && isTrainingDay(p)) notes.push('土曜は追加メニュー。週4回の週は休みにしてよい（月・火・木・日が基本）。');
   if (latestWeight != null && plan.noLegsUntilKg && latestWeight >= plan.noLegsUntilKg) notes.push(`${plan.noLegsUntilKg}kgに到達。脚トレ・ランニング・HYROX対策の追加を相談しよう（自動では追加しない）。`);
   return { plan: p, level, notes, parts, recorded: !!rec };
 }
