@@ -283,6 +283,8 @@ function dayText(ctx, r) {
   if (pd && !tr.trained && r.final && !safety.length && !menuMoved(ctx, r.date)) short.push(`今日は計画上「${pd.title}」の日だが未実施。翌日に詰め込まず、次の予定日に予定どおりやる。`);
   if (!tr.trained && tr.gap !== null && tr.gap >= r.settings.freqGapDays) short.push(`最後の筋トレから${tr.gap}日空いている（${jpShort(tr.lastBefore)}）。${ctx.plan ? `計画は週${ctx.plan.weeklyTarget}回（最低${ctx.plan.weeklyMin}回）。` : '週2〜3回が最低ライン。'}`);
   if (!tr.trained && tr.gap === null && !ctx.sessions.length) short.push('筋トレの記録がまだない。最初の1回で基準を作る。');
+  const smap = ctx.recoveryBy[r.date]?.soreMap;
+  if (smap) { const hit = [...new Set(tr.entries.map((e) => e.part).filter((pt) => smap[pt] === 3))]; if (hit.length) short.push(`筋肉痛が「強い」部位（${hit.join('・')}）を鍛えた。回復が追いつかないと伸びが止まる。次は別メニューに入れ替える。`); }
   for (const e of tr.entries) if (e.stall) short.push(`${e.name}が${r.settings.stallCount}回連続で伸びていない（停滞）。`);
   for (const e of tr.entries) if (e.status === 'down') short.push(`${e.name}が前回より後退（${e.prev.topW}kg 合計${e.prev.reps}回 → ${e.cur.topW}kg 合計${e.cur.reps}回）。`);
   if (ref.fat?.low) short.push(`脂質 ${r0(ref.fat.value)}g は下限 ${ref.fat.min}g 未満（参考）。肉・卵・ナッツで足そう。`);

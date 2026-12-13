@@ -2,6 +2,7 @@ import * as db from '../db.js';
 import { BODY_PARTS, EQUIPMENT, exerciseMap, lastRecord, personalBest, suggestNext, detectPR, entryVolume, sessionVolume, monthlyStats, partFrequency, lastTrainedByPart, epley, repRange, setRpe } from '../data.js';
 import { h, esc, today, addDays, jpDate, num, toast, modal, confirmDialog, daysBetween, weekStart, signed } from '../util.js';
 import { periodChart, barList, barChart } from '../charts.js';
+import { soreMapCard } from '../soremap.js';
 import { getPlan, savePlan, resetPlan, getPlanLog, planDay, isTrainingDay, itemName, weekReport, frequencyComparison, plannedSetsByPart, todayAdvice, DOW_JP, WEEK_ORDER, FOCUS_PARTS, REST_TEXT, planRules, INTENSITY, dowOf, menuChoices } from '../plan.js';
 
 export async function renderTraining(c, params = {}) {
@@ -278,28 +279,32 @@ async function planSection(c, sessions, exMap, params = {}) {
   const plan = await getPlan();
   exMap = await exerciseMap(); // 計画で追加された種目を含める
   const t = today();
-  const rec = (await db.getByDate('recovery', t))[0] || null;
+  const rec0 = (await db.getByDate('recovery', t))[0] || null;
   const weights = await db.getAll('weights');
   const menuDow = params.menu != null && params.menu !== '' && isTrainingDay(plan.days[Number(params.menu)] || {}) ? Number(params.menu) : null;
-  const adv = todayAdvice(plan, t, { rec, sessions, exMap, latestWeight: weights[weights.length - 1]?.weight ?? null, menuDow });
-  const sched = dowOf(t), selDow = menuDow ?? sched;
-  const recHref = `#training?new=1&plan=1&menu=${selDow}`;
-  const p = adv.plan;
   const doneToday = sessions.some((s) => s.date === t && (s.entries || []).length);
   const wk = weekReport(plan, sessions, exMap, weekStart(t), t);
-
-  const g = h('<div class="grid g2 plan-grid"></div>');
+  const sched = dowOf(t), selDow = menuDow ?? sched;
+  const recHref = `#training?new=1&plan=1&menu=${selDow}`;
+  const makeToday = (rec) => {
+  const adv = todayAdvice(plan, t, { rec, sessions, exMap, latestWeight: weights[weights.length - 1]?.weight ?? null, menuDow });
+  const p = adv.plan;
   // 今日のメニュー
   const levelBadge = adv.level === 'rest' ? '<span class="badge">休息</span>' : adv.level === 'lighten' ? '<span class="badge badge-est">軽減を提案</span>' : '';
   const today_ = h(`<div class="card"><h2><span>今日のメニュー｜${DOW_JP[dowOf(t)]}曜日</span>${levelBadge}</h2>
     <div class="menu-pick"><span class="small muted">今日やるメニュー：</span><div class="chips">${menuChoices(plan).map((m) => `<button type="button" class="chip ${m.dow === selDow ? 'active' : ''}" data-m="${m.dow}">${esc(m.title)}${m.dow === sched ? '<small>（予定）</small>' : ''}</button>`).join('')}</div></div>
     <div class="plan-title">${esc(p.title)}</div><p class="small muted" style="margin:2px 0 8px">${esc(p.purpose || '')}</p>
     ${adv.notes.length ? `<div class="plan-advice">${adv.notes.map((n) => `<p>${esc(n)}</p>`).join('')}</div>` : ''}
-    ${!adv.recorded ? '<p class="small muted" style="margin:6px 0">今日の睡眠・体調が未記録。記録すると疲労・筋肉痛を判断に使います。</p>' : ''}
+    ${!adv.recorded ? '<p class="small muted" style="margin:6px 0">今日の筋肉痛・疲労が未記録。下の身体マップをタップすると判断に使います。</p>' : ''}
     <div class="list">${(p.items || []).map((i) => itemLine(i, exMap)).join('')}</div>
     ${isTrainingDay(p) ? `<div class="row section-gap">${doneToday ? `<span class="small green" style="align-self:center">✓ 今日の記録あり</span><a class="btn btn-sm" href="${recHref}">追加で記録</a>` : `<a class="btn btn-primary btn-block" href="${recHref}">このメニューで記録する</a>`}</div>` : ''}</div>`);
   today_.querySelectorAll('[data-m]').forEach((b) => { b.onclick = () => { location.hash = Number(b.dataset.m) === sched ? '#training' : `#training?menu=${b.dataset.m}`; }; });
-  g.appendChild(today_);
+  return today_;
+  };
+  const g = h('<div class="grid g2 plan-grid"></div>');
+  let todayEl = makeToday(rec0);
+  g.appendChild(todayEl);
+  const sm = await soreMapCard(t, { onChange: (rec) => { const n = makeToday(rec); todayEl.replaceWith(n); todayEl = n; } });
 
   // 今週のプラン
   const target = plan.weeklyTarget || 5, min = plan.weeklyMin || 4;
@@ -310,6 +315,7 @@ async function planSection(c, sessions, exMap, params = {}) {
     <p class="small" style="margin:8px 0">${verdict}</p>
     <div class="week-plan">${wk.days.map((d) => { const [lbl0, cls] = STATUS_TXT[d.status]; const lbl = d.status === 'done' && d.menu && d.menu !== d.plan.title ? `済（${d.menu}）` : lbl0; return `<div class="kv ${d.date === t ? 'wp-today' : ''}"><span>${DOW_JP[dowOf(d.date)]}　${esc(d.plan.title)}${d.plan.optional ? ' <span class="badge">週4なら休み可</span>' : ''}</span><span class="${cls}">${lbl}</span></div>`; }).join('')}</div>
     <p class="small muted" style="margin:6px 0 0">週${target}回が目標、週${min}回でも可。<a href="#training?view=plan">メニュー全体・ルール →</a></p></div>`);
+  g.appendChild(sm);
   g.appendChild(week);
   c.appendChild(g);
 

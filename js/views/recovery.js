@@ -5,6 +5,7 @@ import { h, esc, today, jpDate, jpDateFull, toast, modal, confirmDialog, num, av
 import { SCALE, sleepMinutes, DEFAULT_TRAINER_SETTINGS, safetyRules } from '../trainer.js';
 import { loadTrainerContext } from '../trainerUI.js';
 import { periodChart } from '../charts.js';
+import { soreMapCard, deriveSoreness, LEVELS } from '../soremap.js';
 
 const hm = (m) => (m == null ? '—' : `${Math.floor(m / 60)}時間${Math.round(m % 60) ? `${Math.round(m % 60)}分` : ''}`);
 
@@ -18,6 +19,7 @@ export async function renderRecovery(c, params = {}) {
 
   const todayRec = list.find((r) => r.date === t);
   const grid = h('<div class="grid g2"></div>');
+  grid.appendChild(await soreMapCard(t, { onChange: () => { clearTimeout(c._rt); c._rt = setTimeout(() => rerender(c), 1500); } }));
 
   // 今日の調整の提案
   const ctx = await loadTrainerContext();
@@ -78,14 +80,15 @@ function partChips(name, selected = []) {
 
 export async function recoveryForm(existing = null) {
   const r = existing || { date: today() };
+  const useMap = !!(r.soreMap && Object.keys(r.soreMap).length);
   const body = h(`<div class="compact">
     <div class="field"><label>日付（起床した日）</label><input type="date" name="date" value="${esc(r.date)}" max="${today()}"></div>
     <div class="row" style="gap:8px"><div class="field" style="flex:1 1 30%"><label>就寝</label><input type="time" name="bed" value="${esc(r.bedTime || '')}"></div>
     <div class="field" style="flex:1 1 30%"><label>起床</label><input type="time" name="wake" value="${esc(r.wakeTime || '')}"></div>
     <div class="field" style="flex:1 1 30%"><label>夜の睡眠</label><div class="calc" data-calc>—</div></div></div>
     <div class="field"><label>仮眠（分・任意）</label><input type="number" inputmode="numeric" name="nap" placeholder="例 40（休憩中の仮眠）" value="${r.napMin ?? ''}"></div>
-    ${scaleRow('fatigue', '疲労感', r.fatigue)}${scaleRow('soreness', '筋肉痛', r.soreness)}
-    <div class="field sore-parts" style="${r.soreness >= 2 ? '' : 'display:none'}"><label>筋肉痛の部位</label>${partChips('soreParts', r.soreParts)}</div>
+    ${scaleRow('fatigue', '疲労感', r.fatigue)}${useMap ? `<div class="field"><label>筋肉痛</label><p class="small muted" style="margin:0">身体マップで記録中（${esc(Object.entries(r.soreMap).filter(([, v]) => v >= 1).map(([k, v]) => `${k}:${LEVELS[v]}`).join('・') || 'なし')}）。変更は身体マップから。</p></div>` : `${scaleRow('soreness', '筋肉痛', r.soreness)}
+    <div class="field sore-parts" style="${r.soreness >= 2 ? '' : 'display:none'}"><label>筋肉痛の部位</label>${partChips('soreParts', r.soreParts)}</div>`}
     ${scaleRow('condition', '体調', r.condition)}${scaleRow('motivation', 'トレーニング意欲', r.motivation)}
     <label class="rc-check"><input type="checkbox" name="pain" ${r.pain ? 'checked' : ''}> 関節・腰などに痛みがある</label>
     <div class="field pain-parts" style="${r.pain ? '' : 'display:none'}"><label>痛みの部位</label>${partChips('painParts', r.painParts)}<input name="painNote" placeholder="具体的な場所・状況（任意）" value="${esc(r.painNote || '')}" style="margin-top:6px"></div>
@@ -100,7 +103,7 @@ export async function recoveryForm(existing = null) {
     const k = seg.dataset.k, v = Number(b.dataset.v);
     vals[k] = vals[k] === v ? null : v; // もう一度押すと未選択に戻す
     seg.querySelectorAll('button').forEach((x) => x.classList.toggle('active', Number(x.dataset.v) === vals[k]));
-    if (k === 'soreness') body.querySelector('.sore-parts').style.display = vals.soreness >= 2 ? '' : 'none';
+    if (k === 'soreness' && !useMap) body.querySelector('.sore-parts').style.display = vals.soreness >= 2 ? '' : 'none';
   }));
   body.querySelectorAll('.chip').forEach((b) => b.onclick = () => b.classList.toggle('active'));
   body.querySelector('[name=pain]').onchange = (e) => { body.querySelector('.pain-parts').style.display = e.target.checked ? '' : 'none'; };
@@ -121,6 +124,7 @@ export async function recoveryForm(existing = null) {
       const rec = { ...(existing || {}), date, bedTime: bed, wakeTime: wake, sleepMin, napMin: nap, ...vals,
         soreParts: vals.soreness >= 2 ? chips('soreParts') : [], pain, painParts: pain ? chips('painParts') : [], painNote: pain ? w.querySelector('[name=painNote]').value.trim() : '',
         sick: w.querySelector('[name=sick]').checked, note: w.querySelector('[name=note]').value.trim(), source: 'reported' };
+      if (useMap) deriveSoreness(rec);
       const filled = sleepMin != null || nap != null || Object.values(vals).some((v) => v != null) || pain || rec.sick || rec.note;
       if (!filled) return err(w, '少なくとも1つの項目を入力してください');
       const same = (await db.getByDate('recovery', date)).filter((x) => !existing || x.id !== existing.id);

@@ -35,14 +35,14 @@ const sideParts = (flip) => {
   <path data-r="calf${L}" d="M79,316 Q74,345 82,380 L92,380 Q98,345 96,316 Z"/><path data-r="calf${R}" d="M121,316 Q126,345 118,380 L108,380 Q102,345 104,316 Z"/>
   <ellipse class="base" cx="86" cy="392" rx="11" ry="6"/><ellipse class="base" cx="114" cy="392" rx="11" ry="6"/>`;
 };
-const FRONT = `<svg viewBox="0 0 200 404" class="fig-svg">
+export const FRONT = `<svg viewBox="0 0 200 404" class="fig-svg">
   <ellipse class="base" cx="100" cy="32" rx="16" ry="20"/><rect class="base" x="92" y="50" width="16" height="16" rx="4"/>
   <path data-r="chest" d="M74,74 Q100,66 126,74 L130,108 Q100,120 70,108 Z"/>
   <path data-r="waist" d="M72,112 Q100,124 128,112 L124,170 Q100,178 76,170 Z"/>
   <path class="base" d="M76,174 Q100,182 124,174 L127,198 Q100,208 73,198 Z"/>
   ${sideParts(false)}
   <text x="100" y="402" class="fig-cap">前面</text></svg>`;
-const BACK = `<svg viewBox="0 0 200 404" class="fig-svg">
+export const BACK = `<svg viewBox="0 0 200 404" class="fig-svg">
   <ellipse class="base" cx="100" cy="32" rx="16" ry="20"/><rect class="base" x="92" y="50" width="16" height="16" rx="4"/>
   <path data-r="back" d="M74,72 Q100,62 126,72 L130,110 Q126,150 122,170 Q100,178 78,170 Q74,150 70,110 Z"/>
   <path class="base" d="M77,174 Q100,182 123,174 L128,200 Q100,212 72,200 Z"/>

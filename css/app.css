@@ -579,3 +579,17 @@ img.brand-logo { display: block; width: 44px; height: 44px; border-radius: 12px;
 .pe-row > span { padding-bottom: 10px; color: var(--muted); }
 .tbl-wrap { overflow-x: auto; } .tbl-wrap .tbl { min-width: 480px; }
 .menu-pick { margin: 0 0 10px; } .menu-pick .chips { margin-top: 6px; } .menu-pick .chip small { font-size: 10px; opacity: .8; }
+/* 筋肉痛・疲労の身体マップ（v0.5.2） */
+.soremap .fig-svg .rg { cursor: pointer; }
+.soremap .sm-figs { max-width: 360px; }
+.sm-na { fill: #1B2638; background: #1B2638; border: 1px solid #334155; }
+.sm-l0 { fill: #2F6B57; background: #2F6B57; }
+.sm-l1 { fill: #C9A227; background: #C9A227; }
+.sm-l2 { fill: #E07B2E; background: #E07B2E; }
+.sm-l3 { fill: #DC3F3F; background: #DC3F3F; }
+.soremap .fig-legend i { border-radius: 3px; }
+.sm-fatigue { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-weight: 600; }
+.sm-btn { min-width: 92px; padding: 8px 14px; border-radius: 99px; border: 1px solid var(--border); color: #fff; font-weight: 700; font-size: 14px; cursor: pointer; }
+.sm-btn.sm-na { color: var(--muted); }
+.sm-list { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin-top: 8px; min-height: 24px; }
+.sm-tag { font-size: 12px; padding: 3px 10px; border-radius: 99px; color: #fff; font-weight: 600; }

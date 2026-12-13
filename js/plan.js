@@ -215,9 +215,23 @@ export function todayAdvice(plan, date, { rec = null, sessions = [], exMap = {},
     if (rec.sick || rec.condition === 1) { level = 'rest'; notes.push('体調不良の記録あり。今日は休む。'); }
     const pain = (rec.painParts || []).filter((x) => parts.includes(x));
     if (rec.pain) notes.push(pain.length ? `痛みのある部位（${pain.join('・')}）の種目は中止・変更する。` : `痛みの記録あり（${(rec.painParts || []).join('・') || '部位未入力'}）。痛む動きの種目は中止・変更する。`);
-    const sore = rec.soreness >= 4 ? (rec.soreParts || []).filter((x) => parts.includes(x)) : [];
-    if (sore.length && level !== 'rest') { level = 'lighten'; notes.push(`筋肉痛が強い部位（${sore.join('・')}）がメニューに入っている。各種目のセット数を1つ減らすか、今日は休息にする。`); }
+    const sm = rec.soreMap && Object.keys(rec.soreMap).length ? rec.soreMap : null;
+    if (sm && isTrainingDay(p)) {
+      const at = (lv) => parts.filter((x) => sm[x] === lv);
+      const strong = at(3), mid = at(2), light = at(1);
+      if (strong.length && level !== 'rest') {
+        level = 'lighten';
+        const alt = menuChoices(plan).filter((m) => m.title !== p.title && [...new Set(m.items.map((i) => exMap[i.exerciseId]?.part || i.part))].every((x) => (sm[x] ?? 0) <= 1)).map((m) => m.title);
+        notes.push(`筋肉痛が強い部位（${strong.join('・')}）がメニューに入っている。その部位は今日は休む。${alt.length ? `おすすめ：「${alt.join('」「')}」に変更。` : '筋肉痛の少ないメニューがないので、今日は休息にする。'}`);
+      }
+      if (mid.length && level !== 'rest') { if (level === 'go') level = 'lighten'; notes.push(`筋肉痛が中程度（${mid.join('・')}）。重量は前回と同じまで、その部位の種目はセット数を1つ減らす。`); }
+      if (light.length) notes.push(`軽い筋肉痛（${light.join('・')}）。ウォームアップを丁寧にすれば予定どおりでいい。`);
+    } else {
+      const sore = rec.soreness >= 4 ? (rec.soreParts || []).filter((x) => parts.includes(x)) : [];
+      if (sore.length && level !== 'rest') { level = 'lighten'; notes.push(`筋肉痛が強い部位（${sore.join('・')}）がメニューに入っている。各種目のセット数を1つ減らすか、今日は休息にする。`); }
+    }
     if (rec.fatigue >= 4 && level !== 'rest') { level = 'lighten'; notes.push('疲労感が強い。重量は前回と同じまで、セット数を各1つ減らして軽減する。'); }
+    else if (rec.fatigue === 3 && level !== 'rest') notes.push('疲労は中程度。無理に重量を上げず、フォームを崩さない範囲で限界まで。');
     if (rec.sleepMin != null && rec.sleepMin < 300 && level !== 'rest') { level = 'lighten'; notes.push('睡眠5時間未満。自己ベストや重量アップには挑まない。'); }
   }
   // 昨日が予定日で未実施でも、今日に詰め込まない
