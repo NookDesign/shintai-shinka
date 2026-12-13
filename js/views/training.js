@@ -25,7 +25,9 @@ async function overview(c, params) {
   const timeGoal = await db.getSetting('trainingTimeGoalMin', null);
 
   c.appendChild(h(`<div class="page-head"><div><h1>筋トレ</h1><p>重量だけでなく回数の増加も成長として評価します</p></div>
-    <div class="row"><a class="btn btn-ghost" href="#training?view=plan">週間メニュー</a><a class="btn btn-ghost" href="#training?view=exercises">種目管理</a><a class="btn btn-primary" href="#training?new=1">＋ トレーニングを記録</a></div></div>`));
+    </div>`));
+  await todayDoneCard(c, sessions, exMap);
+  c.appendChild(h(`<div class="page-head" style="margin-top:0"><div></div><div class="row"><a class="btn btn-ghost" href="#training?view=plan">週間メニュー</a><a class="btn btn-ghost" href="#training?view=exercises">種目管理</a><a class="btn btn-primary" href="#training?new=1">＋ トレーニングを記録</a></div></div>`));
   await planSection(c, sessions, exMap, params);
 
   const monthMin = month.sessions.reduce((a, s) => a + (Number(s.durationMin) || 0), 0);
@@ -119,7 +121,13 @@ async function editor(c, editId, params = {}) {
   const pmenu = params.menu != null && params.menu !== '' ? Number(params.menu) : null;
   const tm = state.date === today() ? await getTodayMenu(plan) : null;
   let selDow = state.planDow ?? (choices.some((m) => m.dow === pmenu) ? pmenu : tm ?? dowOf(state.date));
-  if (!original && !restored && params.plan && isTrainingDay(plan.days[selDow] || {})) loadPlan(selDow);
+  if (!restored && params.plan && isTrainingDay(plan.days[selDow] || {})) loadPlan(selDow);
+  // 「もう1セット」：指定の種目に1セット追加（なければ種目ごと追加）して、その種目へ移動
+  if (params.addset) {
+    let e = state.entries.find((x) => x.exerciseId === params.addset);
+    if (!e && exMap[params.addset]) { e = { exerciseId: params.addset, sets: [] }; state.entries.push(e); }
+    if (e) { const last = e.sets.filter((x) => Number(x.reps) > 0).pop(); e.sets.push({ weight: last ? last.weight : null, reps: null, rpe: null }); e.done = false; }
+  }
   const todayRec = (await db.getByDate('recovery', state.date))[0] || null;
 
   c.appendChild(h(`<div class="page-head"><div><h1>${original ? 'トレーニングを編集' : 'トレーニングを記録'}</h1><p>実際に行ったセットだけを記録してください</p></div><a class="btn btn-ghost" href="#training">← 戻る</a></div>`));
@@ -260,6 +268,29 @@ async function editor(c, editId, params = {}) {
     location.hash = `#training?summary=${saved.id}`;
   };
   draw();
+  if (params.addset) setTimeout(() => { const i = state.entries.findIndex((x) => x.exerciseId === params.addset); const el = list.children[i]; if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'start' }); const inps = el.querySelectorAll('.set-row'); inps[inps.length - 1]?.querySelectorAll('input')[1]?.focus({ preventScroll: true }); } }, 200);
+}
+
+// ================= 今日やった内容（筋トレ画面の一番上） =================
+async function todayDoneCard(c, sessions, exMap) {
+  const t = today();
+  const ss = sessions.filter((x) => x.date === t && (x.entries || []).length).sort((a, b) => (a.createdAt || '').localeCompare(b.createdAt || ''));
+  const last = ss[ss.length - 1];
+  const draft = await db.getSetting('trainingDraft', null);
+  const hasDraft = draft?.state?.date === t && (draft.state.entries || []).some((e) => e.sets.some((x) => Number(x.reps) > 0));
+  // 種目ごとにまとめる（同じ種目を最後にもう一度やった分も合算して表示）
+  const by = new Map();
+  for (const x of ss) for (const e of x.entries) { const g = by.get(e.exerciseId) || { sets: [], sid: x.id }; g.sets.push(...e.sets); g.sid = x.id; by.set(e.exerciseId, g); }
+  const totalSets = [...by.values()].reduce((a, g) => a + g.sets.length, 0);
+  const vol = ss.reduce((a, x) => a + sessionVolume(x), 0);
+  const mins = ss.reduce((a, x) => a + (Number(x.durationMin) || 0), 0);
+  const card = h(`<div class="card today-done"><h2><span>今日やった内容｜${jpDate(t)}</span>${ss.length ? `<span class="small muted">${by.size}種目・${totalSets}セット・${Math.round(vol).toLocaleString()}kg${mins ? `・${mins}分` : ''}</span>` : ''}</h2>
+    ${hasDraft ? '<div class="plan-advice"><p>記録途中の内容があります（まだ保存されていません）。<a href="#training?new=1">続きを入力 →</a></p></div>' : ''}
+    ${ss.length ? `<div class="list">${[...by.entries()].map(([id, g]) => { const ex = exMap[id] || { name: '削除された種目' }; const v = g.sets.reduce((a, x) => a + (Number(x.weight) || 0) * (Number(x.reps) || 0), 0);
+      return `<div class="li"><div class="grow"><div class="t">${esc(ex.name)} <span class="small muted">${g.sets.length}セット${v ? `・${Math.round(v).toLocaleString()}kg` : ''}</span></div><div class="s td-sets">${g.sets.map((x) => `${x.weight ? x.weight + 'kg' : '自重'}×${x.reps}`).join(' / ')}</div></div><a class="btn btn-sm" href="#training?edit=${g.sid}&addset=${id}">＋1セット</a></div>`; }).join('')}</div>
+      <div class="row section-gap" style="margin-bottom:0"><a class="btn btn-sm" href="#training?edit=${last.id}&plan=1">メニューの残りを追加</a><a class="btn btn-sm btn-ghost" href="#training?edit=${last.id}">種目を追加・編集</a><a class="btn btn-sm btn-ghost" href="#training?summary=${last.id}">まとめ</a></div>`
+    : `<p class="small muted" style="margin:0 0 10px">まだ今日の記録はありません。</p><a class="btn btn-primary btn-block" href="#training?new=1&plan=1">今日のメニューで記録を始める</a>`}</div>`);
+  c.appendChild(card);
 }
 
 function pickExercise(exMap) {

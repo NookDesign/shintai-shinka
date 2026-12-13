@@ -697,3 +697,8 @@ input, select, textarea { font-size: max(16px, 1em); }
 .chat-foot { margin: 4px 0 0; }
 .linkish { background: none; border: 0; padding: 0; color: var(--blue); font-size: inherit; cursor: pointer; text-decoration: underline; }
 @media (max-width: 860px) { .chat-compose { bottom: calc(62px + var(--safe-b)); } }
+/* v0.7.1 今日やった内容 */
+.today-done h2{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap}
+.today-done .td-sets{white-space:normal;word-break:keep-all;overflow-wrap:anywhere}
+.today-done .li .btn-sm{flex:none}
+.today-done .li .t .muted{white-space:nowrap;display:inline-block}

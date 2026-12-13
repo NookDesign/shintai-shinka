@@ -6,7 +6,7 @@ import { h, esc, today } from './util.js';
 import { getPlan, todayAdvice, isTrainingDay, itemName, menuChoices, dowOf, DOW_JP, REST_TEXT } from './plan.js';
 import { soreMapCard } from './soremap.js';
 
-export const itemLine = (i, exMap) => `<div class="li plan-item"><div class="grow"><div class="t">${esc(itemName(i, exMap))}</div><div class="s">${i.sets}セット × ${i.repLo}〜${i.repHi}回${i.rest ? `・${REST_TEXT[i.rest] || ''}` : ''}${i.startWeight ? `・基準 ${i.startWeight}kg` : ''}</div>${i.note ? `<div class="s plan-note">${esc(i.note)}</div>` : ''}</div></div>`;
+export const itemLine = (i, exMap, done = false) => `<div class="li plan-item"><div class="grow"><div class="t">${esc(itemName(i, exMap))}${done ? ' <span class="green small">✓ 済</span>' : ''}</div><div class="s">${i.sets}セット × ${i.repLo}〜${i.repHi}回${i.rest ? `・${REST_TEXT[i.rest] || ''}` : ''}${i.startWeight ? `・基準 ${i.startWeight}kg` : ''}</div>${i.note ? `<div class="s plan-note">${esc(i.note)}</div>` : ''}</div></div>`;
 
 export async function getTodayMenu(plan, t = today()) {
   const s = await db.getSetting('todayMenu', null);
@@ -25,7 +25,10 @@ export async function todayCards({ compact = false, summary = compact } = {}) {
   let el = null;
   const build = () => {
     const selDow = menuDow ?? sched;
-    const recHref = `#training?new=1&plan=1&menu=${selDow}`;
+    const lastToday = sessions.filter((s) => s.date === t && (s.entries || []).length).sort((a, b) => (a.createdAt || '').localeCompare(b.createdAt || '')).pop();
+    // 今日の記録があれば、その記録に追加する（記録を分けない）
+    const recHref = lastToday ? `#training?edit=${lastToday.id}&plan=1&menu=${selDow}` : `#training?new=1&plan=1&menu=${selDow}`;
+    const doneIds = new Set(sessions.filter((s) => s.date === t).flatMap((s) => (s.entries || []).map((e) => e.exerciseId)));
     const adv = todayAdvice(plan, t, { rec, sessions, exMap, latestWeight: weights[weights.length - 1]?.weight ?? null, menuDow });
     const p = adv.plan;
     const levelBadge = adv.level === 'rest' ? '<span class="badge">休息</span>' : adv.level === 'lighten' ? '<span class="badge badge-est">軽減を提案</span>' : '';
@@ -38,7 +41,7 @@ export async function todayCards({ compact = false, summary = compact } = {}) {
       ${notes.length ? `<div class="plan-advice">${notes.map((x) => `<p>${esc(x)}</p>`).join('')}</div>` : ''}
       ${!adv.recorded && !compact ? '<p class="small muted" style="margin:6px 0">今日の筋肉痛・疲労が未記録。身体マップをタップすると判断に使います。</p>' : ''}
       ${summary ? (items.length ? `<p class="small muted tm-items"${compact ? '' : ' style="display:block"'}>${items.map((i) => `${esc(itemName(i, exMap))} ${i.sets}×${i.repLo}〜${i.repHi}`).join(' ・ ')}</p>` : '')
-        : `<div class="list">${items.map((i) => itemLine(i, exMap)).join('')}</div>`}
+        : `<div class="list">${items.map((i) => itemLine(i, exMap, doneIds.has(i.exerciseId))).join('')}</div>`}
       ${isTrainingDay(p) && !compact ? `<div class="row section-gap">${doneToday ? `<span class="small green" style="align-self:center">✓ 今日の記録あり</span><a class="btn btn-sm" href="${recHref}">追加で記録</a>` : `<a class="btn btn-primary btn-block" href="${recHref}">このメニューで記録する</a>`}</div>` : ''}</div>`);
     n.querySelectorAll('[data-m]').forEach((b) => { b.onclick = async () => {
       const d = Number(b.dataset.m);
