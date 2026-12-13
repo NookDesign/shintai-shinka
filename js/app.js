@@ -1,25 +1,30 @@
-// 身体進化 — アプリ本体（ルーター・シェル）
+// 人生再構築（旧 身体進化）— アプリ本体（ルーター・シェル）
 import { openDB, requestPersist } from './db.js';
 import { initDefaults, seedPhotos, migrateShoulderWidth } from './data.js';
 import { getPlan } from './plan.js';
 import { h, esc } from './util.js';
 
-export const APP_VERSION = '0.8.3';
+export const APP_VERSION = '0.9.0';
 
-// status: ready=利用可 / partial=一部 / todo=未実装
+// 左メニューは8項目（ホーム・身体管理・事業管理・人生設計・思考・自己成長・お金・資産管理・時間管理・設定）。
+// 身体管理（group: 'body'）の画面は、身体管理を開いている間だけ左メニューに小項目として表示する。
+// 画面のID（#training など）は既存のまま（ブックマーク・下部ナビ・画面内のリンクを壊さない）。
 const ROUTES = [
   { id: 'home', label: 'ホーム', ic: '⌂', mod: './views/home.js', fn: 'renderHome' },
-  { id: 'schedule', label: '生活スケジュール', ic: '🗓', mod: './views/schedule.js', fn: 'renderSchedule' },
-  { id: 'body', label: '身体管理', ic: '⚖', mod: './views/body.js', fn: 'renderBody' },
-  { id: 'training', label: '筋トレ', ic: '🏋', mod: './views/training.js', fn: 'renderTraining' },
-  { id: 'meals', label: '食事・栄養', ic: '🍚', mod: './views/meals.js', fn: 'renderMeals', phase: 'PHASE 4' },
-  { id: 'recovery', label: '回復・体調', ic: '☾', mod: './views/recovery.js', fn: 'renderRecovery' },
-  { id: 'analysis', label: '成長分析', ic: '📈', mod: './views/analysis.js', fn: 'renderAnalysis' },
-  { id: 'roadmap', label: '成長ロードマップ', ic: '🗺', mod: './views/roadmap.js', fn: 'renderRoadmap' },
-  { id: 'achievements', label: '達成記録', ic: '🏆', mod: './views/achievements.js', fn: 'renderAchievements' },
+  { id: 'body', label: '身体管理', sub: '体重・サイズ・写真', ic: '⚖', mod: './views/body.js', fn: 'renderBody', group: 'body' },
+  { id: 'training', label: '筋トレ', ic: '🏋', mod: './views/training.js', fn: 'renderTraining', group: 'body' },
+  { id: 'meals', label: '食事・栄養', ic: '🍚', mod: './views/meals.js', fn: 'renderMeals', group: 'body', phase: 'PHASE 4' },
+  { id: 'recovery', label: '回復・体調', ic: '☾', mod: './views/recovery.js', fn: 'renderRecovery', group: 'body' },
+  { id: 'analysis', label: '成長分析', ic: '📈', mod: './views/analysis.js', fn: 'renderAnalysis', group: 'body' },
+  { id: 'roadmap', label: '成長ロードマップ', ic: '🗺', mod: './views/roadmap.js', fn: 'renderRoadmap', group: 'body' },
+  { id: 'achievements', label: '達成記録', ic: '🏆', mod: './views/achievements.js', fn: 'renderAchievements', group: 'body' },
+  { id: 'coach', label: '専属トレーナー', ic: '♥', mod: './views/coach.js', fn: 'renderCoach', group: 'body' },
+  { id: 'biz', label: '事業管理', ic: '💼', mod: './views/section.js', fn: 'renderSection' },
+  { id: 'life', label: '人生設計', ic: '🧭', mod: './views/section.js', fn: 'renderSection' },
+  { id: 'mind', label: '思考・自己成長', ic: '💡', mod: './views/section.js', fn: 'renderSection' },
+  { id: 'money', label: 'お金・資産管理', ic: '¥', mod: './views/section.js', fn: 'renderSection' },
+  { id: 'schedule', label: '時間管理', ic: '🗓', mod: './views/schedule.js', fn: 'renderSchedule' },
   { id: 'settings', label: '設定', ic: '⚙', mod: './views/settings.js', fn: 'renderSettings' },
-  // 左メニューには出さない（下部ナビ「コーチ」・ホームから開く）
-  { id: 'coach', label: '専属トレーナー', ic: '♥', mod: './views/coach.js', fn: 'renderCoach', hidden: true },
 ];
 
 const main = document.getElementById('main');
@@ -40,8 +45,14 @@ tabbar.innerHTML = TABBAR.map((t) => `<a href="${t.to || '#' + t.id}" data-tab="
 document.body.appendChild(tabbar);
 document.body.classList.add('has-tabbar');
 
+const SOON = new Set(['biz', 'life', 'mind', 'money']); // 準備中の画面
 function buildNav() {
-  nav.innerHTML = ROUTES.filter((r) => !r.hidden).map((r) => `<a href="#${r.id}" data-id="${r.id}"><span class="ic">${r.ic}</span>${esc(r.label)}${r.todo ? '<span class="soon">準備中</span>' : ''}</a>`).join('');
+  nav.innerHTML = ROUTES.map((r) => {
+    if (r.group && r.id !== 'body') return `<a href="#${r.id}" data-id="${r.id}" data-group="${r.group}" class="nav-sub"><span class="ic">${r.ic}</span>${esc(r.label)}</a>`;
+    const main = `<a href="#${r.id}" data-id="${r.id}"${r.group ? ` data-group-head="${r.group}"` : ''}><span class="ic">${r.ic}</span>${esc(r.label)}${SOON.has(r.id) ? '<span class="soon">準備中</span>' : ''}</a>`;
+    // 身体管理の最初の小項目（体重・サイズ・写真）
+    return r.sub ? main + `<a href="#${r.id}" data-id="${r.id}" data-group="${r.group}" class="nav-sub"><span class="ic">${r.ic}</span>${esc(r.sub)}</a>` : main;
+  }).join('');
 }
 
 export function parseHash() {
@@ -66,12 +77,17 @@ async function render() {
   const { id, params } = parseHash();
   const r = ROUTES.find((x) => x.id === id) || ROUTES[0];
     const tab = params.to === 'trainer' ? 'coach' : r.id;
-  const navId = r.hidden ? null : r.id;
-  nav.querySelectorAll('a').forEach((a) => a.classList.toggle('active', a.dataset.id === navId));
+  const navId = r.id;
+  const inBody = r.group === 'body';
+  nav.classList.toggle('show-body', inBody);
+  nav.querySelectorAll('a').forEach((a) => {
+    if (a.dataset.groupHead) a.classList.toggle('active', a.dataset.groupHead === r.group);
+    else a.classList.toggle('active', a.dataset.id === navId && (a.classList.contains('nav-sub') || !r.group));
+  });
   tabbar.querySelectorAll('a').forEach((a) => a.classList.toggle('active', a.dataset.tab === tab));
   document.body.classList.remove('rm-theme');
   document.getElementById('topTitle').textContent = r.label;
-  document.title = `${r.label}｜身体進化`;
+  document.title = `${r.label}｜人生再構築`;
   document.body.classList.remove('menu-open');
   const token = ++renderToken;
   const container = document.createElement('div');
@@ -83,7 +99,7 @@ async function render() {
         if (r.phase) { todoView(container, { ...r, todo: r.phase, desc: '簡単入力・詳細入力、PFC・カロリー集計、お気に入り・よく食べるメニュー。' }); }
         else throw e;
       }
-      if (mod) await mod[r.fn](container, params);
+      if (mod) await mod[r.fn](container, params, r.id);
     }
   } catch (e) {
     console.error(e);

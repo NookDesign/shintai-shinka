@@ -114,9 +114,12 @@ export async function renderSettings(c) {
   };
   g.appendChild(bc);
 
+  // REBUILD のデータ取り込み（v0.9.0）
+  g.appendChild(await rebuildImportCard(c));
+
   // 機能の状態
   g.appendChild(h(`<div class="card span2"><h2><span>機能の公開状況</span><span class="small muted">v${APP_VERSION} <button class="btn btn-sm" data-a="upd">最新版に更新</button></span></h2>
-    ${[['ホーム・体重記録・目標管理', 'ready'], ['体重グラフ・成長分析（週次・月次比較）', 'ready'], ['筋トレ記録・種目管理・自己ベスト', 'ready'], ['身体サイズ記録', 'ready'], ['食事・栄養', 'ready'], ['身体イラスト・写真比較', 'ready'], ['記録カレンダー', 'ready'], ['睡眠・回復管理', 'ready'], ['専属トレーナー・コーチ画面', 'ready'], ['筋トレのRPE・種目ごとの目標回数', 'ready'], ['成長ロードマップ', 'ready'], ['達成記録', 'ready']]
+    ${[['ホーム・体重記録・目標管理', 'ready'], ['体重グラフ・成長分析（週次・月次比較）', 'ready'], ['筋トレ記録・種目管理・自己ベスト', 'ready'], ['身体サイズ記録', 'ready'], ['食事・栄養', 'ready'], ['身体イラスト・写真比較', 'ready'], ['記録カレンダー', 'ready'], ['睡眠・回復管理', 'ready'], ['専属トレーナー・コーチ画面', 'ready'], ['筋トレのRPE・種目ごとの目標回数', 'ready'], ['成長ロードマップ', 'ready'], ['達成記録', 'ready'], ['時間管理（生活スケジュール）', 'partial'], ['REBUILDのデータ取り込み', 'ready'], ['お金・資産管理', 'todo'], ['事業管理', 'todo'], ['人生設計', 'todo'], ['思考・自己成長', 'todo']]
       .map(([n, s]) => `<div class="kv"><span>${n}</span><span><span class="badge ${s === 'ready' ? 'badge-real' : s === 'partial' ? 'badge-est' : 'badge-todo'}">${s === 'ready' ? '利用可' : s === 'partial' ? '簡易版' : '未実装'}</span></span></div>`).join('')}
     <p class="small muted" style="margin-bottom:0">バッジの意味：<span class="badge badge-real">実測</span> 本人が測った値／<span class="badge badge-est">推定</span> 計算式などによる推定／<span class="badge badge-pred">予測・提案</span> 今後の見込み／<span class="badge badge-init">初期設定値</span> 設定した基準値</p></div>`));
   c.appendChild(g);
@@ -159,3 +162,48 @@ async function exportCSV() {
 }
 
 function rerender(c) { c.innerHTML = ''; renderSettings(c); }
+
+// REBUILD で書き出したファイルを読み込み、表ごとの件数を確認してから端末に保存する
+async function rebuildImportCard(c) {
+  const rb = await import('../rebuild.js');
+  const stored = await rb.storedCounts();
+  const total = Object.values(stored).reduce((a, n) => a + n, 0);
+  const log = await db.getSetting('rebuildImports', []);
+  const last = log[log.length - 1];
+  const card = h(`<div class="card" id="rebuildImport"><h2><span>REBUILDのデータを取り込む</span><span class="small muted">${total ? `保存済み ${total}件` : '未取り込み'}</span></h2>
+    <p class="small muted">REBUILDの「設定 → 書き出し」で保存したファイルを選んでください。暗号化したファイルは、書き出したときのパスフレーズで、このiPhoneの中だけで開きます（パスフレーズはどこにも送られません）。</p>
+    <p class="small muted">取り込んだ記録は中身を変えずに保存します。何度取り込んでも同じ記録は増えず、このiPhoneにある記録は消えません。</p>
+    ${last ? `<p class="small muted">前回の取り込み：${new Date(last.at).toLocaleString('ja-JP')}（REBUILDの書き出し ${last.exportedAt ? new Date(last.exportedAt).toLocaleString('ja-JP') : '日時不明'}）</p>` : ''}
+    <div class="row"><label class="btn btn-primary">ファイルを選ぶ<input type="file" accept="application/json,.json" hidden></label></div></div>`);
+  card.querySelector('input[type=file]').onchange = async (e) => {
+    const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+    try {
+      let json = JSON.parse(await f.text());
+      if (rb.isEncrypted(json)) {
+        const body = h(`<div><p class="small muted">REBUILDで書き出したときに決めたパスフレーズを入れてください。</p><div class="field"><label>パスフレーズ</label><input name="pp" type="password" autocomplete="off"></div><p class="small red form-err" style="display:none"></p></div>`);
+        const okp = await modal({ title: '暗号化されたファイル', body, actions: [{ label: 'やめる', value: false }, { label: '開く', cls: 'btn-primary', value: true, onClick: (w) => (w.querySelector('[name=pp]').value ? true : false) }] });
+        const pass = okp ? body.querySelector('[name=pp]').value : null;
+        if (!pass) return;
+        toast('ファイルを開いています…');
+        json = await rb.decrypt(json, pass);
+      }
+      const info = rb.inspect(json);
+      const sum = Object.values(info.counts).reduce((a, n) => a + n, 0);
+      const list = Object.entries(rb.SECTIONS).map(([, sec]) => {
+        const items = Object.keys(sec.tables).filter((t) => info.counts[t]).map((t) => `${rb.tableLabel(t)} ${info.counts[t]}件`);
+        return items.length ? `【${sec.label}】${items.join('・')}` : '';
+      }).filter(Boolean);
+      const other = Object.keys(info.counts).filter((t) => !Object.values(rb.SECTIONS).some((s) => t in s.tables) && info.counts[t]);
+      if (other.length) list.push(`【分類なし】${other.map((t) => `${t} ${info.counts[t]}件`).join('・')}`);
+      const ok = await modal({ title: 'REBUILDのデータを取り込む', body: `<p class="muted">${esc(info.exportedAt ? new Date(info.exportedAt).toLocaleString('ja-JP') : '日時不明')} の書き出し（合計${sum}件）を保存します。</p>${list.map((x) => `<p class="small muted" style="margin:4px 0">${esc(x)}</p>`).join('')}`,
+        actions: [{ label: 'キャンセル', value: false }, { label: '取り込む', cls: 'btn-primary', value: true }] });
+      if (!ok) return;
+      const res = await rb.importExport(json);
+      const bad = Object.entries(res.counts).filter(([t, n]) => (res.stored[t] || 0) < n);
+      if (bad.length) toast(`保存件数が合わない表があります：${bad.map(([t]) => rb.tableLabel(t)).join('・')}`, 'err');
+      else toast(`${sum}件を取り込みました（保存後の件数も確認済み）`);
+      rerender(c);
+    } catch (err) { toast(`取り込めません：${err.message}`, 'err'); }
+  };
+  return card;
+}

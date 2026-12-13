@@ -1,4 +1,4 @@
-// 身体進化 — IndexedDB ラッパー
+// 人生再構築（旧 身体進化）— IndexedDB ラッパー。DB名は既存データを引き継ぐため変更しない
 // スキーマ変更は MIGRATIONS に追記するだけ（既存データは壊さない）。
 export const DB_NAME = 'shintai-shinka';
 
@@ -29,9 +29,14 @@ const MIGRATIONS = [
     const p = db.createObjectStore('photos', { keyPath: 'id' });
     p.createIndex('date', 'date', { unique: false });
   },
+  // v4（人生再構築 v0.9.0）：REBUILD から取り込んだ記録（表名＋主キーで1件、中身は変更せずに保存）。既存ストアには触れない。
+  (db) => {
+    const r = db.createObjectStore('rebuild', { keyPath: 'key' });
+    r.createIndex('table', 'table', { unique: false });
+  },
 ];
 export const DB_VERSION = MIGRATIONS.length;
-export const STORES = ['settings', 'weights', 'measurements', 'exercises', 'sessions', 'meals', 'mealTemplates', 'recovery', 'trainerLogs', 'photos'];
+export const STORES = ['settings', 'weights', 'measurements', 'exercises', 'sessions', 'meals', 'mealTemplates', 'recovery', 'trainerLogs', 'photos', 'rebuild'];
 
 let dbPromise;
 export function openDB() {
@@ -112,7 +117,7 @@ export async function exportAll() {
 }
 // マージ方式（同じidは上書き、無いものは残す）
 export async function importAll(json) {
-  if (!json || json.app !== 'shintai-shinka' || !json.data) throw new Error('身体進化のバックアップファイルではありません');
+  if (!json || json.app !== 'shintai-shinka' || !json.data) throw new Error('このアプリ（人生再構築・身体進化）のバックアップファイルではありません');
   const db = await openDB();
   let count = 0;
   await new Promise((resolve, reject) => {
