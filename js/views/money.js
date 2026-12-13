@@ -1,5 +1,5 @@
 // 人生再構築 — お金・資産管理（概要・収支・口座・借入）。記録は REBUILD と同じ表の形で端末に保存
-import { saveRow as putRow, removeRow as deleteRow } from '../rebuild.js';
+import { saveRow as putRow, removeRow as deleteRow, rows } from '../rebuild.js';
 import { loadMoney, accountsAt, loansAt, monthSummary, history, budgetsFor, shiftMonth, yen, man, ACCOUNT_TYPES, LENDER_TYPES, TX_TYPES } from '../money.js';
 import { h, esc, today, jpDate, toast, modal, confirmDialog } from '../util.js';
 import { lineChart, barList } from '../charts.js';
@@ -70,6 +70,9 @@ function summaryTab(body, m, ym) {
   cat.querySelectorAll('.bar-val').forEach((el) => { el.textContent = yen(Number(el.textContent.replace('円', ''))); });
   const hist = history(m, 12);
   const ch = h(`<div class="card span2 full"><h2><span>資産の推移（月末時点）</span></h2><div class="c1"></div><h2 style="margin-top:14px"><span>借入残高の推移</span></h2><div class="c2"></div></div>`);
+  const rc = h('<div class="card span2 full"></div>');
+  g.appendChild(rc);
+  recurringCard(rc, m, ym);
   g.appendChild(ch);
   c2Charts(ch, hist);
   body.appendChild(g);
@@ -332,3 +335,110 @@ export async function moneyHomeData() {
   return { month: monthSummary(m, ym), accounts: accountsAt(m), loans: loansAt(m) };
 }
 export { budgetsFor };
+
+// ---------- 毎月の決まった収支（REBUILD の recurring_items。自動では記録せず、本人が「記録する」を押した分だけ記録する） ----------
+const RC_KINDS = { expense: '支出', income: '収入', transfer: '振替（貯金など）', loan_payment: '借入の返済' };
+const dueIn = (ym, day) => { const [y, mo] = ym.split('-').map(Number); const last = new Date(y, mo, 0).getDate(); return `${ym}-${String(Math.min(day, last)).padStart(2, '0')}`; };
+async function recurringCard(card, m, ym) {
+  const items = (await rows('recurring_items')).filter((r) => !r.archived_at).sort((a, b) => a.day_of_month - b.day_of_month);
+  const done = new Set([...m.tx, ...m.payments].filter((x) => x.recurring_id && x.recurring_month === ym).map((x) => x.recurring_id));
+  const t = today();
+  const list = items.map((r) => ({ r, d: dueIn(ym, r.day_of_month) })).filter(({ r, d }) => d >= r.starts_on && (!r.ends_on || d <= r.ends_on));
+  card.innerHTML = `<h2><span>毎月の決まった収支（${ymLabel(ym)}）</span><button class="btn btn-sm" data-a="new">＋ 追加</button></h2>
+    ${list.length ? '<div class="list"></div>' : `<p class="muted small">${items.length ? 'この月に当てはまる項目はありません。' : '給料・家賃・貯金の振替・返済など、毎月決まった収支を登録しておくと、その日に「記録する」だけで済みます。'}</p>`}
+    <p class="small muted" style="margin:8px 0 0">自動では記録しません。実際に入金・支払いがあったら「記録する」を押してください（金額や日付は変えられます）。</p>`;
+  card.querySelector('[data-a=new]').onclick = () => recurringForm(m, null);
+  const ul = card.querySelector('.list');
+  for (const { r, d } of list) {
+    const st = done.has(r.id) ? ['記録済み', 'badge-real'] : d <= t ? ['確認待ち', 'badge-todo'] : ['予定', ''];
+    const li = h(`<div class="li"><div class="grow" data-a="edit" style="cursor:pointer"><div class="t">${esc(r.label)}　${yen(r.amount)}</div><div class="s">${esc(RC_KINDS[r.kind] || r.kind)}・${jpDate(d)}</div></div>
+      <div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px;flex:0 0 auto"><span class="badge ${st[1]}">${st[0]}</span>${done.has(r.id) ? '' : '<button class="btn btn-sm btn-primary" data-a="rec">記録する</button>'}</div></div>`);
+    li.querySelector('[data-a=edit]').onclick = () => recurringForm(m, r);
+    li.querySelector('[data-a=rec]')?.addEventListener('click', () => confirmRecurring(m, r, ym, d));
+    ul.appendChild(li);
+  }
+}
+
+async function confirmRecurring(m, r, ym, due) {
+  const accs = activeAccounts(m);
+  if (!accs.length) { toast('先に「口座・残高」で口座を追加してください', 'err'); return; }
+  const isLoan = r.kind === 'loan_payment';
+  const body = h(`<div>
+    <p class="small muted" style="margin-top:0">${esc(r.label)}（${esc(RC_KINDS[r.kind] || r.kind)}）を${ymLabel(ym)}分として記録します。</p>
+    <div class="row"><div class="field" style="flex:1"><label>日付</label><input name="date" type="date" value="${esc(due <= today() ? due : today())}"></div><div class="field" style="flex:1"><label>金額（円）</label><input name="amount" inputmode="numeric" value="${r.amount}"></div></div>
+    <div class="field"><label>${r.kind === 'income' ? '入金した口座' : r.kind === 'transfer' ? '移動元の口座' : '支払った口座'}</label><select name="acc">${opts(accs, r.account_id, r.account_id ? '' : '選んでください')}</select></div>
+    ${isLoan ? '<div class="row"><div class="field" style="flex:1"><label>うち元本（任意）</label><input name="pr" inputmode="numeric"></div><div class="field" style="flex:1"><label>うち利息（任意）</label><input name="it" inputmode="numeric"></div></div><p class="small muted">元本・利息が分からなければ空欄のままで大丈夫です（その場合、借入残高は減らしません）。</p>' : ''}
+    <p class="small red form-err" style="display:none"></p></div>`);
+  const err = (msg) => { const e = body.querySelector('.form-err'); e.textContent = msg; e.style.display = ''; return false; };
+  const r2 = await modal({ title: '決まった収支を記録', body, actions: [{ label: 'キャンセル', value: false }, { label: '記録する', cls: 'btn-primary', value: true, onClick: async () => {
+    const v = (n) => body.querySelector(`[name=${n}]`)?.value ?? '';
+    const amount = intOrNull(v('amount'));
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(v('date'))) return err('日付を入れてください');
+    if (!amount || amount <= 0) return err('金額は1円以上の整数で入れてください');
+    if (!v('acc')) return err('口座を選んでください（口座は推測しません）');
+    if (r.kind === 'transfer' && v('acc') === r.to_account_id) return err('移動元と移動先が同じ口座です');
+    const fresh = (await rows(isLoan ? 'loan_payments' : 'money_tx')).some((x) => x.recurring_id === r.id && x.recurring_month === ym);
+    if (fresh) return err('この月の分はもう記録されています');
+    if (isLoan) {
+      const pr = v('pr') === '' ? null : intOrNull(v('pr')), it = v('it') === '' ? null : intOrNull(v('it'));
+      if ((pr !== null || it !== null) && (pr ?? 0) + (it ?? 0) !== amount) return err('元本と利息の合計を金額と同じにしてください');
+      await putRow('loan_payments', { loan_id: r.loan_id, date: v('date'), amount, principal_part: pr, interest_part: it, account_id: v('acc'), recurring_id: r.id, recurring_month: ym, memo: r.label, deleted_at: null, source: 'recurring' });
+    } else {
+      await putRow('money_tx', { date: v('date'), type: r.kind, amount, account_id: v('acc'), to_account_id: r.kind === 'transfer' ? r.to_account_id : null, category_id: r.kind === 'transfer' ? null : r.category_id,
+        recurring_id: r.id, recurring_month: ym, wish_id: null, memo: r.label, deleted_at: null, source: 'recurring' });
+    }
+    return true;
+  } }] });
+  if (r2) { toast('記録しました'); rerender(); }
+}
+
+async function recurringForm(m, ex) {
+  const accs = activeAccounts(m), loans = m.loans.filter((l) => !l.archived_at);
+  const cats = (k) => m.categories.filter((x) => x.kind === k && !x.archived_at);
+  const r = ex || { label: '', kind: 'expense', amount: '', day_of_month: 25, category_id: '', account_id: '', to_account_id: '', loan_id: '', starts_on: today(), ends_on: '' };
+  const body = h(`<div>
+    <div class="field"><label>名前（例：給料、家賃、貯金の振替）</label><input name="label" maxlength="40" value="${esc(r.label)}"></div>
+    <div class="row"><div class="field" style="flex:1"><label>種類</label><select name="kind">${Object.entries(RC_KINDS).map(([k, l]) => `<option value="${k}" ${k === r.kind ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+      <div class="field" style="flex:1"><label>毎月の日（31＝月末）</label><input name="day" type="number" min="1" max="31" inputmode="numeric" value="${r.day_of_month}"></div></div>
+    <div class="field"><label>金額（円）</label><input name="amount" inputmode="numeric" value="${esc(r.amount)}"></div>
+    <div class="field f-cat"><label>カテゴリ</label><select name="cat"></select></div>
+    <div class="field"><label class="l-acc">口座（任意）</label><select name="acc">${opts(accs, r.account_id, '記録するときに選ぶ')}</select></div>
+    <div class="field f-to"><label>移動先の口座</label><select name="to">${opts(accs, r.to_account_id, '選んでください')}</select></div>
+    <div class="field f-loan"><label>返済する借入</label><select name="loan">${opts(loans, r.loan_id, '選んでください')}</select></div>
+    <div class="row"><div class="field" style="flex:1"><label>開始日</label><input name="start" type="date" value="${esc(r.starts_on)}"></div><div class="field" style="flex:1"><label>終了日（任意）</label><input name="end" type="date" value="${esc(r.ends_on || '')}"></div></div>
+    <p class="small red form-err" style="display:none"></p></div>`);
+  const v = (n) => body.querySelector(`[name=${n}]`).value;
+  const sync = () => {
+    const k = v('kind');
+    body.querySelector('.f-cat').style.display = ['expense', 'income'].includes(k) ? '' : 'none';
+    body.querySelector('.f-to').style.display = k === 'transfer' ? '' : 'none';
+    body.querySelector('.f-loan').style.display = k === 'loan_payment' ? '' : 'none';
+    const list = cats(k === 'income' ? 'income' : 'expense');
+    body.querySelector('[name=cat]').innerHTML = opts(list, r.category_id, 'カテゴリを選ぶ');
+  };
+  body.querySelector('[name=kind]').onchange = sync; sync();
+  const err = (msg) => { const e = body.querySelector('.form-err'); e.textContent = msg; e.style.display = ''; return false; };
+  const actions = [{ label: 'キャンセル', value: false }];
+  if (ex) actions.push({ label: 'やめる', cls: 'btn-danger', value: 'del' });
+  actions.push({ label: '保存', cls: 'btn-primary', value: true, onClick: async () => {
+    const k = v('kind'), amount = intOrNull(v('amount')), day = Number(v('day'));
+    if (!v('label').trim()) return err('名前を入れてください');
+    if (!amount || amount <= 0) return err('金額は1円以上の整数で入れてください');
+    if (!(Number.isInteger(day) && day >= 1 && day <= 31)) return err('毎月の日は1〜31で入れてください');
+    if (['expense', 'income'].includes(k) && !v('cat')) return err('カテゴリを選んでください');
+    if (k === 'transfer' && (!v('acc') || !v('to') || v('acc') === v('to'))) return err('振替は移動元と移動先に別々の口座を選んでください');
+    if (k === 'loan_payment' && !v('loan')) return err('返済する借入を選んでください');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(v('start'))) return err('開始日を入れてください');
+    if (v('end') && v('end') < v('start')) return err('終了日は開始日より後にしてください');
+    await putRow('recurring_items', { archived_at: null, ...(ex || {}), label: v('label').trim(), kind: k, amount, day_of_month: day,
+      category_id: ['expense', 'income'].includes(k) ? v('cat') : null, account_id: v('acc') || null, to_account_id: k === 'transfer' ? v('to') : null,
+      loan_id: k === 'loan_payment' ? v('loan') : null, starts_on: v('start'), ends_on: v('end') || null });
+    return true;
+  } });
+  const res = await modal({ title: ex ? '決まった収支を編集' : '決まった収支を追加', body, actions });
+  if (res === 'del') {
+    if (!(await confirmDialog('この項目をやめる', `「${ex.label}」を一覧から外します。これまでに記録した収支は残ります。`, 'やめる'))) return;
+    await putRow('recurring_items', { ...ex, archived_at: new Date().toISOString() }); toast('一覧から外しました'); rerender(); return;
+  }
+  if (res) { toast('保存しました'); rerender(); }
+}
