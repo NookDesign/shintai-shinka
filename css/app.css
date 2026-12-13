@@ -593,3 +593,7 @@ img.brand-logo { display: block; width: 44px; height: 44px; border-radius: 12px;
 .sm-btn.sm-na { color: var(--muted); }
 .sm-list { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin-top: 8px; min-height: 24px; }
 .sm-tag { font-size: 12px; padding: 3px 10px; border-radius: 99px; color: #fff; font-weight: 600; }
+/* 拡大させない（ダブルタップ・入力時のズーム防止。v0.5.3） */
+html, body { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+button, a, [data-r], .chip, .sm-btn, input, select, textarea { touch-action: manipulation; }
+input, select, textarea { font-size: max(16px, 1em); }

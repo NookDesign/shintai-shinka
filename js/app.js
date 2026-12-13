@@ -4,7 +4,7 @@ import { initDefaults, seedPhotos } from './data.js';
 import { getPlan } from './plan.js';
 import { h, esc } from './util.js';
 
-export const APP_VERSION = '0.5.2';
+export const APP_VERSION = '0.5.3';
 
 // status: ready=利用可 / partial=一部 / todo=未実装
 const ROUTES = [
@@ -133,6 +133,8 @@ export async function forceUpdate() {
 // 現在の画面を再描画（データ変更後）
 export const refresh = () => render();
 
+// iPhoneでのピンチ拡大を防ぐ（ダブルタップ拡大は CSS の touch-action: manipulation で防止）
+['gesturestart', 'gesturechange', 'gestureend'].forEach((ev) => document.addEventListener(ev, (e) => e.preventDefault(), { passive: false }));
 document.getElementById('menuBtn').onclick = () => document.body.classList.toggle('menu-open');
 document.getElementById('overlay').onclick = () => document.body.classList.remove('menu-open');
 window.addEventListener('hashchange', render);
