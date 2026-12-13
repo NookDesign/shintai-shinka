@@ -160,7 +160,7 @@ async function renderChat(c) {
       await coachSay([{ text: `この内容を記録に登録するか？\n${pending.map((x) => '・' + x.label).join('\n')}${blockedNotes.length ? `\n\n登録しないもの：\n${blockedNotes.join('\n')}` : ''}` }], { confirm: { status: 'pending', items: pending, q, domain: ext.domain } });
       await save(); busy = false; return;
     }
-    if (blockedNotes.length) await coachSay([{ text: `記録には登録しない：\n${blockedNotes.join('\n')}` }]);
+    if (blockedNotes.length) await coachSay([{ text: `登録するには情報が足りない：\n${blockedNotes.join('\n')}` }]);
     await reply(q);
     await save();
     busy = false;
@@ -192,7 +192,7 @@ async function renderChat(c) {
     b.closest('.msg').outerHTML = bubbleHtml(m);
     let msg;
     if (yes) {
-      try { const done = await saveRecords(m.confirm.items); msg = done.length ? `登録した。\n${done.map((x) => '・' + x).join('\n')}` : '登録できるものがなかった。'; }
+      try { const done = await saveRecords(m.confirm.items); msg = done.length ? `登録した。記録した分だけ判断が正確になる。ちゃんと報告できているのは強みだ。\n${done.map((x) => '・' + x).join('\n')}` : '登録できるものがなかった。'; }
       catch (err) { console.error(err); m.confirm.status = 'pending'; msg = `登録に失敗した（${err.message}）。もう一度押すか、各画面から記録しろ。`; }
     } else msg = '登録しなかった。記録していないことは判断に使わない。';
     await coachSay([{ text: msg }]);

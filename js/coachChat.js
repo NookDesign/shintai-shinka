@@ -10,6 +10,7 @@ import { loadTrainerContext } from './trainerUI.js';
 import { evaluateDay, dayNutrition } from './trainer.js';
 import { getPlan, todayAdvice, isTrainingDay, itemName, weekReport, DOW_JP, REST_TEXT, dowOf } from './plan.js';
 import { getTodayMenu } from './todayMenu.js';
+import { findExercise } from './chatRecords.js';
 
 export const CHAT_KEY = 'coachChat';
 export const CHAT_MAX = 300;
@@ -366,9 +367,85 @@ function ansHelp() {
 }
 
 const UNKNOWN = [
-  B('その質問には答えを持っていない。記録にもQ&A集にもないことを、それらしく作ることはしない。'),
-  B('「質問一覧」で聞けることを確認しろ。それでも分からないことは、開発の相談スレッドで聞け。答えを追加する。'),
+  B('その質問にはまだ答えを持っていない。記録にもルールにもないことを、適当に答えることはしない。'),
+  B('「質問一覧」で聞けることを確認しろ。答えてほしい質問があれば、アプリの改善として答えを追加できる。'),
 ];
+
+// ---------- 励まし（記録された実績からだけ作る。やっていないことは褒めない） ----------
+function seedPick(list, seed) { let x = 0; for (const ch of seed) x = (x * 31 + ch.charCodeAt(0)) >>> 0; return list[x % list.length]; }
+export function cheer(d, kind = '') {
+  const seed = d.t + kind + new Date().getHours();
+  const prs = d.todaySessions.flatMap((s) => s.prs || []);
+  const allDone = d.trainingDay && d.items.length && d.items.every((i) => i.left === 0);
+  const start = d.ctx.profile?.startWeight, lw = d.latestW?.weight;
+  const gain = start != null && lw != null ? lw - start : null;
+  const lines = [];
+  if (prs.length) lines.push(`今日は自己ベストを更新した（${prs[0]}）。結果で証明した。誇っていい。`);
+  if (allDone) lines.push(seedPick(['今日のメニューをやり切った。この1日が積み上がって身体が変わる。よくやった。', '完遂だ。やると決めたことをやった。それが一番強い。', 'メニュー完了。昨日の自分より確実に前にいる。'], seed));
+  else if (d.started && d.trainingDay) lines.push(seedPick(['もう始めている。ここで止めるな。最後のセットが一番効く。', 'ここまでは合格だ。残りをやり切れば今日は勝ちだ。', '始めた時点で半分勝っている。あと少し、押し切れ。'], seed));
+  if (gain != null && gain >= 0.5) lines.push(`開始から${gain >= 0 ? '+' : ''}${gain.toFixed(1)}kg。数字は確実に動いている。続けている証拠だ。`);
+  if (!lines.length) lines.push(seedPick(['70kgは遠くない。今日の1食、1セットが全部そこにつながっている。', 'できる。そのために記録している。やることをやれば身体は必ず応える。', '言い訳より行動。それができる人間だから、ここで聞いている。', 'NO PRESSURE, NO DIAMOND. 圧に耐えた分だけ身体は変わる。'], seed));
+  return B(`💎 ${lines.slice(0, 2).join('\n')}`);
+}
+
+// 「〜やった」（数字なしの実施報告）
+const EX_WORDS = /(ベンチ|プレス|ラットプル|ロー|カール|レイズ|フライ|プレスダウン|スクワット|デッド|懸垂|腕立て|胸|背中|肩|腕|二頭|三頭|筋トレ|トレーニング|ジム)/;
+const DID = /(やった|やってきた|やりました|終わった|おわった|終えた|行ってきた|いってきた|完了|済んだ|すんだ|できた)/;
+// 今日の記録（保存済み＋記録途中）を種目名ごとにまとめる
+function todayByName(d) {
+  const by = new Map();
+  const add = (e) => { const ex = d.ctx.exMap[e.exerciseId]; if (!ex) return; const sets = (e.sets || []).filter((x) => Number(x.reps) > 0); if (!sets.length) return;
+    const g = by.get(ex.name) || { ex, sets: [] }; g.sets.push(...sets.map((x) => ({ weight: Number(x.weight) || 0, reps: Number(x.reps) }))); by.set(ex.name, g); };
+  d.todaySessions.forEach((s) => s.entries.forEach(add));
+  (d.draft?.entries || []).forEach(add);
+  return by;
+}
+const setsText = (sets) => sets.map((x) => `${x.weight ? x.weight + 'kg' : '自重'}×${x.reps}`).join(' / ');
+// 1種目の今日の記録を、前回と比べて評価する（記録された数字だけで）
+function judgeExercise(d, g) {
+  const prev = lastRecord(d.ctx.sessions, g.ex.id, { beforeDate: addDays(d.t, -1) });
+  const topW = Math.max(...g.sets.map((x) => x.weight));
+  const reps = g.sets.reduce((a, x) => a + x.reps, 0);
+  const item = d.items.find((i) => i.name === g.ex.name);
+  const exR = item ? { ...g.ex, repLo: item.repLo, repHi: item.repHi } : g.ex;
+  const sug = suggestNext({ date: d.t, sets: g.sets }, exR, { failureOk: d.plan.intensity !== 'rir' });
+  let verdict;
+  if (!prev) verdict = '初回の記録だ。これが基準になる。次からはこの数字を超えにいく。';
+  else {
+    const pSets = prev.sets.filter((x) => Number(x.reps) > 0);
+    const pW = Math.max(...pSets.map((x) => Number(x.weight) || 0));
+    const pReps = pSets.reduce((a, x) => a + Number(x.reps), 0);
+    const pTopReps = pSets.filter((x) => (Number(x.weight) || 0) === pW).reduce((a, x) => a + Number(x.reps), 0);
+    const tTopReps = g.sets.filter((x) => x.weight === topW).reduce((a, x) => a + x.reps, 0);
+    const pTxt = `前回（${jpDate(prev.date)}）${setsText(pSets.map((x) => ({ weight: Number(x.weight) || 0, reps: Number(x.reps) })))}`;
+    if (topW > pW) verdict = `${pTxt}\n重量が${pW}kg→${topW}kgに上がった。伸びている。`;
+    else if (topW === pW && tTopReps > pTopReps) verdict = `${pTxt}\n同じ${topW}kgで回数が${pTopReps}回→${tTopReps}回に増えた。これも立派な成長だ。`;
+    else if (topW === pW && reps >= pReps) verdict = `${pTxt}\n前回と同じ水準。維持はできている。次は1回でも多く。`;
+    else verdict = `${pTxt}\n前回より下がっている。食事・睡眠・疲労を確認しろ。1回の後退で焦る必要はない、次で取り返す。`;
+  }
+  const left = item ? Math.max(0, item.sets - g.sets.length) : 0;
+  return B(`${g.ex.name}：今日 ${setsText(g.sets)}（${g.sets.length}セット${item ? `／予定${item.sets}セット` : ''}）\n${verdict}${left ? `\nまだ${left}セット残っている。` : ''}${sug ? `\n次回の目安：${sug.text}` : ''}`);
+}
+
+function ansDid(d, text) {
+  const out = [B('やったな。それでいい。')];
+  const by = todayByName(d);
+  const ex = findExercise(text, Object.values(d.ctx.exMap), d.items.map((i) => i.name));
+  if (ex) {
+    const g = by.get(ex.name);
+    if (g) out.push(judgeExercise(d, g));
+    else out.push(B(`ただ、${ex.name}の数字が今日の記録にない。何kgで何回、何セットやった？「${ex.name} 20kg 10回 3セット」のように書けば、ここで登録する。`, { href: '#training', label: '今日の記録を開く' }));
+  } else if (by.size) {
+    for (const g of by.values()) out.push(judgeExercise(d, g));
+  }
+  const ts = trainingStatus(d);
+  if (ts.state === 'partial') out.push(B(`記録上の残り：\n${leftList(ts.left)}`));
+  else if (ts.state === 'todo' && d.trainingDay) out.push(B('記録上はまだ今日のトレーニングが0セットだ。やった内容を書くか、記録画面で入力しろ。', { href: '#training', label: '今日の記録を開く' }));
+  else if (ts.state === 'done') out.push(...ts.out);
+  out.push(cheer(d, 'did'));
+  return out;
+}
+
 
 // fallback：質問の意図が読めない「報告だけ」の発言で、登録した記録の種類（weight/meal/recovery/training）に応じて答える
 const FALLBACK = { weight: 'pace', meal: 'food', recovery: 'more', training: 'more' };
@@ -376,6 +453,7 @@ export const looksLikeQuestion = (text) => /([?？]|べき|いい|どう|何|な
 export async function answer(text, { fallback = null } = {}) {
   // 報告だけの発言（質問の言い方がない）は、登録した記録の種類に合わせて答える
   if (fallback && FALLBACK[fallback] && !looksLikeQuestion(text)) return answerIntent(FALLBACK[fallback]);
+  if (!looksLikeQuestion(text) && DID.test(text)) return ansDid(await loadChatData(), text);
   let det = detect(text);
   if (det.type === 'faq') return det.f.a.map((x) => B(x));
   if (det.type === 'none' && fallback && FALLBACK[fallback]) det = { type: 'intent', id: FALLBACK[fallback] };
@@ -385,17 +463,18 @@ export async function answer(text, { fallback = null } = {}) {
 async function answerIntent(id) {
   if (id === 'help') return ansHelp();
   const d = await loadChatData();
+  const withCheer = (arr) => [...arr, cheer(d, id)];
   switch (id) {
-    case 'more': return ansMore(d);
-    case 'recommend': return ansRecommend(d);
+    case 'more': return withCheer(ansMore(d));
+    case 'recommend': return withCheer(ansRecommend(d));
     case 'menu': return ansMenu(d);
-    case 'weight': return ansWeight(d);
-    case 'rest': return ansRest(d);
+    case 'weight': return withCheer(ansWeight(d));
+    case 'rest': return withCheer(ansRest(d));
     case 'sore': return ansSore(d);
-    case 'food': return nutritionStatus(d);
-    case 'pace': return ansPace(d);
+    case 'food': return withCheer(nutritionStatus(d));
+    case 'pace': return withCheer(await ansPace(d));
     case 'sleep': return ansSleep(d);
-    case 'week': return ansWeek(d);
+    case 'week': return withCheer(ansWeek(d));
     default: return UNKNOWN;
   }
 }
