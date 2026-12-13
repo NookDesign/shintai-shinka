@@ -89,3 +89,36 @@ export async function rows(table, { includeDeleted = false } = {}) {
   });
   return list.map((x) => x.row).filter((r) => includeDeleted || !r.deleted_at);
 }
+
+// 1件を保存（REBUILD と同じ表・同じ列の形で。新規は id を作る）。画面からの追加・編集用
+export async function putRow(table, row) {
+  const now = new Date().toISOString();
+  if (!(PK[table]) && !row.id) row.id = (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2));
+  if (!row.created_at) row.created_at = now;
+  row.updated_at = now;
+  const idb = await db.openDB();
+  await new Promise((resolve, reject) => {
+    const tr = idb.transaction('rebuild', 'readwrite');
+    tr.objectStore('rebuild').put({ key: rowKey(table, row), table, row });
+    tr.oncomplete = resolve; tr.onerror = () => reject(tr.error); tr.onabort = () => reject(tr.error);
+  });
+  window.dispatchEvent(new CustomEvent('db-change', { detail: { store: 'rebuild', table } }));
+  return row;
+}
+// 削除は REBUILD と同じく deleted_at を付けるだけ（記録そのものは残す）。deleted_at 列が無い表は本当に削除
+export async function deleteRow(table, row, { hard = false } = {}) {
+  if (!hard) return putRow(table, { ...row, deleted_at: new Date().toISOString() });
+  const idb = await db.openDB();
+  await new Promise((resolve, reject) => {
+    const tr = idb.transaction('rebuild', 'readwrite');
+    tr.objectStore('rebuild').delete(rowKey(table, row));
+    tr.oncomplete = resolve; tr.onerror = () => reject(tr.error);
+  });
+  window.dispatchEvent(new CustomEvent('db-change', { detail: { store: 'rebuild', table } }));
+}
+// REBUILD の設定値（settings 表、value は文字列）
+export async function rbSetting(key, fallback = null) {
+  const r = (await rows('settings')).find((x) => x.key === key);
+  if (!r) return fallback;
+  try { return JSON.parse(r.value); } catch (_) { return r.value; }
+}
