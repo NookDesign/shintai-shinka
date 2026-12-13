@@ -578,3 +578,4 @@ img.brand-logo { display: block; width: 44px; height: 44px; border-radius: 12px;
 .pe-row .inp { width: 62px; }
 .pe-row > span { padding-bottom: 10px; color: var(--muted); }
 .tbl-wrap { overflow-x: auto; } .tbl-wrap .tbl { min-width: 480px; }
+.menu-pick { margin: 0 0 10px; } .menu-pick .chips { margin-top: 6px; } .menu-pick .chip small { font-size: 10px; opacity: .8; }

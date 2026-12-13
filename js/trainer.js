@@ -280,7 +280,7 @@ function dayText(ctx, r) {
   if (it.protein.status === 'none' && it.kcal.status !== 'none') nones.push('タンパク質');
   if (nones.length) short.push(`${nones.join('・')}が未記録。判定から外している。`);
   const pd = planDayOf(ctx, r.date);
-  if (pd && !tr.trained && r.final && !safety.length) short.push(`今日は計画上「${pd.title}」の日だが未実施。翌日に詰め込まず、次の予定日に予定どおりやる。`);
+  if (pd && !tr.trained && r.final && !safety.length && !menuMoved(ctx, r.date)) short.push(`今日は計画上「${pd.title}」の日だが未実施。翌日に詰め込まず、次の予定日に予定どおりやる。`);
   if (!tr.trained && tr.gap !== null && tr.gap >= r.settings.freqGapDays) short.push(`最後の筋トレから${tr.gap}日空いている（${jpShort(tr.lastBefore)}）。${ctx.plan ? `計画は週${ctx.plan.weeklyTarget}回（最低${ctx.plan.weeklyMin}回）。` : '週2〜3回が最低ライン。'}`);
   if (!tr.trained && tr.gap === null && !ctx.sessions.length) short.push('筋トレの記録がまだない。最初の1回で基準を作る。');
   for (const e of tr.entries) if (e.stall) short.push(`${e.name}が${r.settings.stallCount}回連続で伸びていない（停滞）。`);
@@ -334,6 +334,11 @@ function planDayOf(ctx, date) {
   const P = ctx.plan; if (!P || date < (P.adoptedAt || date)) return null;
   const d = P.days?.[parseDate(date).getDay()];
   return d && !d.rest && (d.items || []).length ? d : null;
+}
+// その曜日のメニューを同じ週の別の日に実施済み（予定の入れ替え）
+function menuMoved(ctx, date) {
+  const dow = parseDate(date).getDay(), ws = weekStart(date), we = addDays(ws, 6);
+  return ctx.sessions.some((s) => s.planDow === dow && s.date >= ws && s.date <= we && (s.entries || []).length);
 }
 const settingsH = (h) => `${h}時間`;
 const jpShort = (s) => { const d = parseDate(s); return `${d.getMonth() + 1}/${d.getDate()}`; };
@@ -414,7 +419,7 @@ export function evaluateWeek(ctx, wkStart) {
   const P = ctx.plan && wkStart >= (ctx.plan.adoptedAt || wkStart) ? ctx.plan : null; // 計画の採用週（途中から開始）は従来の判定
   const pTarget5 = P?.weeklyTarget || null, pMin = P?.weeklyMin || 2;
   // 計画あり：今日以降に残っている予定日（未実施）を足しても最低ラインに届かなければ指摘
-  const remainPlanned = P ? days.filter((d) => d >= todayStr && !ctx.sessionsBy[d]?.length && planDayOf(ctx, d) && !planDayOf(ctx, d).optional).length : 0;
+  const remainPlanned = P ? days.filter((d) => d >= todayStr && !ctx.sessionsBy[d]?.length && planDayOf(ctx, d) && !planDayOf(ctx, d).optional && !menuMoved(ctx, d)).length : 0;
   if (P && trainDays >= pTarget5) good.push(`筋トレ ${trainDays}回。計画の週${pTarget5}回を達成。`);
   else if (P && trainDays >= pMin) good.push(`筋トレ ${trainDays}回（最低ライン週${pMin}回はクリア）。`);
   else if (!P && trainDays >= 2) good.push(`筋トレ ${trainDays}回。`);

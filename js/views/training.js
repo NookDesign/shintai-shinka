@@ -2,7 +2,7 @@ import * as db from '../db.js';
 import { BODY_PARTS, EQUIPMENT, exerciseMap, lastRecord, personalBest, suggestNext, detectPR, entryVolume, sessionVolume, monthlyStats, partFrequency, lastTrainedByPart, epley, repRange, setRpe } from '../data.js';
 import { h, esc, today, addDays, jpDate, num, toast, modal, confirmDialog, daysBetween, weekStart, signed } from '../util.js';
 import { periodChart, barList, barChart } from '../charts.js';
-import { getPlan, savePlan, resetPlan, getPlanLog, planDay, isTrainingDay, itemName, weekReport, frequencyComparison, plannedSetsByPart, todayAdvice, DOW_JP, WEEK_ORDER, FOCUS_PARTS, REST_TEXT, planRules, INTENSITY, dowOf } from '../plan.js';
+import { getPlan, savePlan, resetPlan, getPlanLog, planDay, isTrainingDay, itemName, weekReport, frequencyComparison, plannedSetsByPart, todayAdvice, DOW_JP, WEEK_ORDER, FOCUS_PARTS, REST_TEXT, planRules, INTENSITY, dowOf, menuChoices } from '../plan.js';
 
 export async function renderTraining(c, params = {}) {
   if (params.new || params.edit) return editor(c, params.edit || null, params);
@@ -22,7 +22,7 @@ async function overview(c, params) {
 
   c.appendChild(h(`<div class="page-head"><div><h1>筋トレ</h1><p>重量だけでなく回数の増加も成長として評価します</p></div>
     <div class="row"><a class="btn btn-ghost" href="#training?view=plan">週間メニュー</a><a class="btn btn-ghost" href="#training?view=exercises">種目管理</a><a class="btn btn-primary" href="#training?new=1">＋ トレーニングを記録</a></div></div>`));
-  await planSection(c, sessions, exMap);
+  await planSection(c, sessions, exMap, params);
 
   const monthMin = month.sessions.reduce((a, s) => a + (Number(s.durationMin) || 0), 0);
   const g = h('<div class="grid g3"></div>');
@@ -90,8 +90,9 @@ async function editor(c, editId, params = {}) {
   exMap = await exerciseMap();
   const state = original ? JSON.parse(JSON.stringify(original)) : { date: today(), durationMin: null, note: '', entries: [] };
   // 計画メニューを読み込む（未追加の種目だけ。セットは空欄＝実施した分だけ入力して保存）
-  const loadPlan = (date) => {
-    const pd = planDay(plan, date);
+  const loadPlan = (dow) => {
+    const date = state.date;
+    const pd = plan.days[dow] || { rest: true, items: [] };
     if (!isTrainingDay(pd)) return 0;
     let n = 0;
     for (const it of pd.items) {
@@ -101,10 +102,13 @@ async function editor(c, editId, params = {}) {
       state.entries.push({ exerciseId: it.exerciseId, target: { sets: it.sets, repLo: it.repLo, repHi: it.repHi, rest: it.rest || null, note: it.note || '' }, sets: Array.from({ length: it.sets }, () => ({ weight: w, reps: null, rpe: null })) });
       n++;
     }
-    state.planDow = dowOf(date); state.planTitle = pd.title;
+    state.planDow = dow; state.planTitle = pd.title;
     return n;
   };
-  if (!original && params.plan) loadPlan(state.date);
+  const choices = menuChoices(plan);
+  const pmenu = params.menu != null && params.menu !== '' ? Number(params.menu) : null;
+  let selDow = state.planDow ?? (choices.some((m) => m.dow === pmenu) ? pmenu : dowOf(state.date));
+  if (!original && params.plan && isTrainingDay(plan.days[selDow] || {})) loadPlan(selDow);
 
   c.appendChild(h(`<div class="page-head"><div><h1>${original ? 'トレーニングを編集' : 'トレーニングを記録'}</h1><p>実際に行ったセットだけを記録してください</p></div><a class="btn btn-ghost" href="#training">← 戻る</a></div>`));
   const meta = h(`<div class="card"><div class="row">
@@ -112,13 +116,14 @@ async function editor(c, editId, params = {}) {
     <div class="field"><label>トレーニング時間（分・任意）</label><input type="number" inputmode="numeric" name="dur" placeholder="未入力可" value="${state.durationMin ?? ''}"></div></div>
     <div class="field" style="margin:0"><label>メモ（任意）</label><input name="note" value="${esc(state.note || '')}" placeholder="例 調子良い・肩に違和感"></div></div>`);
   c.appendChild(meta);
-  const planBar = h(`<div class="card section-gap plan-bar"><div class="row" style="align-items:center"><div class="grow small"></div><button class="btn btn-sm" data-a="lp">計画メニューを読み込む</button></div></div>`);
+  const planBar = h(`<div class="card section-gap plan-bar"><div class="grow small"></div><div class="row section-gap" style="align-items:center;margin-bottom:0"><select class="inp" name="menu" style="flex:1 1 160px">${choices.map((m) => `<option value="${m.dow}">${esc(m.title)}（${DOW_JP[m.dow]}）</option>`).join('')}</select><button class="btn btn-sm" data-a="lp">このメニューを読み込む</button></div></div>`);
+  const menuSel = planBar.querySelector('[name=menu]');
+  if (choices.some((m) => m.dow === selDow)) menuSel.value = String(selDow);
   const drawPlanBar = () => {
     const pd = planDay(plan, state.date);
-    planBar.querySelector('.grow').innerHTML = `${DOW_JP[dowOf(state.date)]}曜日の計画：<b>${esc(pd.title)}</b>${pd.optional ? '（週4なら休み可）' : ''}・強度：${esc((INTENSITY[plan.intensity] || INTENSITY.rir).label)}`;
-    planBar.querySelector('[data-a=lp]').style.display = isTrainingDay(pd) ? '' : 'none';
+    planBar.querySelector('.grow').innerHTML = `${DOW_JP[dowOf(state.date)]}曜日の予定：<b>${esc(pd.title)}</b>${pd.optional ? '（週4なら休み可）' : ''}${state.planTitle && state.planTitle !== pd.title ? `・今回のメニュー：<b class="blue">${esc(state.planTitle)}</b>` : ''}・強度：${esc((INTENSITY[plan.intensity] || INTENSITY.rir).label)}<br><span class="muted">予定どおりできない日は、別のメニューを選んで読み込めます。</span>`;
   };
-  planBar.querySelector('[data-a=lp]').onclick = () => { const n = loadPlan(state.date); toast(n ? `${n}種目を読み込みました。実施したセットだけ入力してください` : '追加する種目はありません'); draw(); };
+  planBar.querySelector('[data-a=lp]').onclick = () => { const n = loadPlan(Number(menuSel.value)); drawPlanBar(); toast(n ? `${n}種目を読み込みました。実施したセットだけ入力してください` : '追加する種目はありません'); draw(); };
   drawPlanBar();
   c.appendChild(planBar);
   const list = h('<div class="section-gap"></div>');
@@ -188,7 +193,7 @@ async function editor(c, editId, params = {}) {
     for (const e of state.entries) for (const s of e.sets) if (s.rpe != null && (s.rpe < 1 || s.rpe > 10)) return toast('RPEは1〜10で入力してください', 'err');
     const entries = state.entries.map((e) => ({ ...e, ...(e.target ? { target: { sets: e.target.sets, repLo: e.target.repLo, repHi: e.target.repHi } } : {}), sets: e.sets.filter((s) => Number(s.reps) > 0).map((s) => (s.rpe != null ? { weight: Number(s.weight) || 0, reps: Number(s.reps), rpe: Number(s.rpe) } : { weight: Number(s.weight) || 0, reps: Number(s.reps) })) })).filter((e) => e.sets.length);
     if (!entries.length) return toast('回数が入力されたセットがありません', 'err');
-    if (state.planDow == null || state.planDow !== dowOf(state.date)) { delete state.planDow; delete state.planTitle; }
+    if (state.planDow == null) { delete state.planDow; delete state.planTitle; }
     const prs = entries.flatMap((e) => detectPR(sessions, e, original?.id).map((p) => `${exMap[e.exerciseId]?.name}：${p}`));
     await db.put('sessions', { ...state, entries });
     if (prs.length) toast(`🏆 自己ベスト更新！ ${prs.join(' / ')}`, 'pr'); else toast('トレーニングを保存しました');
@@ -266,16 +271,19 @@ async function exerciseManager(c) {
 }
 
 // ================= 筋肥大トレーニング計画（今日のメニュー・今週・部位別セット数・週回数） =================
-const STATUS_TXT = { done: ['済', 'green'], today: ['今日', 'blue'], future: ['予定', 'muted'], rest: ['休息', 'muted'], skipOpt: ['休み（週4可）', 'muted'], missed: ['未実施', 'warn'], pre: ['計画前', 'muted'] };
+const STATUS_TXT = { done: ['済', 'green'], today: ['今日', 'blue'], future: ['予定', 'muted'], rest: ['休息', 'muted'], skipOpt: ['休み（週4可）', 'muted'], missed: ['未実施', 'warn'], pre: ['計画前', 'muted'], moved: ['別の日に実施', 'muted'] };
 const itemLine = (i, exMap) => `<div class="li plan-item"><div class="grow"><div class="t">${esc(itemName(i, exMap))}</div><div class="s">${i.sets}セット × ${i.repLo}〜${i.repHi}回${i.rest ? `・${REST_TEXT[i.rest] || ''}` : ''}${i.startWeight ? `・基準 ${i.startWeight}kg` : ''}</div>${i.note ? `<div class="s plan-note">${esc(i.note)}</div>` : ''}</div></div>`;
 
-async function planSection(c, sessions, exMap) {
+async function planSection(c, sessions, exMap, params = {}) {
   const plan = await getPlan();
   exMap = await exerciseMap(); // 計画で追加された種目を含める
   const t = today();
   const rec = (await db.getByDate('recovery', t))[0] || null;
   const weights = await db.getAll('weights');
-  const adv = todayAdvice(plan, t, { rec, sessions, exMap, latestWeight: weights[weights.length - 1]?.weight ?? null });
+  const menuDow = params.menu != null && params.menu !== '' && isTrainingDay(plan.days[Number(params.menu)] || {}) ? Number(params.menu) : null;
+  const adv = todayAdvice(plan, t, { rec, sessions, exMap, latestWeight: weights[weights.length - 1]?.weight ?? null, menuDow });
+  const sched = dowOf(t), selDow = menuDow ?? sched;
+  const recHref = `#training?new=1&plan=1&menu=${selDow}`;
   const p = adv.plan;
   const doneToday = sessions.some((s) => s.date === t && (s.entries || []).length);
   const wk = weekReport(plan, sessions, exMap, weekStart(t), t);
@@ -284,11 +292,13 @@ async function planSection(c, sessions, exMap) {
   // 今日のメニュー
   const levelBadge = adv.level === 'rest' ? '<span class="badge">休息</span>' : adv.level === 'lighten' ? '<span class="badge badge-est">軽減を提案</span>' : '';
   const today_ = h(`<div class="card"><h2><span>今日のメニュー｜${DOW_JP[dowOf(t)]}曜日</span>${levelBadge}</h2>
+    <div class="menu-pick"><span class="small muted">今日やるメニュー：</span><div class="chips">${menuChoices(plan).map((m) => `<button type="button" class="chip ${m.dow === selDow ? 'active' : ''}" data-m="${m.dow}">${esc(m.title)}${m.dow === sched ? '<small>（予定）</small>' : ''}</button>`).join('')}</div></div>
     <div class="plan-title">${esc(p.title)}</div><p class="small muted" style="margin:2px 0 8px">${esc(p.purpose || '')}</p>
     ${adv.notes.length ? `<div class="plan-advice">${adv.notes.map((n) => `<p>${esc(n)}</p>`).join('')}</div>` : ''}
     ${!adv.recorded ? '<p class="small muted" style="margin:6px 0">今日の睡眠・体調が未記録。記録すると疲労・筋肉痛を判断に使います。</p>' : ''}
     <div class="list">${(p.items || []).map((i) => itemLine(i, exMap)).join('')}</div>
-    ${isTrainingDay(p) ? `<div class="row section-gap">${doneToday ? '<span class="small green" style="align-self:center">✓ 今日の記録あり</span><a class="btn btn-sm" href="#training?new=1&plan=1">追加で記録</a>' : '<a class="btn btn-primary btn-block" href="#training?new=1&plan=1">このメニューで記録する</a>'}</div>` : ''}</div>`);
+    ${isTrainingDay(p) ? `<div class="row section-gap">${doneToday ? `<span class="small green" style="align-self:center">✓ 今日の記録あり</span><a class="btn btn-sm" href="${recHref}">追加で記録</a>` : `<a class="btn btn-primary btn-block" href="${recHref}">このメニューで記録する</a>`}</div>` : ''}</div>`);
+  today_.querySelectorAll('[data-m]').forEach((b) => { b.onclick = () => { location.hash = Number(b.dataset.m) === sched ? '#training' : `#training?menu=${b.dataset.m}`; }; });
   g.appendChild(today_);
 
   // 今週のプラン
@@ -298,7 +308,7 @@ async function planSection(c, sessions, exMap) {
   const week = h(`<div class="card"><h2><span>今週のプラン</span><span class="small"><b class="${wk.count >= min ? 'green' : ''}">${wk.count}</b> / ${target}回</span></h2>
     <div class="progress"><div style="width:${Math.min(100, (wk.count / target) * 100)}%"></div></div>
     <p class="small" style="margin:8px 0">${verdict}</p>
-    <div class="week-plan">${wk.days.map((d) => { const [lbl, cls] = STATUS_TXT[d.status]; return `<div class="kv ${d.date === t ? 'wp-today' : ''}"><span>${DOW_JP[dowOf(d.date)]}　${esc(d.plan.title)}${d.plan.optional ? ' <span class="badge">週4なら休み可</span>' : ''}</span><span class="${cls}">${lbl}</span></div>`; }).join('')}</div>
+    <div class="week-plan">${wk.days.map((d) => { const [lbl0, cls] = STATUS_TXT[d.status]; const lbl = d.status === 'done' && d.menu && d.menu !== d.plan.title ? `済（${d.menu}）` : lbl0; return `<div class="kv ${d.date === t ? 'wp-today' : ''}"><span>${DOW_JP[dowOf(d.date)]}　${esc(d.plan.title)}${d.plan.optional ? ' <span class="badge">週4なら休み可</span>' : ''}</span><span class="${cls}">${lbl}</span></div>`; }).join('')}</div>
     <p class="small muted" style="margin:6px 0 0">週${target}回が目標、週${min}回でも可。<a href="#training?view=plan">メニュー全体・ルール →</a></p></div>`);
   g.appendChild(week);
   c.appendChild(g);

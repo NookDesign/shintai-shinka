@@ -125,6 +125,10 @@ async function addPlanLog(text) { const l = await getPlanLog(); l.push({ at: new
 export const dowOf = (date) => parseDate(date).getDay();
 export const planDay = (plan, date) => plan?.days?.[dowOf(date)] || { rest: true, title: '休息', items: [] };
 export const isTrainingDay = (d) => !d.rest && (d.items || []).length > 0;
+// 選べるメニュー（休息日以外。月→日の順）
+export const menuChoices = (plan) => WEEK_ORDER.filter((d) => isTrainingDay(plan.days[d] || {})).map((d) => ({ dow: d, ...plan.days[d] }));
+// その週のうちに、そのメニュー（曜日）が別の日に実施済みか
+export const menuDoneInWeek = (sessions, date, dow) => { const ws = weekStart(date), we = addDays(ws, 6); return sessions.some((s) => s.planDow === dow && s.date >= ws && s.date <= we && (s.entries || []).length); };
 export const itemName = (item, exMap) => exMap?.[item.exerciseId]?.name || item.name;
 
 // ---- 部位別セット数（直接＝1、複合種目による間接刺激＝0.5で換算） ----
@@ -169,13 +173,15 @@ export function weekReport(plan, sessions, exMap, wkStart, t = today()) {
     const p = planDay(plan, date);
     const ss = inWeek.filter((s) => s.date === date);
     const trained = ss.length > 0;
-    const status = trained ? 'done' : date < (plan.adoptedAt || date) ? 'pre' : date > t ? 'future' : date === t ? (isTrainingDay(p) ? 'today' : 'rest') : !isTrainingDay(p) ? 'rest' : p.optional ? 'skipOpt' : 'missed';
-    return { date, plan: p, trained, status };
+    const menu = ss.find((s) => s.planTitle)?.planTitle || null;
+    const moved = !trained && isTrainingDay(p) && menuDoneInWeek(sessions, date, dowOf(date));
+    const status = trained ? 'done' : date < (plan.adoptedAt || date) ? 'pre' : moved ? 'moved' : date > t ? 'future' : date === t ? (isTrainingDay(p) ? 'today' : 'rest') : !isTrainingDay(p) ? 'rest' : p.optional ? 'skipOpt' : 'missed';
+    return { date, plan: p, trained, status, menu };
   });
   const count = days.filter((d) => d.trained).length;
   const vol = inWeek.reduce((a, s) => a + (s.entries || []).reduce((b, e) => b + (e.sets || []).reduce((c2, x) => c2 + (Number(x.weight) || 0) * (Number(x.reps) || 0), 0), 0), 0);
   const startsMid = plan.adoptedAt > dates[0] && plan.adoptedAt <= dates[6];
-  const remaining = days.filter((d) => d.date >= t && !d.trained && isTrainingDay(d.plan)).length;
+  const remaining = days.filter((d) => d.date >= t && !d.trained && isTrainingDay(d.plan) && d.status !== 'moved').length;
   return { wkStart, dates, days, count, sets: setsByPart(inWeek, exMap), volume: vol, remaining, startsMid, done: dates[6] < t };
 }
 
@@ -197,11 +203,13 @@ export function frequencyComparison(plan, sessions, exMap, weights, t = today())
 
 // ---- 今日の判断（休息・疲労管理） ----
 // rec: 今日の回復記録、recPrev: 前日の回復記録、yesterdayReport: 昨日の状態
-export function todayAdvice(plan, date, { rec = null, sessions = [], exMap = {}, latestWeight = null } = {}) {
-  const p = planDay(plan, date);
+export function todayAdvice(plan, date, { rec = null, sessions = [], exMap = {}, latestWeight = null, menuDow = null } = {}) {
+  const scheduled = planDay(plan, date);
+  const p = menuDow != null && plan.days[menuDow] ? plan.days[menuDow] : scheduled;
   const notes = [];
   const parts = [...new Set((p.items || []).map((i) => exMap[i.exerciseId]?.part || i.part))];
   let level = 'go'; // go / lighten / rest
+  if (p !== scheduled && isTrainingDay(p)) notes.push(`今日の予定「${scheduled.title}」を「${p.title}」に変更。同じ部位を連日やっていないか、部位別の最終トレーニングを確認。`);
   if (!isTrainingDay(p)) { level = 'rest'; notes.push(`今日は休息日（${p.purpose || '回復を優先'}）。休むのも計画のうち。`); }
   if (rec) {
     if (rec.sick || rec.condition === 1) { level = 'rest'; notes.push('体調不良の記録あり。今日は休む。'); }
@@ -214,7 +222,7 @@ export function todayAdvice(plan, date, { rec = null, sessions = [], exMap = {},
   }
   // 昨日が予定日で未実施でも、今日に詰め込まない
   const y = addDays(date, -1), yp = planDay(plan, y);
-  if (y >= (plan.adoptedAt || y) && isTrainingDay(yp) && !yp.optional && !sessions.some((s) => s.date === y && (s.entries || []).length)) {
+  if (y >= (plan.adoptedAt || y) && isTrainingDay(yp) && !yp.optional && !sessions.some((s) => s.date === y && (s.entries || []).length) && !menuDoneInWeek(sessions, y, dowOf(y))) {
     notes.push(`昨日（${DOW_JP[dowOf(y)]}）の「${yp.title}」は未実施。今日に詰め込まない。${isTrainingDay(p) ? `今日は予定どおり「${p.title}」。` : ''}`);
   }
   if (p.optional && isTrainingDay(p)) notes.push('土曜は追加メニュー。週4回の週は休みにしてよい。');
