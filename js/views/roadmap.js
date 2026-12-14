@@ -8,11 +8,11 @@ const STAGE = (i, ph) => (ph.final ? '最終目標' : `第${i + 1}段階`);
 // オリジナルの段階イラスト（外部画像を使わない）
 const ART = {
   // 各イラストは輪郭にネオングリーンの縁取り
-  p1: `<circle cx="60" cy="68" r="26" fill="url(#m)" stroke="#2a3a2f"/><path d="M44 50c0-14 32-14 32 0" fill="none" stroke="#3b4b40" stroke-width="7" stroke-linecap="round"/><ellipse cx="52" cy="60" rx="7" ry="4" fill="#ffffff22"/>`,
-  p2: `<rect x="22" y="56" width="76" height="8" rx="4" fill="#4b5a50"/><rect x="18" y="40" width="12" height="40" rx="4" fill="url(#m)" stroke="#2a3a2f"/><rect x="90" y="40" width="12" height="40" rx="4" fill="url(#m)" stroke="#2a3a2f"/><rect x="30" y="46" width="8" height="28" rx="3" fill="#2f3d34"/><rect x="82" y="46" width="8" height="28" rx="3" fill="#2f3d34"/>`,
-  p3: `<rect x="8" y="58" width="104" height="5" rx="2.5" fill="#56645b"/><rect x="14" y="36" width="9" height="50" rx="3" fill="url(#m)"/><rect x="25" y="42" width="7" height="38" rx="3" fill="#2f3d34"/><rect x="97" y="36" width="9" height="50" rx="3" fill="url(#m)"/><rect x="88" y="42" width="7" height="38" rx="3" fill="#2f3d34"/><path d="M40 96h40" stroke="#39ff8855" stroke-width="2"/>`,
-  p4: `<path d="M6 96 44 46l16 18 14-26 40 58z" fill="url(#m)" stroke="#2a3a2f"/><path d="M74 38 66 54l8-4 6 6z" fill="#e8fff0cc"/><circle cx="92" cy="28" r="8" fill="#39ff8833"/>`,
-  p5: `<path d="M40 100V22" stroke="#9aa59e" stroke-width="3"/><g transform="translate(42 24)">${[0, 1, 2, 3].map((r) => [0, 1, 2, 3, 4].map((c) => ((r + c) % 2 ? '' : `<rect x="${c * 9}" y="${r * 8}" width="9" height="8" fill="#e8ece9"/>`)).join('')).join('')}<rect width="45" height="32" fill="none" stroke="#e8ece966"/></g>`,
+  p1: `<circle cx="60" cy="68" r="26" fill="url(#m)" stroke="#1c3a3f"/><path d="M44 50c0-14 32-14 32 0" fill="none" stroke="#3c6c70" stroke-width="7" stroke-linecap="round"/><ellipse cx="52" cy="60" rx="7" ry="4" fill="#ffffff22"/>`,
+  p2: `<rect x="22" y="56" width="76" height="8" rx="4" fill="#3c6c70"/><rect x="18" y="40" width="12" height="40" rx="4" fill="url(#m)" stroke="#1c3a3f"/><rect x="90" y="40" width="12" height="40" rx="4" fill="url(#m)" stroke="#1c3a3f"/><rect x="30" y="46" width="8" height="28" rx="3" fill="#1c3a3f"/><rect x="82" y="46" width="8" height="28" rx="3" fill="#1c3a3f"/>`,
+  p3: `<rect x="8" y="58" width="104" height="5" rx="2.5" fill="#3c6c70"/><rect x="14" y="36" width="9" height="50" rx="3" fill="url(#m)"/><rect x="25" y="42" width="7" height="38" rx="3" fill="#1c3a3f"/><rect x="97" y="36" width="9" height="50" rx="3" fill="url(#m)"/><rect x="88" y="42" width="7" height="38" rx="3" fill="#1c3a3f"/><path d="M40 96h40" stroke="#39ff8855" stroke-width="2"/>`,
+  p4: `<path d="M6 96 44 46l16 18 14-26 40 58z" fill="url(#m)" stroke="#1c3a3f"/><path d="M74 38 66 54l8-4 6 6z" fill="#e6fffecc"/><circle cx="92" cy="28" r="8" fill="#9cd8d433"/>`,
+  p5: `<path d="M40 100V22" stroke="#90c4c4" stroke-width="3"/><g transform="translate(42 24)">${[0, 1, 2, 3].map((r) => [0, 1, 2, 3, 4].map((c) => ((r + c) % 2 ? '' : `<rect x="${c * 9}" y="${r * 8}" width="9" height="8" fill="#ffffff"/>`)).join('')).join('')}<rect width="45" height="32" fill="none" stroke="#e8ece966"/></g>`,
 };
 // 既定の段階写真（本人提供の参考画像から切り抜き）。無い場合はイラスト
 const DEFAULT_PHOTO = { p1: 'images/roadmap/p1.jpg', p2: 'images/roadmap/p2.jpg', p3: 'images/roadmap/p3.jpg', p4: 'images/roadmap/p4.jpg', p5: 'images/roadmap/p5.jpg' };
@@ -22,8 +22,8 @@ function artSvg(id) {
 }
 function artIllust(id) {
   return `<svg viewBox="0 0 120 110" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><defs>
-    <radialGradient id="g" cx="50%" cy="45%" r="65%"><stop offset="0" stop-color="#2f9a5c"/><stop offset=".5" stop-color="#103a22"/><stop offset="1" stop-color="#050806"/></radialGradient>
-    <linearGradient id="m" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6d7d73"/><stop offset="1" stop-color="#18211c"/></linearGradient></defs>
+    <radialGradient id="g" cx="50%" cy="45%" r="65%"><stop offset="0" stop-color="#449490"/><stop offset=".5" stop-color="#102c30"/><stop offset="1" stop-color="#08181c"/></radialGradient>
+    <linearGradient id="m" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3c6c70"/><stop offset="1" stop-color="#0c2024"/></linearGradient></defs>
     <rect width="120" height="110" fill="url(#g)"/><g stroke="#39ff8877" stroke-width="1">${ART[id] || ART.p1}</g></svg>`;
 }
 

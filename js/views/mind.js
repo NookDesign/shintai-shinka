@@ -12,10 +12,12 @@ const TABS = [['summary', '概要'], ['review', '振り返り'], ['learn', '学�
 
 // REBUILD の初期の分野（domains 表を取り込んでいればそちらを使う）
 const DEFAULT_DOMAINS = [
-  { code: 'BODY', name: '身体', color: '#4FA37A', sort: 1 }, { code: 'BUSINESS', name: '事業', color: '#6B9BE8', sort: 2 },
-  { code: 'LIFE', name: '人生', color: '#C9A227', sort: 3 }, { code: 'MIND', name: '精神', color: '#A595D6', sort: 4 },
-  { code: 'MONEY', name: 'お金', color: '#3FA7A0', sort: 5 }, { code: 'TIME', name: '時間', color: '#D9805E', sort: 6 },
+  { code: 'BODY', name: '身体', color: '#9cd8d4', sort: 1 }, { code: 'BUSINESS', name: '事業', color: '#84c0bc', sort: 2 },
+  { code: 'LIFE', name: '人生', color: '#ffffff', sort: 3 }, { code: 'MIND', name: '精神', color: '#90c4c4', sort: 4 },
+  { code: 'MONEY', name: 'お金', color: '#449490', sort: 5 }, { code: 'TIME', name: '時間', color: '#5c8484', sort: 6 },
 ];
+// 表示色はアプリの配色（ネオングラス）に統一。取り込んだ分野の色データは変更しない
+const domColor = (d) => (DEFAULT_DOMAINS.find((x) => x.code === d.code) || { color: '#90c4c4' }).color;
 const KIND = { book: '本', video: '動画', article: '記事', seminar: 'セミナー', other: 'その他' };
 const PERIOD = { day: '日', week: '週', month: '月' };
 const REVIEW_FIELDS = [['did', 'やったこと・業務'], ['results', '振り返り・成果'], ['issues', '課題・反省'], ['improvements', '改善点'], ['next_goals', '次の目標']];
@@ -29,22 +31,22 @@ function ensureStyle() {
   s.textContent = `
   .mind-txt { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; line-height: 1.6; }
   .mind-sec { margin-top: 8px; } .mind-sec b { display: block; font-size: 12px; color: var(--muted); font-weight: 600; margin-bottom: 2px; }
-  .mind-item { padding: 12px 0; border-bottom: 1px solid rgba(51,65,85,.6); } .mind-item:last-child { border-bottom: 0; }
+  .mind-item { padding: 12px 0; border-bottom: 1px solid rgba(156,216,212,0.15); } .mind-item:last-child { border-bottom: 0; }
   .mind-item .hd { display: flex; align-items: flex-start; gap: 8px; } .mind-item .hd .grow { flex: 1; min-width: 0; }
   .mind-item .hd .t { font-weight: 700; overflow-wrap: anywhere; } .mind-item .hd .s { color: var(--muted); font-size: 13px; }
   .mind-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; vertical-align: 1px; }
   .mind-scores { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
   a.btn { text-decoration: none; }
-  .mind-scores > span { font-size: 12px; border: 1px solid var(--border); border-radius: 99px; padding: 3px 9px; background: #0F172A; }
+  .mind-scores > span { font-size: 12px; border: 1px solid var(--border); border-radius: 99px; padding: 3px 9px; background: #08181c; }
   .mind-raw summary { cursor: pointer; font-size: 13px; color: var(--muted); padding: 6px 0; }
   .mind-score-row { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; } .mind-score-row .lbl { flex: 0 0 52px; font-size: 13px; }
   .mind-score-row .seg { flex: 1; display: grid; grid-template-columns: repeat(6, 1fr); }
   .mind-score-row .seg button { padding: 7px 0; }
   .field textarea { min-height: 76px; resize: vertical; line-height: 1.5; }
   .mind-habit .wk { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; margin-top: 8px; }
-  .mind-habit .wk i { display: block; height: 26px; border-radius: 7px; background: #0F172A; border: 1px solid var(--border); font-style: normal; font-size: 11px; text-align: center; line-height: 24px; color: var(--muted); }
-  .mind-habit .wk i.done { background: rgba(52,211,153,.22); border-color: rgba(52,211,153,.6); color: var(--green); }
-  .mind-habit .wk i.skip { background: rgba(148,163,184,.12); }
+  .mind-habit .wk i { display: block; height: 26px; border-radius: 7px; background: #08181c; border: 1px solid var(--border); font-style: normal; font-size: 11px; text-align: center; line-height: 24px; color: var(--muted); }
+  .mind-habit .wk i.done { background: rgba(156,216,212,.22); border-color: rgba(156,216,212,.6); color: var(--green); }
+  .mind-habit .wk i.skip { background: rgba(144,196,196,.12); }
   .mind-habit .wk i.off { opacity: .35; }
   `;
   document.head.appendChild(s);
@@ -74,7 +76,7 @@ async function loadAll() {
   };
 }
 const domName = (doms, code) => (doms.find((d) => d.code === code) || {}).name || code || '';
-const domDot = (doms, code) => { const d = doms.find((x) => x.code === code); return d ? `<span class="mind-dot" style="background:${esc(d.color)}"></span>${esc(d.name)}` : ''; };
+const domDot = (doms, code) => { const d = doms.find((x) => x.code === code); return d ? `<span class="mind-dot" style="background:${domColor(d)}"></span>${esc(d.name)}` : ''; };
 const periodLabel = (r) => r.period_type === 'week' ? `${jpDate(r.period_start)}〜の週` : r.period_type === 'month' ? `${parseDate(r.period_start).getFullYear()}年${parseDate(r.period_start).getMonth() + 1}月` : jpDate(r.period_start);
 const sourceLabel = (s) => (s === 'report' ? '日報から' : s === 'import' || s === 'json' ? '取り込み' : '');
 const minutesLabel = (m) => (m >= 60 ? `${Math.floor(m / 60)}時間${m % 60 ? (m % 60) + '分' : ''}` : `${m}分`);
@@ -208,7 +210,7 @@ async function reviewForm(d, existing = null, defType = 'day') {
     <div class="field"><label>日付（週は月曜・月は1日に合わせます）</label><input type="date" name="period_start" value="${esc(r.period_start)}" max="${today()}"></div></div>
     ${REVIEW_FIELDS.map(([k, l]) => `<div class="field"><label>${l}</label><textarea name="${k}" rows="3">${esc(r[k] || '')}</textarea></div>`).join('')}
     <div class="field"><label>分野ごとの自己評価（1〜5、任意）</label></div>
-    <div class="scores">${d.doms.map((dm) => `<div class="mind-score-row"><span class="lbl"><span class="mind-dot" style="background:${esc(dm.color)}"></span>${esc(dm.name)}</span>
+    <div class="scores">${d.doms.map((dm) => `<div class="mind-score-row"><span class="lbl"><span class="mind-dot" style="background:${domColor(dm)}"></span>${esc(dm.name)}</span>
       <div class="seg" data-dom="${esc(dm.code)}">${['—', 1, 2, 3, 4, 5].map((v, i) => `<button type="button" data-v="${i}" class="${(sc[dm.code]?.self_score || 0) === i ? 'active' : ''}">${v}</button>`).join('')}</div>
       <input type="hidden" name="score_${esc(dm.code)}" value="${sc[dm.code]?.self_score || ''}"></div>`).join('')}</div>
     <p class="small muted">書いたことだけを保存します。空欄の項目は「未記入」のままです。</p>

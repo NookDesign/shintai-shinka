@@ -9,10 +9,10 @@ import * as rb from './rebuild.js';
 import { weekStart } from './util.js';
 
 export const DOMAINS = [
-  ['LIFE', '人生', '#C9A227'], ['BODY', '身体', '#4FA37A'], ['BUSINESS', '事業', '#6B9BE8'],
-  ['MONEY', 'お金', '#3FA7A0'], ['MIND', '思考・自己成長', '#A595D6'], ['TIME', '時間', '#D9805E'],
+  ['LIFE', '人生', '#ffffff'], ['BODY', '身体', '#9cd8d4'], ['BUSINESS', '事業', '#84c0bc'],
+  ['MONEY', 'お金', '#449490'], ['MIND', '思考・自己成長', '#90c4c4'], ['TIME', '時間', '#5c8484'],
 ];
-export const domainOf = (code) => DOMAINS.find((d) => d[0] === code) || [code || '—', code || '—', '#94A3B8'];
+export const domainOf = (code) => DOMAINS.find((d) => d[0] === code) || [code || '—', code || '—', '#90c4c4'];
 
 export const LIFE_TEXTS = [
   ['life.vision', '人生ビジョン', 'どんな人生を送りたいか。5年後・10年後に、どこで・誰と・何をしているか。'],

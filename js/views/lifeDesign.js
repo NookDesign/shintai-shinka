@@ -33,7 +33,7 @@ function ensureStyle() {
   s.id = 'ld-style';
   s.textContent = `
 .ld-text { white-space: pre-wrap; line-height: 1.75; margin: 0; overflow-wrap: anywhere; }
-.ld-item { border-top: 1px solid rgba(51,65,85,.6); padding: 14px 0; }
+.ld-item { border-top: 1px solid rgba(156,216,212,0.15); padding: 14px 0; }
 .ld-item:first-of-type { border-top: 0; padding-top: 4px; }
 .ld-item .t { font-weight: 700; font-size: 16px; overflow-wrap: anywhere; }
 .ld-meta { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 6px; font-size: 13px; color: var(--muted); }
@@ -48,7 +48,7 @@ function ensureStyle() {
 .ld-cond.done span b { text-decoration: line-through; font-weight: 400; }
 .ld-near .li { color: inherit; text-decoration: none; }
 .ld-hz { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
-.ld-hz > div { background: #0F172A; border: 1px solid var(--border); border-radius: 12px; padding: 12px; min-width: 0; }
+.ld-hz > div { background: #08181c; border: 1px solid var(--border); border-radius: 12px; padding: 12px; min-width: 0; }
 .ld-hz .l { font-size: 12px; color: var(--muted); }
 .ld-hz .v { font-size: 24px; font-weight: 800; font-variant-numeric: tabular-nums; }
 .ld-hz .v small { font-size: 12px; color: var(--muted); font-weight: 600; margin-left: 2px; }

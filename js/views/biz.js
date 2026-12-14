@@ -186,7 +186,7 @@ async function saleEntry(ctx) {
   if (!stock.length) return txForm(ctx, null, 'sales_unlinked');
   const body = h(`<div><p class="muted small" style="margin-top:0">売れた商品を選んでください。在庫に無い売上は「商品以外の売上」で記録します。</p>
     <div class="field"><input class="inp" placeholder="商品名・ブランドで検索" data-q></div>
-    <div class="list" style="max-height:46vh;overflow:auto">${stock.map((i) => `<button type="button" class="li" data-id="${esc(i.id)}" style="background:none;border:0;border-bottom:1px solid rgba(51,65,85,.6);text-align:left;width:100%;color:inherit;cursor:pointer"><div class="grow"><div class="t">${esc(i.name)}</div><div class="s">${esc(STATUS_JP[i.status])}・仕入 ${yen(costOf(i))}${i.brand ? `・${esc(i.brand)}` : ''}</div></div><span class="v">${i.planned_price != null ? yen(i.planned_price) : ''}</span></button>`).join('')}</div></div>`);
+    <div class="list" style="max-height:46vh;overflow:auto">${stock.map((i) => `<button type="button" class="li" data-id="${esc(i.id)}" style="background:none;border:0;border-bottom:1px solid rgba(156,216,212,0.15);text-align:left;width:100%;color:inherit;cursor:pointer"><div class="grow"><div class="t">${esc(i.name)}</div><div class="s">${esc(STATUS_JP[i.status])}・仕入 ${yen(costOf(i))}${i.brand ? `・${esc(i.brand)}` : ''}</div></div><span class="v">${i.planned_price != null ? yen(i.planned_price) : ''}</span></button>`).join('')}</div></div>`);
   let picked = null;
   body.querySelector('[data-q]').oninput = (e) => { const q = e.target.value.trim().toLowerCase(); body.querySelectorAll('[data-id]').forEach((b) => { b.style.display = !q || b.textContent.toLowerCase().includes(q) ? '' : 'none'; }); };
   const r = await new Promise((resolve) => {
@@ -577,7 +577,7 @@ async function report(c, ctx) {
   c.appendChild(g2);
   const goalLine = bizId ? goalFor(d.goals, bizId, cur) : null;
   barChart(sc.querySelector('.chart-box'), { bars: sums.map((x, k) => ({ label: `${k + 1}月`, full: ymJp(x.month), value: future(x.month) || !x.hasData ? null : x.sales, highlight: x.month === cur })), unit: '円', target: goalLine?.sales_target && y === Number(cur.slice(0, 4)) ? { value: goalLine.sales_target, label: '今月の目標' } : null, emptyText: 'この年の売上は記録がありません' });
-  barChart(pc.querySelector('.chart-box'), { bars: sums.map((x, k) => ({ label: `${k + 1}月`, full: ymJp(x.month), value: future(x.month) || !x.hasData ? null : Math.max(0, x.profit), note: x.profit < 0 ? `赤字 ${yen(x.profit)}` : '', highlight: x.month === cur })), unit: '円', color: '#34D399', emptyText: 'この年の利益は記録がありません' });
+  barChart(pc.querySelector('.chart-box'), { bars: sums.map((x, k) => ({ label: `${k + 1}月`, full: ymJp(x.month), value: future(x.month) || !x.hasData ? null : Math.max(0, x.profit), note: x.profit < 0 ? `赤字 ${yen(x.profit)}` : '', highlight: x.month === cur })), unit: '円', color: '#9cd8d4', emptyText: 'この年の利益は記録がありません' });
   const tc = h(`<div class="card section-gap"><h2><span>月別の一覧</span></h2><div class="list"></div></div>`);
   const ul = tc.querySelector('.list');
   sums.forEach((x) => {
