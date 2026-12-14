@@ -139,7 +139,7 @@ async function editor(c, editId, params = {}) {
 
   c.appendChild(h(`<div class="page-head"><div><h1>${original ? 'トレーニングを編集' : 'トレーニングを記録'}</h1><p>実際に行ったセットだけを記録してください</p></div><a class="btn btn-ghost" href="#training">← 戻る</a></div>`));
   if (restored) {
-    const rb = h(`<div class="card section-gap" style="border-color:rgba(124,192,232,.5)"><div class="row" style="align-items:center;margin:0"><span class="small grow">記録途中の内容を復元しました（${new Date(draft.savedAt).toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' })}保存）</span><button class="btn btn-sm btn-ghost" data-a="discard">破棄して最初から</button></div></div>`);
+    const rb = h(`<div class="card section-gap" style="border-color:rgba(156,216,212,.5)"><div class="row" style="align-items:center;margin:0"><span class="small grow">記録途中の内容を復元しました（${new Date(draft.savedAt).toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' })}保存）</span><button class="btn btn-sm btn-ghost" data-a="discard">破棄して最初から</button></div></div>`);
     rb.querySelector('[data-a=discard]').onclick = async () => { clearTimeout(draftTimer); draftTimer = null; await db.setSetting(DKEY, null); c.innerHTML = ''; editor(c, editId, params); };
     c.appendChild(rb);
   }
@@ -565,7 +565,7 @@ async function summaryView(c, id) {
     <div><b>${sets}<small>セット</small></b><span>${(s.entries || []).length}種目</span></div>
     <div><b>${Math.round(vol).toLocaleString()}<small>kg</small></b><span>総ボリューム</span></div></div>
     ${s.startTime && s.endTime ? `<p class="small muted" style="margin:10px 0 0;text-align:center">${esc(s.startTime)}〜${esc(s.endTime)}</p>` : ''}
-    ${prs.length ? `<div class="plan-advice" style="margin-top:12px;border-color:rgba(52,211,153,.5);background:rgba(52,211,153,.08)"><p>🏆 自己ベスト更新 ${prs.length}件：${esc(prs.join(' / '))}</p></div>` : ''}</div>`));
+    ${prs.length ? `<div class="plan-advice" style="margin-top:12px;border-color:rgba(156,216,212,.5);background:rgba(156,216,212,.08)"><p>🏆 自己ベスト更新 ${prs.length}件：${esc(prs.join(' / '))}</p></div>` : ''}</div>`));
   const list = h('<div class="card section-gap"><h2><span>種目ごとの結果</span><span class="small muted">前回との比較</span></h2><div class="list"></div></div>');
   for (const e of s.entries || []) {
     const ex = exMap[e.exerciseId] || { name: '削除された種目', part: '' };

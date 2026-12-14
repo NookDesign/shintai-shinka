@@ -128,7 +128,7 @@ export async function checkNew() {
 function showCelebration(items) {
   if (document.querySelector('.celebrate')) return;
   const main = items.find((x) => x.cat === 'weight') || items[0];
-  const colors = ['#7CC0E8', '#A855F7', '#34D399', '#FBBF24', '#F1F5F9'];
+  const colors = ['#9cd8d4', '#84c0bc', '#449490', '#ffffff', '#90c4c4'];
   const conf = Array.from({ length: 36 }, (_, i) => `<i class="conf" style="left:${(i * 2.8 + Math.random() * 3).toFixed(1)}%;background:${colors[i % 5]};animation-duration:${(1.8 + Math.random() * 1.6).toFixed(2)}s;animation-delay:${(Math.random() * 0.5).toFixed(2)}s"></i>`).join('');
   const el = h(`<div class="celebrate" role="dialog" aria-label="達成">${conf}<div class="cbox"><div class="big">${main.ic}</div><h3>${esc(main.title)}！</h3>
     <p class="small">${esc(main.sub)}</p>${items.length > 1 ? `<p class="small muted">ほか ${items.length - 1}件の実績を達成：${items.filter((x) => x !== main).map((x) => esc(x.title)).join('・')}</p>` : ''}

@@ -80,7 +80,7 @@ export function lineChart(container, opts) {
   const lp = pts[pts.length - 1];
   container.innerHTML = `
     <svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}" preserveAspectRatio="none" role="img">
-      <defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#7CC0E8" stop-opacity="0.35"/><stop offset="100%" stop-color="#7CC0E8" stop-opacity="0"/></linearGradient></defs>
+      <defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#9cd8d4" stop-opacity="0.35"/><stop offset="100%" stop-color="#9cd8d4" stop-opacity="0"/></linearGradient></defs>
       ${grid}${xl}${goalLine}
       <path d="${area}" fill="url(#${id})" class="area"/>
       <path d="${line}" fill="none" stroke="${color}" stroke-width="2.5" stroke-linecap="round" class="line"/>
@@ -157,7 +157,7 @@ export function barList(container, items, unit = '') {
 export function barChart(container, opts) {
   container._redraw = () => barChart(container, opts);
   if (!whenSized(container, container._redraw)) return;
-  const { bars = [], unit = '', digits = 0, height = 180, target = null, emptyText = 'まだ記録がありません', color = '#7CC0E8', axisFmt = null } = opts;
+  const { bars = [], unit = '', digits = 0, height = 180, target = null, emptyText = 'まだ記録がありません', color = '#9cd8d4', axisFmt = null } = opts;
   container.innerHTML = '';
   container.classList.add('chart');
   if (!bars.some((b) => b.value != null)) { container.innerHTML = `<div class="chart-empty">${esc(emptyText)}</div>`; return; }

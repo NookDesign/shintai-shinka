@@ -118,7 +118,7 @@ export async function photoTab(c) {
 async function viewPhoto(p, c, wOn) {
   if (!p) return;
   const w = wOn(p.date);
-  const body = h(`<div><img src="${p.dataUrl}" alt="" style="width:100%;border-radius:12px;display:block;max-height:62vh;object-fit:contain;background:#0F172A">
+  const body = h(`<div><img src="${p.dataUrl}" alt="" style="width:100%;border-radius:12px;display:block;max-height:62vh;object-fit:contain;background:#08181c">
     <p class="small muted" style="margin:8px 0 0">${jpDateFull(p.date)}・${poseLabel(p.pose)}・${w ? `${w.weight.toFixed(1)}kg（実測）` : '体重未記録'}</p></div>`);
   const r = await modal({ title: '写真', body, actions: [{ label: '削除', cls: 'btn-danger', value: 'del' }, { label: '閉じる', cls: 'btn-primary', value: null }] });
   if (r === 'del' && (await confirmDialog('写真を削除', `${jpDateFull(p.date)}の${poseLabel(p.pose)}写真を削除します。元に戻せません。`))) {

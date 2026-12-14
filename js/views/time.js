@@ -254,7 +254,7 @@ function habitsTab(body, d) {
       if (mine.some((l) => l.date === day && l.status === 'done')) streak++;
       else if (day === t) continue; else break;
     }
-    const row = h(`<div style="padding:8px 0;border-bottom:1px dashed rgba(51,65,85,.7)"><div class="kv" style="border:0;padding:0"><span data-a="edit" style="cursor:pointer">${esc(hb.name)}<br><span class="small muted">${hb.weekdays === 127 ? '毎日' : DOW.filter((_, i) => hb.weekdays & (1 << i)).join('・')}</span></span><span class="small">${streak ? `${streak}回連続` : ''}</span></div>
+    const row = h(`<div style="padding:8px 0;border-bottom:1px dashed rgba(156,216,212,0.175)"><div class="kv" style="border:0;padding:0"><span data-a="edit" style="cursor:pointer">${esc(hb.name)}<br><span class="small muted">${hb.weekdays === 127 ? '毎日' : DOW.filter((_, i) => hb.weekdays & (1 << i)).join('・')}</span></span><span class="small">${streak ? `${streak}回連続` : ''}</span></div>
       <div class="hb-week">${days.map((dd) => { const sch = habitScheduled(hb, dd); const dn = mine.some((l) => l.date === dd && l.status === 'done'); return `<button class="hb-cell ${dn ? 'on' : ''}" data-d="${dd}" ${sch || dn ? '' : 'disabled'}><small>${'日月火水木金土'[parseDate(dd).getDay()]}</small>${dn ? '✓' : sch ? '' : '—'}</button>`; }).join('')}</div></div>`);
     row.querySelectorAll('.hb-cell').forEach((b) => { b.onclick = async () => {
       const day = b.dataset.d, log = mine.find((l) => l.date === day);
