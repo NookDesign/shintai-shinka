@@ -5,7 +5,7 @@ import { periodChart, barList, barChart } from '../charts.js';
 import { todayCards, itemLine, getTodayMenu } from '../todayMenu.js';
 import { muscleIcon } from '../muscleIcon.js';
 const SORE_LV = ['なし', '軽い', '中', '強い'];
-import { getPlan, trainingMinutes, savePlan, resetPlan, getPlanLog, planDay, isTrainingDay, itemName, weekReport, frequencyComparison, plannedSetsByPart, todayAdvice, DOW_JP, WEEK_ORDER, FOCUS_PARTS, REST_TEXT, planRules, INTENSITY, dowOf, menuChoices, timeText, getPlanHistory, plannedMinutes } from '../plan.js';
+import { getPlan, gymMinutes, savePlan, resetPlan, getPlanLog, planDay, isTrainingDay, itemName, weekReport, frequencyComparison, plannedSetsByPart, todayAdvice, DOW_JP, WEEK_ORDER, FOCUS_PARTS, REST_TEXT, planRules, INTENSITY, dowOf, menuChoices, timeText, getPlanHistory, plannedMinutes } from '../plan.js';
 
 export async function renderTraining(c, params = {}) {
   if (params.summary) return summaryView(c, params.summary);
@@ -165,7 +165,7 @@ async function editor(c, editId, params = {}) {
     manual.style.display = st && en ? 'none' : '';
     if (d != null) state.durationMin = d; else state.durationMin = num(meta.querySelector('[name=dur]').value);
     const pd = plan.days[state.planDow ?? dowOf(state.date)];
-    const planned = trainingMinutes(pd) || plan.plannedMin || null;
+    const planned = gymMinutes(pd) || plan.plannedMin || null;
     meta.querySelector('.dur-box').innerHTML = state.durationMin != null ? `${state.durationMin}分${planned ? `<small>予定${planned}分との差 ${state.durationMin - planned >= 0 ? '+' : '−'}${Math.abs(state.durationMin - planned)}分</small>` : ''}` : (st ? '<small>終了時に「今」を押す</small>' : '<small>開始時に「今」を押す</small>');
     meta.querySelector('.plan-time').textContent = pd?.time ? `${timeText(pd)}。時間内に終わらない時はフォームや休憩を削らず、補助種目を減らして調整。` : '';
   };
@@ -454,23 +454,30 @@ async function planView(c) {
   const log = await getPlanLog();
   c.appendChild(h(`<div class="page-head"><div><h1>週間メニュー</h1><p>${esc(plan.name)}・${jpDate(plan.adoptedAt)}採用${plan.updatedAt ? '' : ''}</p></div>
     <div class="row"><a class="btn btn-ghost" href="#training">← 戻る</a><a class="btn btn-primary" href="#training?view=plan&edit_plan=1">メニューを編集</a></div></div>`));
-  const rv = plan.reviewWeeks || [4, 6];
-  const rvFrom = addDays(plan.adoptedAt, rv[0] * 7), rvTo = addDays(plan.adoptedAt, rv[1] * 7);
+  const rvw = (plan.reviewWeeks || [4])[0] * 7;
+  let rvNext = addDays(plan.adoptedAt, rvw); while (rvNext < today()) rvNext = addDays(rvNext, rvw);
+  const rvNo = Math.round(daysBetween(plan.adoptedAt, rvNext) / rvw);
   c.appendChild(h(`<div class="card"><h2><span>方針</span></h2><p style="margin:0 0 6px">重点：${plan.focus.map(esc).join(' → ')}。</p>
     <p style="margin:0 0 6px">強度：<b>${esc((INTENSITY[plan.intensity] || INTENSITY.rir).label)}</b></p>
-    <p class="small muted" style="margin:0">週${plan.weeklyMin}回（${[6, 0, 1, 2, 3, 4, 5].filter((d) => isTrainingDay(plan.days[d] || {})).map((d) => DOW_JP[d]).join('・')}）。曜日の変更は本人の指示がある時だけ。トレーニング時間は記録のみで、時間の達成率は評価しない。</p>
-    <p class="small" style="margin:8px 0 0">プログラム評価：<b>${jpDate(rvFrom)}〜${jpDate(rvTo)}</b>（採用から${rv[0]}〜${rv[1]}週）に、部位別セット数・重量と回数の伸び・体重・睡眠・食事・回復を見て見直す。${today() >= rvFrom ? '<span class="warn">評価の時期です。</span>' : ''}</p></div>`));
+    <p class="small muted" style="margin:0">週${plan.weeklyMin}回（${[6, 0, 1, 2, 3, 4, 5].filter((d) => isTrainingDay(plan.days[d] || {})).map((d) => `${DOW_JP[d]} ${esc(plan.days[d].short || plan.days[d].title)}`).join('・')}）。曜日の変更は本人の指示がある時だけ。ジム利用は最大${plan.plannedMin || 60}分。時間は記録のみで、達成率は評価しない。</p>
+    <p class="small" style="margin:8px 0 0">次のプログラム評価：<b>${jpDate(rvNext)}</b>（${rvNo}回目・${(plan.reviewWeeks || [4])[0]}週間ごと）。評価の基準はルールの最後の項目。${daysBetween(today(), rvNext) <= 3 ? '<span class="warn">評価の時期が近い。</span>' : ''}</p></div>`));
+  const ps = plannedSetsByPart(plan, await exerciseMap());
   c.appendChild(h(`<details class="card section-gap plan-hist"><summary><b>このメニューの根拠</b> <span class="small muted">研究・専門機関・AIの提案を区別</span></summary>
+    <p class="small"><b>分割法の比較</b>（火・水が連続するのが決め手）</p><ul class="plan-rules small">
+    <li><b>採用：Lower / Upper / Push / Pull</b>。上半身の各部位が週2回。火（押す）と水（引く）で同じ筋肉を使わない。</li>
+    <li>Upper / Lower（日・火・水すべて上半身全体）：週3回当たるが、連続する火・水で同じ部位を使い回復が追いつかない。</li>
+    <li>上半身特化4分割（胸の日・背中の日・肩腕の日）：各部位が週1回になり、1回で同じ部位を10セット以上続けるため後半の質が落ちる。ベンチの練習も週1回。</li>
+    <li>Push / Pull / Upper の並べ替え：水の Upper で背中が火から連続する。</li></ul>
+    <p class="small"><b>計画の週間セット数</b>（直接、＋は複合種目の間接刺激を0.5で換算）：${FOCUS_PARTS.map((pt) => `${pt} ${ps[pt].direct}${ps[pt].indirect ? `＋${ps[pt].indirect}` : ''}`).join('・')}</p>
     <p class="small"><b>研究（メタ分析）</b></p><ul class="plan-rules small">
-    <li>週あたりのセット数が多いほど筋肥大は大きくなる傾向。ただし増えるほど上乗せは小さくなる（Schoenfeld ら 2017、Pelland ら 2024）。</li>
-    <li>総セット数が同じなら、頻度（週1回か2回以上か）による差は小さい。頻度はセット数を分けて質を保つ手段（Schoenfeld ら 2019、Pelland ら 2024）。</li>
-    <li>限界の手前で止めても、限界に近ければ筋肥大は得られる。限界に近いほど効果は大きい傾向（Refalo ら 2023・2024）。</li>
-    <li>休憩は60秒より長い方が筋肥大にわずかに有利。90秒を超えると差ははっきりしない（Singer ら 2024）。</li></ul>
-    <p class="small"><b>専門機関</b></p><ul class="plan-rules small"><li>NSCA・ACSM：筋肥大は中〜高重量で6〜12回前後、複数セット、大きな種目は長めの休憩。初心者は週2〜3回から。</li></ul>
+    <li>週あたりのセット数が多いほど筋肥大は大きく、週10セット以上で効果が大きい傾向（Schoenfeld ら 2017）。</li>
+    <li>セット数を増やすほど上乗せは小さくなる。セット数が同じなら頻度の影響は小さい（Pelland ら 2024）。</li>
+    <li>限界の手前で止めても、限界に近いほど筋肥大は大きい（Refalo ら 2023）。</li>
+    <li>休憩は60秒より長い方がわずかに有利。90秒を超えると差ははっきりしない（Singer ら 2024）。</li></ul>
+    <p class="small"><b>専門機関</b></p><ul class="plan-rules small"><li>NSCA・ACSM：筋肥大は6〜12回前後で複数セット。初心者は週2〜3回から始め、重量は段階的に上げる。</li></ul>
     <p class="small"><b>AIの提案（研究からの推測。実績で見直す）</b></p><ul class="plan-rules small">
-    <li>胸・背中は週約11〜13セット、肩は約10セット＋プレスによる間接刺激、腕は直接5セット＋複合種目の間接刺激。脚は指示どおり週1回（約9セット）で、上半身より少ない。</li>
-    <li>水曜（UPPER C）は火曜の翌日なので、肩・三頭筋は少なめ。日曜から2日空く胸・背中に2回目の刺激を入れる。</li>
-    <li>各日13〜14セットで、休憩込み約45分に収まる計算。ベンチ台・ロープなどのアタッチメントは現地で確認し、なければ同じ部位の種目に置き換える。</li></ul></details>`));
+    <li>各部位 週約11セットから開始（初心者の上半身として）。腕の直接セットは少なめだが、胸・背中の種目の間接刺激を含めると同水準。</li>
+    <li>時間は1セット約45秒＋休憩で推定し、各日 約56〜58分。ベンチ台・ロープ等のアタッチメントは現地確認。</li></ul></details>`));
   const g = h('<div class="grid g2 section-gap"></div>');
   const t = today();
   for (const d of (plan.version >= 4 ? [6, 0, 1, 2, 3, 4, 5] : WEEK_ORDER)) {
@@ -576,7 +583,7 @@ async function summaryView(c, id) {
   const rec = (await db.getByDate('recovery', s.date))[0] || null;
   const prs = (s.entries || []).flatMap((e) => detectPR(sessions, e, s.id).map((p) => `${exMap[e.exerciseId]?.name || '種目'}：${p}`));
   const pd = s.planDow != null ? plan.days[s.planDow] : null;
-  const planned = trainingMinutes(pd) || plannedMinutes(pd);
+  const planned = gymMinutes(pd) || plannedMinutes(pd);
   const vol = sessionVolume(s);
   const sets = (s.entries || []).reduce((a, e) => a + e.sets.length, 0);
   c.appendChild(h(`<div class="page-head"><div><h1>今日のまとめ</h1><p>${jpDate(s.date)}${s.planTitle ? `・${esc(s.planTitle)}` : ''}</p></div><div class="row"><a class="btn btn-ghost" href="#training?edit=${s.id}">編集</a><a class="btn btn-primary" href="#training">筋トレへ</a></div></div>`));

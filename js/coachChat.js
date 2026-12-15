@@ -24,7 +24,7 @@ const SHAKE = { kcal: 110, p: 20 };
 
 // 質問の入口（カテゴリ別）。自由入力はいつでも使える
 export const QUICK_GROUPS = [
-  { label: '今日のトレーニング', qs: ['今日のメニューは？', '何を意識すればいい？', '重量を上げてもいい？', 'まだやった方がいい？', '45分以内に終わらせるには？', '今日は休んだ方がいい？'] },
+  { label: '今日のトレーニング', qs: ['今日のメニューは？', '何を意識すればいい？', '重量を上げてもいい？', 'まだやった方がいい？', '60分以内に終わらせるには？', '今日は休んだ方がいい？'] },
   { label: '増量・体重', qs: ['60kgまで何kg？', '70kgまでの計画は？', '今の増量ペースは？', '最近体重が増えていないけどどうする？'] },
   { label: '食事・栄養', qs: ['今日何を食べればいい？', 'タンパク質は足りている？', '増量におすすめの食材は？', 'コンビニで買うなら？'] },
   { label: '身体づくり', qs: ['肩を大きくするには？', '胸を厚くするには？', '腕を太くするには？', '背中を広くするには？', '今の身体に足りないものは？'] },
@@ -333,7 +333,7 @@ function ansWeek(d) {
 }
 
 function ansHelp() {
-  return [B('記録から答える相談：「今の自分に必要なことは？」「肩を大きくするには？」「70kgまでの計画は？」「45分以内に終わらせるには？」「ベンチの重量を上げてもいい？」「今週の成長は？」「来週の調整」「面談で寝るのが遅くなったら？」「コンビニで買うなら？」「今週の事業作業は？」'),
+  return [B('記録から答える相談：「今の自分に必要なことは？」「肩を大きくするには？」「70kgまでの計画は？」「60分以内に終わらせるには？」「ベンチの重量を上げてもいい？」「今週の成長は？」「来週の調整」「面談で寝るのが遅くなったら？」「コンビニで買うなら？」「今週の事業作業は？」'),
     B('聞けることはこれだ。\n・まだやるべき？（今日の残り・食事の残り）\n・おすすめは？（今やること）\n・今日の食事は足りてる？\n・次は何キロ？\n・休んでいい？\n・筋肉痛があるけどやるべき？\n・体重のペースは順調？\n・今週の回数は足りてる？\n・睡眠は足りてる？'),
     B(`一般的な質問のQ&Aは${FAQ.length}件：${CATEGORIES.filter((c) => FAQ.some((f) => f.c === c)).map((c) => `${c}（${FAQ.filter((f) => f.c === c).length}）`).join('・')}。言い回しが違っても、近い質問を探して出す。`),
     { text: '', suggest: ['全セット限界まで行ってもいい？', 'プロテインを飲むベストなタイミングは？', '食べても体重が増えない', '15:30〜16:30の休憩で何を食べる？', '温泉に入ると筋肉の回復は早くなる？', '筋力が伸びなくなった'] },
@@ -430,14 +430,14 @@ const DOMAIN = /(食|タンパク|たんぱく|カロリー|ご飯|米|プロテ
 async function route(text) {
   const n = text.replace(/\s/g, '');
   if (/(面談|打ち合わせ|打合せ|遅く).*(寝|就寝)|1:30|1時半|一時半/.test(n)) return adv.ansLateNight(await loadChatData());
-  if (/(40分|４０分|45分|４５分|時間内|時間がない|時短|時間が足りない|時間オーバー)/.test(n)) return adv.ansTime(await loadChatData());
+  if (/(40分|４０分|45分|４５分|60分|６０分|時間内|時間がない|時短|時間が足りない|時間オーバー)/.test(n)) return adv.ansTime(await loadChatData());
   if (/事業/.test(n)) return adv.ansBiz(await loadChatData());
   if (/(60|70|６０|７０)(kg|キロ)|目標まで|あと何(kg|キロ)|増量計画|月ごとの目標|達成までの計画|計画を見直|計画は/.test(n)) { const d = await loadChatData(); return adv.ansGoal(d, await adv.diagnose(d)); }
   if (/(上げて(も)?いい|上げるべき|上げていい|重量アップ|増やしていい)/.test(n)) { const d = await loadChatData(); const ex = findExercise(text, Object.values(d.ctx.exMap), d.items.map((i) => i.name)); if (ex) return ansLift(d, ex); }
   const part = partOf(n);
   if (part && /(大きく|太く|厚く|広く|でかく|成長|伸ばし|足りて|弱い|左右差|おすすめの種目|鍛え方)/.test(n) && !/今日/.test(n)) { const d = await loadChatData(); return adv.ansPart(d, part, await adv.diagnose(d)); }
   if (part && /(今日|鍛えたい|やりたい|の日|トレしたい|したい)/.test(n) && !/(痛|筋肉痛)/.test(n)) return adv.ansTrainPart(await loadChatData(), part);
-  if (/(脚|スクワット|レッグ|下半身|足トレ)/.test(n) && !/(痛|つる)/.test(n)) return [B('【結論】脚は週1回、土曜の LOWER でやる（本人の最終指示書）。'), B('【メニュー】シーテッドレッグプレス4・レッグカール3・レッグエクステンション2・スミスマシン カーフレイズ2・ケーブルクランチ2セット。'), B('【理由】上半身を優先しつつ、全身のバランスを保つため。脚を増やすかは本人が決める。4〜6週ごとの評価で見直す。')];
+  if (/(脚|スクワット|レッグ|下半身|足トレ)/.test(n) && !/(痛|つる)/.test(n)) return [B('【結論】脚は週1回、土曜の LOWER でやる（本人の最終指示書）。'), B('【メニュー】シーテッドレッグプレス4・レッグカール3・レッグエクステンション3・スミスマシン カーフレイズ3・ケーブルクランチ2セット。'), B('【理由】上半身を優先しつつ、全身のバランスを保つため。脚を増やすかは本人が決める。4〜6週ごとの評価で見直す。')];
   if (/(前回と比較|前回より|前回と比べ|成長を教えて|成長して|伸びてる|伸びている|どの部位が|回数が減|重量が下が|落ちた)/.test(n)) return adv.ansGrowth(await loadChatData(), { worried: /(減|下が|落ち|問題)/.test(n) });
   if (/(タンパク|たんぱく|カロリー|食事|ご飯).*(足り|十分|大丈夫|どう)/.test(n) && !/(必要|何g|どのくらい|いつ)/.test(n)) { const d = await loadChatData(); const g = await adv.diagnose(d); const f = g.findings.filter((x) => x.area === '食事'); return [...nutritionStatus(d), ...(f.length ? [B(`【直近7日】\n${f.map((x) => `・${x.title}：${x.fact}\n　→ ${x.action}`).join('\n')}`)] : g.nt.complete.length ? [B(`【直近7日】記録完了${g.nt.complete.length}日の平均 ${Math.round(g.nt.kcal || 0)}kcal・P${Math.round(g.nt.p || 0)}g。目標に届いている。`)] : [])]; }
   if (/(来週|調整して|メニューを見直|メニューで改善)/.test(n)) return adv.ansNextWeek(await loadChatData());

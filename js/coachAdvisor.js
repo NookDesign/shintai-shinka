@@ -1,7 +1,7 @@
 // 専属トレーナーの総合分析（v0.8.0）— 記録から「足りないこと・改善すべきこと」を先回りで見つける
 // ・ルールベース（AIなし）。判定に使うのはアプリに保存された記録だけ。記録がない項目は「データなし」と返し、断定しない。
 // ・推定値（ご飯・プロテイン・時間の見積り）は「推定」と明記する。
-// ・本人方針：RIR1〜2（2026-12-15）／週4回 土LOWER・日UPPER A・火UPPER B・水UPPER C、脚は週1回／目標日に合わせた増量／睡眠を削らない／休んだ分を翌日に詰め込まない。
+// ・本人方針：RIR1〜2（2026-12-15）／週4回 土LOWER・日UPPER・火PUSH・水PULL、脚は週1回／目標日に合わせた増量／睡眠を削らない／休んだ分を翌日に詰め込まない。
 import { addDays, weekStart, jpDate, avg } from './util.js';
 import { lastRecord, suggestNext } from './data.js';
 import { setsByPart, plannedSetsByPart, planDay, isTrainingDay, menuChoices, DOW_JP, WEEK_ORDER, dowOf, itemName, REST_TEXT, plannedMinutes } from './plan.js';
@@ -222,7 +222,7 @@ export function ansTime(d) {
   const est = (i) => { const rest = i.rest === 'big' ? 2.5 : 1.5; return Math.round(i.sets * (0.75 + rest)); };
   const rows = (p.items || []).map((i, k) => ({ i, k, m: est(i) }));
   const total = rows.reduce((a, x) => a + x.m, 0);
-  const out = [B(`【結論】今日の「${p.title}」は約${total}分（推定：1セット約45秒＋休憩${REST_TEXT.big.replace('休憩 ', '')}または${REST_TEXT.small.replace('休憩 ', '')}）。筋トレ枠は${p.time?.main || 45}分（ウォームアップ込み、最大60分）。${total <= (p.time?.main || 45) + 2 ? '休憩を守ってもほぼ収まる。' : '少し超える。'}`)];
+  const out = [B(`【結論】今日の「${p.title}」は約${total}分（推定：1セット約45秒＋休憩${REST_TEXT.big.replace('休憩 ', '')}または${REST_TEXT.small.replace('休憩 ', '')}）。本番の枠は${p.time?.main || 48}分（ジム利用は最大60分）。${total <= (p.time?.main || 48) + 2 ? '休憩を守ってもほぼ収まる。' : '少し超える。'}`)];
   out.push(B(`【種目ごとの目安】\n${rows.map((x) => `・${itemName(x.i, d.ctx.exMap)} ${x.i.sets}セット → 約${x.m}分`).join('\n')}`));
   out.push(B(`【時間内に終わらない時】\n・削らない：メイン種目（最初の1〜2種目）と、必要な休憩・フォーム\n・調整する：最後の補助種目のセットを1つ減らす（例：${itemName(rows[rows.length - 1].i, d.ctx.exMap)}）\n・準備を速くする：次の種目のマシンを休憩中に確認しておく\n・休んだ種目を翌日に回さない`));
   return out;
