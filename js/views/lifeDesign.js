@@ -5,7 +5,7 @@ import { refresh } from '../app.js';
 import { weightStats } from '../data.js';
 import {
   DOMAINS, domainOf, LIFE_TEXTS, WISH_CAT_LABEL, loadLife, horizonOf, goalProgress, milestoneProgress, wishProgress, wishTotals,
-  stateOfMilestone, stateOfGoal, stateOfWish, STATE_LABEL, RECUR_LABEL, recurDone, recurNow, newId,
+  stateOfMilestone, stateOfGoal, stateOfWish, STATE_LABEL, SPEC_FIELDS, saveWishImage, RECUR_LABEL, recurDone, recurNow, newId,
   normalizeStart, periodLabel, periodEnd, saveLifeText, saveMilestone, saveCondition, saveGoal, saveCheckin, saveWish, saveAllocation, saveRecurCheck,
   ensureWishCats, removeRow, saveRow,
 } from '../lifeDesign.js';
@@ -94,6 +94,20 @@ function ensureStyle() {
 .ld-st-doing { border-color: rgba(156,216,212,.5); color: var(--neon); }
 .ld-st-todo { color: var(--muted); }
 .ld-st-hold, .ld-st-missed { border-color: rgba(251,191,36,.5); color: var(--warn); }
+.ld-hero { display: grid; grid-template-columns: minmax(0, 220px) minmax(0, 1fr); gap: 16px; align-items: center; }
+.ld-hero .ph { aspect-ratio: 1 / 1; border-radius: 16px; overflow: hidden; background: var(--glass-deep); border: 1px solid var(--border); display: grid; place-items: center; color: var(--muted); font-size: 13px; text-align: center; padding: 0; cursor: pointer; width: 100%; }
+.ld-hero .ph img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.ld-hero .k { font-size: 12px; letter-spacing: .12em; color: var(--neon); font-weight: 800; text-shadow: var(--glow); }
+.ld-hero .tt { font-size: 22px; font-weight: 800; line-height: 1.35; margin: 4px 0; overflow-wrap: anywhere; }
+.ld-hero .sp { font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
+.ld-hero .am { font-size: 26px; font-weight: 800; font-variant-numeric: tabular-nums; margin-top: 8px; }
+@container main (max-width: 560px) { .ld-hero { grid-template-columns: 1fr; } .ld-hero .ph { max-width: 420px; margin: 0 auto; } }
+.ld-hero.mini { grid-template-columns: 96px minmax(0, 1fr); gap: 12px; }
+.ld-hero.mini .ph { border-radius: 12px; max-width: none; margin: 0; }
+.ld-hero.mini .tt { font-size: 17px; }
+.ld-hero.mini .am { font-size: 18px; margin-top: 4px; }
+@container main (max-width: 560px) { .ld-hero.mini { grid-template-columns: 96px minmax(0, 1fr); } }
+.ld-w .thumb { width: 40px; height: 40px; border-radius: 8px; object-fit: cover; flex-shrink: 0; border: 1px solid var(--border); }
 .ld-st-recur { border-color: rgba(156,216,212,.35); color: var(--neon-mid); }
 `;
   document.head.appendChild(s);
@@ -122,6 +136,8 @@ async function renderTop(c, L) {
     ${vis ? `<p class="ld-text">${esc(vis.text.length > 220 ? vis.text.slice(0, 220) + '…' : vis.text)}</p>` : '<p class="muted small" style="margin:0">まだ書いていません。目標はビジョンから逆算すると迷いにくくなります。</p>'}
     ${L.texts['life.philosophy'] ? '<p class="ld-motto" style="margin:12px 0 0">BUILD IN SILENCE. RETURN WITH RESULTS.</p>' : ''}</div>`));
 
+  const topWish = L.wishes.find((w) => w.featured && w.status !== 'dropped');
+  if (topWish) g.appendChild(featuredCard(topWish, L, true));
   const mids = L.goals.filter((x) => horizonOf(x) === 'mid'), shorts = L.goals.filter((x) => horizonOf(x) === 'short');
   const sum = (list, stFn) => {
     const act = list.filter((x) => !['dropped'].includes(x.status));
@@ -443,6 +459,39 @@ function orderedCats(L) {
   const used = new Set(L.wishes.map((w) => w.category_id));
   return L.wishCats.filter((c) => c.id.startsWith('wishcat-jp-') || used.has(c.id)).sort((a, b) => (b.id.startsWith('wishcat-jp-') - a.id.startsWith('wishcat-jp-')) || (a.sort || 0) - (b.sort || 0));
 }
+const specLine = (o, title = '') => (o ? [o.brand, o.model, o.material, o.dial ? `${o.dial}文字盤` : '', o.reference ? `Ref. ${o.reference}` : ''].filter((x) => x && !String(title).replace(/\s/g, '').includes(String(x).replace(/\s/g, ''))).join('・') : '');
+function pickPhoto(w) {
+  const inp = document.createElement('input');
+  inp.type = 'file'; inp.accept = 'image/*';
+  inp.onchange = async () => {
+    const f = inp.files && inp.files[0]; if (!f) return;
+    try { await saveWishImage(w, f); toast('写真を設定しました'); refresh(); } catch (e) { toast(e.message || '写真を保存できませんでした', 'err'); }
+  };
+  inp.click();
+}
+// 一番の目標（写真つきの大きなカード）
+function featuredCard(w, L, mini = false) {
+  const p = wishProgress(w);
+  const when = [w.due_date ? `実行時期 ${jpDateFull(w.due_date)}` : '', w.target_age ? `${w.target_age}歳までに` : ''].filter(Boolean).join('・');
+  const card = h(`<div class="card ${mini ? '' : 'full'}">
+    <div class="ld-hero ${mini ? 'mini' : ''}">
+      <button type="button" class="ph" aria-label="${w.imgSrc ? '写真を変更' : '写真を設定'}">${w.imgSrc ? `<img src="${w.imgSrc}" alt="${esc(w.title)}">` : '写真を<br>設定'}</button>
+      <div style="min-width:0"><div class="k">一番の目標</div><div class="tt">${esc(w.title)}</div>
+        ${specLine(w.specObj, w.title) && !mini ? `<div class="sp">${esc(specLine(w.specObj, w.title))}</div>` : ''}
+        <div class="am">${Number(w.target_amount) > 0 ? esc(man(w.target_amount)) : '予算 未設定'}</div>
+        ${when ? `<div class="sp">${esc(when)}</div>` : ''}
+        ${w.status === 'achieved' ? '<div class="sp">達成</div>' : p.pct != null ? `<div class="ld-prog"><span>積み立て ${esc(yen(w.funded))}</span><b>${p.pct}%</b></div>${bar(p.pct)}` : ''}
+        ${mini ? '' : `<div class="ld-acts">${w.status !== 'achieved' ? '<button class="btn btn-sm btn-primary" data-a="alloc">積み立て</button>' : ''}<button class="btn btn-sm" data-a="photo">${w.imgSrc ? '写真を変更' : '写真を設定'}</button><button class="btn btn-sm" data-a="more">詳しく</button></div>`}
+      </div></div>
+    ${mini ? '' : '<p class="ld-note">写真はこのiPhoneの中だけに保存されます（公開されません）。バックアップの書き出しにも含まれます。</p>'}</div>`);
+  card.querySelector('.ph').onclick = () => pickPhoto(w);
+  card.querySelector('[data-a=alloc]')?.addEventListener('click', () => allocModal(w));
+  card.querySelector('[data-a=photo]')?.addEventListener('click', () => pickPhoto(w));
+  card.querySelector('[data-a=more]')?.addEventListener('click', () => wishDetail(w, L));
+  if (mini) { const a = h('<a class="btn btn-sm" href="#life?tab=big" style="margin-top:10px">BIG GOALSを開く</a>'); card.appendChild(a); }
+  return card;
+}
+
 function renderBig(c, L) {
   const t = wishTotals(L.wishes);
   const g = h('<div class="grid g2"></div>');
@@ -455,6 +504,8 @@ function renderBig(c, L) {
     </div>${t.rate != null ? bar(Math.min(100, t.rate)) : ''}
     <p class="ld-note">目標予算は「余裕を持って満足できる経験をするための予算」です。実際の相場や購入価格（見込み・実際の金額）は各目標で別に記録できます。達成率は、一回の目標の予算合計に対する積み立て額です（毎年の予算・他の目標に含めたもの・やめたものは除く）。</p></div>`);
   head.querySelector('h2 button').onclick = () => editWish(null, L);
+  const top = L.wishes.find((w) => w.featured && w.status !== 'dropped');
+  if (top) g.appendChild(featuredCard(top, L));
   g.appendChild(head);
   if (!L.wishes.length) g.appendChild(h('<div class="card full"><div class="empty">BIG GOALSはまだありません。「＋追加」から登録できます。</div></div>'));
   const cats = orderedCats(L);
@@ -479,7 +530,7 @@ function wishRow(w, L) {
   const parent = w.included_in ? L.wishes.find((x) => x.id === w.included_in) : null;
   const when = [w.due_date ? `実行時期 ${jpDateFull(w.due_date)}` : '', w.target_age ? `${w.target_age}歳まで` : '', w.ongoing ? '継続' : ''].filter(Boolean).join('・');
   const amount = Number(w.target_amount) > 0 ? `${w.amount_period === 'year' ? '年' : ''}${man(w.target_amount)}` : null;
-  const el = h(`<button type="button" class="ld-w"><div class="row1"><span class="tt">${esc(w.title)}</span><span class="am ${amount ? '' : 'unset'}">${esc(amount || '予算 未設定')}</span></div>
+  const el = h(`<button type="button" class="ld-w"><div class="row1"><span style="display:flex;gap:10px;align-items:center;min-width:0">${w.imgSrc ? `<img class="thumb" src="${w.imgSrc}" alt="">` : ''}<span class="tt">${w.featured ? '★ ' : ''}${esc(w.title)}</span></span><span class="am ${amount ? '' : 'unset'}">${esc(amount || '予算 未設定')}</span></div>
     <div class="ld-meta" style="margin-top:4px">${stBadge(st)}${w.commitment === 'must' ? '<span class="badge badge-pred">必達</span>' : ''}${w.priority ? `<span>優先度 ${w.priority}</span>` : ''}${when ? `<span>${esc(when)}</span>` : ''}
       ${w.estimated_cost != null ? `<span>見込み ${esc(man(w.estimated_cost))}</span>` : ''}${w.status === 'achieved' && w.actual_amount != null ? `<span>実際 ${esc(man(w.actual_amount))}</span>` : ''}
       ${parent ? `<span>「${esc(parent.title)}」の予算に含む</span>` : ''}</div>
@@ -489,7 +540,10 @@ function wishRow(w, L) {
 }
 async function wishDetail(w, L) {
   const p = wishProgress(w);
+  const sp = w.specObj ? SPEC_FIELDS.filter(([k]) => w.specObj[k]).map(([k, l]) => `<div class="kv"><span>${l}</span><span>${esc(w.specObj[k])}</span></div>`).join('') : '';
   const body = h(`<div>
+    ${w.imgSrc ? `<img src="${w.imgSrc}" alt="" style="width:100%;max-height:50vh;object-fit:contain;border-radius:12px;display:block;margin-bottom:10px;background:var(--bg-deep)">` : ''}
+    ${w.featured ? '<p class="ld-note" style="margin:0 0 6px;color:var(--neon)">★ 一番の目標</p>' : ''}
     <div class="kv"><span>目標予算</span><span>${Number(w.target_amount) > 0 ? `${w.amount_period === 'year' ? '毎年 ' : ''}${esc(man(w.target_amount))}` : '未設定'}</span></div>
     <div class="kv"><span>実際に必要な費用の見込み</span><span>${w.estimated_cost != null ? esc(man(w.estimated_cost)) : '未設定'}</span></div>
     <div class="kv"><span>積み立て済み</span><span>${esc(yen(w.funded))}${p.pct != null && w.status !== 'achieved' ? `（${p.pct}%）` : ''}</span></div>
@@ -497,14 +551,16 @@ async function wishDetail(w, L) {
     <div class="kv"><span>優先度</span><span>${w.priority || '未設定'}</span></div>
     <div class="kv"><span>状態</span><span>${esc(STATE_LABEL[stateOfWish(w)])}</span></div>
     ${w.status === 'achieved' ? `<div class="kv"><span>達成した日</span><span>${esc(jpDateFull(w.achieved_on))}</span></div><div class="kv"><span>実際の金額</span><span>${w.actual_amount != null ? esc(yen(w.actual_amount)) : '未記録'}</span></div>` : ''}
+    ${sp}
     ${w.memo ? `<div class="ld-note-box">${esc(w.memo)}</div>` : ''}
     <p class="ld-note">積み立ては、このBIG GOALのために取っておく金額の記録です（口座のお金は動きません）。</p></div>`);
-  const actions = [{ label: '閉じる', value: false }, { label: '編集', value: 'edit' }];
+  const actions = [{ label: '閉じる', value: false }, { label: '編集', value: 'edit' }, { label: w.imgSrc ? '写真を変更' : '写真', value: 'photo' }];
   if (w.status !== 'achieved') actions.push({ label: '積み立て', value: 'alloc' }, { label: '達成', cls: 'btn-primary', value: 'done' });
   const r = await modal({ title: w.title, body, actions });
   if (r === 'edit') editWish(w, L);
   else if (r === 'done') editWish(w, L, true);
   else if (r === 'alloc') allocModal(w);
+  else if (r === 'photo') pickPhoto(w);
 }
 async function allocModal(w) {
   const body = h(`<div><p class="muted small" style="margin-top:0">${esc(w.title)}：積み立て済み ${esc(yen(w.funded))}${Number(w.target_amount) > 0 ? ` / 目標予算 ${esc(man(w.target_amount))}` : ''}</p>
@@ -534,13 +590,15 @@ async function editWish(w, L, markDone = false) {
     <div class="field"><label>実際に必要な費用の見込み（万円・任意。相場や見積もり）</label><input name="est" inputmode="decimal" value="${esc(manOut(w?.estimated_cost))}"></div>
     <div class="row"><div class="field"><label>実行時期（任意）</label><input type="date" name="due" value="${esc(w?.due_date || '')}"></div><div class="field"><label>何歳までに（任意）</label><input name="age" inputmode="numeric" value="${w?.target_age ?? ''}"></div></div>
     <div class="field"><label>優先度</label><select name="prio"><option value="">未設定</option>${[1, 2, 3, 4, 5].map((n) => `<option value="${n}" ${n === w?.priority ? 'selected' : ''}>${n}${n === 1 ? '（最優先）' : ''}</option>`).join('')}</select></div>
+    <label class="ld-cond"><input type="checkbox" name="featured" ${w?.featured ? 'checked' : ''}><span>一番の目標にする（写真つきで一番上に表示。1つだけ）</span></label>
     <label class="ld-cond"><input type="checkbox" name="ongoing" ${w?.ongoing ? 'checked' : ''}><span>継続して続ける目標（期限なし）</span></label>
     <label class="ld-cond"><input type="checkbox" name="must" ${w?.commitment === 'must' ? 'checked' : ''}><span>必達（必ず期限までに達成する。実行時期が必要）</span></label>
     <div class="field"><label>同じ目的の目標の予算に含める（合計で二重に数えない）</label><select name="inc"><option value="">含めない</option>${others.map((x) => `<option value="${esc(x.id)}" ${x.id === w?.included_in ? 'selected' : ''}>${esc(x.title)}</option>`).join('')}</select></div>
     <div class="field"><label>関係する長期目標（任意）</label><select name="ms"><option value="">なし</option>${L.long.filter((m) => m.status !== 'dropped' || m.id === w?.milestone_id).map((m) => `<option value="${esc(m.id)}" ${m.id === w?.milestone_id ? 'selected' : ''}>${esc(m.title)}</option>`).join('')}</select></div>
     <div class="field"><label>状態</label>${statusSel(W_STATUS, status)}</div>
     <div class="row" data-done><div class="field"><label>達成した日</label><input type="date" name="adate" value="${esc(w?.achieved_on || today())}" max="${today()}"></div><div class="field"><label>実際の金額（円・任意）</label><input name="actual" inputmode="numeric" value="${w?.actual_amount ?? ''}"></div></div>
-    <div class="field"><label>メモ（理由・詳細など、任意）</label><textarea name="memo" rows="3">${esc(w?.memo || '')}</textarea></div></div>`);
+    <div class="field"><label>メモ（理由・詳細など、任意）</label><textarea name="memo" rows="3">${esc(w?.memo || '')}</textarea></div>
+    <details class="ld-done"${w?.specObj ? ' open' : ''}><summary>欲しいものの詳細（ブランド・モデルなど、任意）</summary>${SPEC_FIELDS.map(([k, l]) => `<div class="field"><label>${l}</label><input name="sp_${k}" maxlength="80" value="${esc(w?.specObj?.[k] || '')}"></div>`).join('')}</details></div>`);
   const sync = () => { body.querySelector('[data-done]').hidden = body.querySelector('[name=status]').value !== 'achieved'; };
   body.querySelector('[name=status]').addEventListener('change', sync); sync();
   const actions = [{ label: 'キャンセル', value: false }];
@@ -555,9 +613,11 @@ async function editWish(w, L, markDone = false) {
     if (must && !due) { toast('必達にするときは実行時期を入れてください', 'err'); return false; }
     const st = f('status');
     if (st === 'achieved' && !f('adate')) { toast('達成した日を入力してください', 'err'); return false; }
+    if (body.querySelector('[name=featured]').checked) for (const o of L.wishes) if (o.featured && o.id !== w?.id) await saveWish({ ...o, featured: false });
     await saveWish({ ...(w || {}), title, category_id: f('cat'), target_amount: amount, amount_period: f('per') || null, estimated_cost: est,
       priority: f('prio') ? Number(f('prio')) : null, due_date: due, target_age: age == null ? null : Math.round(age), ongoing: body.querySelector('[name=ongoing]').checked,
-      included_in: f('inc') || null, milestone_id: f('ms') || null,
+      included_in: f('inc') || null, milestone_id: f('ms') || null, featured: body.querySelector('[name=featured]').checked,
+      spec: (() => { const o = Object.fromEntries(SPEC_FIELDS.map(([k]) => [k, (f(`sp_${k}`) || '').trim()]).filter(([, v]) => v)); return Object.keys(o).length ? JSON.stringify(o) : null; })(),
       commitment: must ? 'must' : 'lifetime', status: st, achieved_on: st === 'achieved' ? f('adate') : null, actual_amount: st === 'achieved' && actual != null ? Math.round(actual) : null, memo: f('memo').trim() || null });
     toast('保存しました'); refresh();
   } });
