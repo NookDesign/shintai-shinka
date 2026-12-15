@@ -92,7 +92,7 @@ const MID = [
 ・精神：精神面・人間的成長
 ・お金：資産形成・資金管理
 ・時間：時間管理・生産性`, checklist: [] },
-  { id: 'seed-goal-independence', title: '退職・独立準備', domain_code: 'BUSINESS', period_start: '2027-01-01',
+  { id: 'seed-goal-independence', title: '退職・独立準備', domain_code: 'BUSINESS', period_start: '2027-01-01', end_date: '2027-04-30',
     note: '具体的な営業利益・売上目標は事業管理で管理する（人生設計には重複して登録しない）。',
     checklist: ['2027年4月30日を目標に現職を退職する', '退職までに生活資金と事業資金を確保する', '退職後も安定して生活できる収益基盤をつくる', '自分の力で収入を生み出せる状態を目指す'] },
 ];
@@ -136,7 +136,7 @@ export function seedLifePlan() {
 }
 
 async function run() {
-  if (await db.getSetting(SEED_FLAG, null)) return;
+  if (await db.getSetting(SEED_FLAG, null)) { await fixes(); return; }
   const now = new Date().toISOString();
   const today = localDate();
   const settings = await rb.rows('settings');
@@ -189,4 +189,15 @@ async function run() {
       milestone_id: null, image_id: null, memo: null, spec: null, sort: n, archived_at: null, ...extra });
   }
   await db.setSetting(SEED_FLAG, { at: now, version: '2026-12-15' });
+  await db.setSetting(FIX_FLAG, true);
+}
+
+// 登録済みの端末への修正（1回だけ）
+// 2026-12-15 本人「退職は4月の末」：退職・独立準備の期限を 2027-04-30 に（本人が期限を入れ直していない場合だけ）
+const FIX_FLAG = 'lifeSeedFix1';
+async function fixes() {
+  if (await db.getSetting(FIX_FLAG, null)) return;
+  const g = (await rb.rows('goals')).find((x) => x.id === 'seed-goal-independence');
+  if (g && !g.end_date) await rb.saveRow('goals', { ...g, end_date: '2027-04-30' });
+  await db.setSetting(FIX_FLAG, true);
 }
