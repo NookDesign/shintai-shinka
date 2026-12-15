@@ -89,6 +89,9 @@ export function recurDone(g, d = today()) {
   return { key: k, row: ci || null, ids: Array.isArray(ci?.done_ids) ? ci.done_ids : [] };
 }
 
+// 期間の開始日（終了日だけ決まっている目標は、すでに始まっているものとして扱う）
+const startOf = (g) => String(g.start_date || (g.end_date ? '0000-01-01' : g.period_start) || '9999');
+
 export function goalProgress(g) {
   const list = Array.isArray(g.checklist) ? g.checklist : [];
   if (g.recur && list.length) {
@@ -99,7 +102,7 @@ export function goalProgress(g) {
   if (g.status === 'achieved') return { pct: 100, label: '達成' };
   if (g.measure === 'check') {
     if (list.length) { const done = list.filter((x) => x.done_on).length; return { pct: Math.round((done / list.length) * 100), done, total: list.length, label: `チェック項目 ${done} / ${list.length}` }; }
-    const started = String(g.start_date || g.period_start || '') <= today();
+    const started = startOf(g) <= today();
     return { pct: null, label: started ? '期間中（やり切ったら「達成にする」）' : 'まだ始まっていない期間です' };
   }
   const last = g.checkins && g.checkins.length ? g.checkins[g.checkins.length - 1] : null;
@@ -146,7 +149,7 @@ export function stateOfGoal(g) {
   const list = Array.isArray(g.checklist) ? g.checklist : [];
   if ((g.checkins || []).length || list.some((x) => x.done_on)) return 'doing';
   // チェック項目の無い「達成したかどうか」の目標は、期間が始まっていれば進行中
-  if (g.measure === 'check' && !list.length && String(g.start_date || g.period_start || '9999') <= today()) return 'doing';
+  if (g.measure === 'check' && !list.length && startOf(g) <= today()) return 'doing';
   return 'todo';
 }
 export function stateOfWish(w) {
