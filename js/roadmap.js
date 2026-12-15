@@ -20,7 +20,7 @@ export const CRITERIA = {
 
 const TEXT = {
   p1: { name: '基礎づくり', goals: ['トレーニング習慣の定着', '食事管理の習慣化', '基礎体力の向上', '継続できる生活リズムの確立'],
-    actions: ['週間メニュー（上半身・週5回、最低4回）を実施する。70kgまで脚トレは入れない', '体重を毎朝同じ条件で測って記録する', '1日3食＋プロテインを記録し、摂取量を把握する', '就寝・起床時刻をそろえる'] },
+    actions: ['週間メニュー BULK UP 70（土・日・火・水の週4回、脚は週1回）を実施する', '体重を毎朝同じ条件で測って記録する', '1日3食＋プロテインを記録し、摂取量を把握する', '就寝・起床時刻をそろえる'] },
   p2: { name: '筋肥大', goals: ['筋肉量の増加', '肩・腕・胸を中心とした筋肥大', '継続的な体重増加', 'トレーニング強度の向上'],
     actions: ['肩・腕・胸を週2回ずつ刺激する', '8〜12回で限界近くまで追い込み、回数を毎回1回でも伸ばす', '体重が週0.5kg以上増えなければ食事量を増やす', '週単位で体重の平均を確認する'] },
   p3: { name: '筋力向上', goals: ['扱える重量の向上', 'トレーニングの質の改善', '筋力と筋肉量のさらなる向上'],
@@ -109,9 +109,10 @@ export async function getRoadmap() {
   let rm = await db.getSetting(RM_KEY, null);
   if (!rm) { rm = await defaultRoadmap('goal'); await db.setSetting(RM_KEY, rm); await addLog({ type: 'create', text: '成長ロードマップを作成（期間は目標日に合わせた初期案）' }); }
   // 2026-12-13 正式トレーニング計画の採用に合わせ、基礎づくりの行動目標の文言だけ更新（期間・達成条件は変えない）
-  const OLD = '週3回以上、全身の基本種目（スクワット・プレス・ロウ系）を行う';
+  // 2026-12-15 BULK UP 70（週4回・脚は週1回）の採用に合わせて同じく文言だけ更新
+  const OLDS = ['週3回以上、全身の基本種目（スクワット・プレス・ロウ系）を行う', '週間メニュー（上半身・週5回、最低4回）を実施する。70kgまで脚トレは入れない'];
   const p1 = rm.phases?.find((p) => p.id === 'p1');
-  if (p1?.actions?.includes(OLD)) { p1.actions = p1.actions.map((x) => (x === OLD ? TEXT.p1.actions[0] : x)); await db.setSetting(RM_KEY, rm); }
+  if (p1?.actions?.some((x) => OLDS.includes(x))) { p1.actions = p1.actions.map((x) => (OLDS.includes(x) ? TEXT.p1.actions[0] : x)); await db.setSetting(RM_KEY, rm); }
   return rm;
 }
 export async function saveRoadmap(rm, logText) {

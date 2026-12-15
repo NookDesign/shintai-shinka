@@ -6,7 +6,7 @@ import { h, esc, today } from './util.js';
 import { getPlan, todayAdvice, isTrainingDay, itemName, menuChoices, dowOf, DOW_JP, REST_TEXT } from './plan.js';
 import { soreMapCard } from './soremap.js';
 
-export const itemLine = (i, exMap, done = false) => `<div class="li plan-item"><div class="grow"><div class="t">${esc(itemName(i, exMap))}${done ? ' <span class="green small">✓ 済</span>' : ''}</div><div class="s">${i.sets}セット × ${i.repLo}〜${i.repHi}回${i.rest ? `・${REST_TEXT[i.rest] || ''}` : ''}${i.startWeight ? `・基準 ${i.startWeight}kg` : ''}</div>${i.note ? `<div class="s plan-note">${esc(i.note)}</div>` : ''}</div></div>`;
+export const itemLine = (i, exMap, done = false) => `<div class="li plan-item"><div class="grow"><div class="t">${esc(itemName(i, exMap))}${done ? ' <span class="green small">✓ 済</span>' : ''}</div><div class="s">${i.sets}セット × ${i.repLo}〜${i.repHi}回${i.rest ? `・${REST_TEXT[i.rest] || ''}` : ''}${i.startWeight ? `・基準 ${i.startWeight}kg` : ''}</div>${i.warmup ? `<div class="s plan-note">ウォームアップ：${esc(i.warmup)}（本番に数えない）</div>` : ''}${i.note ? `<div class="s plan-note">${esc(i.note)}</div>` : ''}</div></div>`;
 
 export async function getTodayMenu(plan, t = today()) {
   const s = await db.getSetting('todayMenu', null);

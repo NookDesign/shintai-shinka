@@ -1,7 +1,7 @@
-// 筋肥大トレーニング計画（2026-12-13 本人が正式採用。70kg達成までの基本計画）
+// 筋トレプログラム「BULK UP 70」（2026-12-15 本人の最終指示書で正式採用。以前の計画は trainingPlanHistory に保存）
 // ・計画は settings ストアのキー trainingPlan に保存（DBスキーマ変更なし）。本人が後から編集できる。
 // ・既存の種目・記録は変更しない。計画にある種目で未登録のものだけ新規作成する（同名の種目は既存を使う）。
-// ・70kg達成までは脚トレを標準メニューに入れない。HYROX向けの競技トレーニングは70kg達成後に本人と相談。
+// ・週4回（土 LOWER・日 UPPER A・火 UPPER B・水 UPPER C）。曜日の変更は本人の指示があった場合のみ。脚は週1回。
 import * as db from './db.js';
 import { today, addDays, weekStart, parseDate, avg } from './util.js';
 
@@ -9,81 +9,83 @@ export const PLAN_KEY = 'trainingPlan';
 export const PLAN_LOG_KEY = 'trainingPlanLog';
 export const DOW_JP = ['日', '月', '火', '水', '木', '金', '土'];
 export const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0]; // 月→日
-export const FOCUS_PARTS = ['胸', '肩', '背中', '二頭筋', '三頭筋'];
+export const FOCUS_PARTS = ['胸', '背中', '肩', '二頭筋', '三頭筋', '脚'];
 export const REST_TEXT = { big: '休憩 2〜3分', small: '休憩 60〜120秒' };
 
 const it = (name, part, equipment, sets, repLo, repHi, rest, extra = {}) => ({ name, part, equipment, sets, repLo, repHi, rest, ...extra });
 
-// v2（2026-12-13 本人が正式採用）：エニタイムフィットネス松山大街道店のジム専用メニュー。
-// 旧メニュー（v1）は settings.trainingPlanHistory に保存して残す。
+// 以前の計画（v1：自宅、v2/v3：ジム用 上半身のみ週4〜5回）は settings.trainingPlanHistory に保存して残す。
 // aliases：同じマシンの旧名。旧名の種目に記録があればその種目を引き継ぐ（記録を分断しない）。
-// v3（2026-12-13 生活スケジュール統合）：移動 往復10・準備5・筋トレ40（休憩込み）・片付け5＝合計60分
-const T = () => ({ move: 10, warmup: 5, main: 40, cleanup: 5 });
+// v4（2026-12-15 BULK UP 70 最終指示書）：トレーニング45分（ウォームアップセット込み）。移動 往復10・準備5・片付け5。
+// 設備は本人が示した店舗の公式掲載設備から選定（ベンチ台・アタッチメントは現地確認）。
+const T = () => ({ move: 10, warmup: 5, main: 45, cleanup: 5 });
 export const DEFAULT_PLAN = {
-  version: 3,
+  version: 4,
   kind: 'gym',
-  name: 'ジム用メニュー（エニタイム松山大街道店）',
+  name: 'BULK UP 70（エニタイム松山大街道店・週4回）',
   gym: 'エニタイムフィットネス松山大街道店',
-  adoptedAt: '2026-12-13',
-  focus: ['肩（横幅と丸み）', '胸（胸板の厚み）', '腕（上腕の太さ）', '背中（広がりと厚み）'],
-  weeklyTarget: 5, weeklyMin: 4, optionalDow: 6, // 週4回が基本（土曜休み）。余裕がある週は土曜を足して週5回（週ごとの切替は life.js weekModes）
-  plannedMin: 60, // 予定の滞在時間（休憩込み）。目標時間ではない（超えても切り上げさせない）
-  intensity: 'failure',
-  noLegsUntilKg: 70,
+  adoptedAt: '2026-12-15',
+  focus: ['上半身全体', '胸（厚み）', '背中（広がり）', '肩（横幅）', '腕（太さ）', '脚（週1回・全身のバランス）'],
+  weeklyTarget: 4, weeklyMin: 4, // 必ず土・日・火・水の週4回
+  plannedMin: 45, // トレーニング時間の予定（45〜60分の範囲で最大60分）。超えても切り上げさせない
+  reviewWeeks: [4, 6], // 4〜6週間ごとにプログラム全体を評価
+  intensity: 'rir',
   days: {
-    1: { title: '背中・二頭筋', purpose: '背中の広がりと厚み、上腕二頭筋の成長', time: T(), items: [
-      it('ラットプルダウン', '背中', 'マシン', 3, 8, 12, 'big'),
-      it('ローマシン', '背中', 'マシン', 3, 8, 12, 'big', { aliases: ['シーテッドロウ'] }),
-      it('Tバーロウ', '背中', 'マシン', 2, 10, 12, 'big'),
-      it('ダンベルカール', '二頭筋', 'ダンベル', 2, 10, 15, 'small', { aliases: ['アームカール'] }),
+    6: { title: 'LOWER（脚・体幹）', short: 'LOWER', purpose: '脚全体・お尻・ふくらはぎ・体幹。週1回の脚の日', time: T(), items: [
+      it('シーテッドレッグプレス', '脚', 'マシン', 4, 8, 12, 'big', { warmup: '軽い重量で2セット（10回・6回）', note: '膝とつま先の向きをそろえ、腰がシートから浮かない深さまで。' }),
+      it('レッグカール', '脚', 'マシン', 3, 10, 15, 'small'),
+      it('レッグエクステンション', '脚', 'マシン', 2, 12, 15, 'small'),
+      it('スミスマシン カーフレイズ', 'ふくらはぎ', 'スミスマシン', 2, 10, 15, 'small', { note: '下で1秒止めて反動を使わない。' }),
+      it('ケーブルクランチ', '腹', 'ケーブル', 2, 10, 15, 'small'),
     ] },
-    2: { title: '胸・三頭筋', purpose: '胸の筋量と三頭筋の成長', time: T(), items: [
-      it('チェストプレス', '胸', 'マシン', 3, 8, 12, 'big'),
-      it('インクラインダンベルプレス', '胸', 'ダンベル', 2, 8, 12, 'big'),
-      it('ペクトラルフライ', '胸', 'マシン', 2, 12, 15, 'small', { aliases: ['ペックデック'] }),
-      it('ケーブルプレスダウン', '三頭筋', 'ケーブル', 3, 10, 15, 'small', { aliases: ['プレスダウン'] }),
-    ] },
-    3: { rest: true, title: '休息', purpose: '筋肉の回復を優先する', items: [] },
-    4: { title: '肩', purpose: '肩の横幅・丸み・後部の発達（見た目を特に重視）', time: T(), items: [
-      it('ダンベルサイドレイズ', '肩', 'ダンベル', 4, 12, 20, 'small', { aliases: ['サイドレイズ'] }),
-      it('ショルダープレス', '肩', 'ダンベル', 2, 8, 12, 'big'),
-      it('リアデルトフライ', '肩', 'マシン', 3, 12, 15, 'small'),
-      it('ケーブルサイドレイズ', '肩', 'ケーブル', 2, 12, 20, 'small'),
-    ] },
-    5: { rest: true, title: '休息', purpose: '筋肉の回復を優先する', items: [] },
-    6: { optional: true, title: '背中・腕', purpose: '背中への追加刺激と腕の筋肥大（週4回の週は休みにしてよい）', time: T(), items: [
-      it('ラットプルダウン', '背中', 'マシン', 2, 10, 12, 'big'),
-      it('ローマシン', '背中', 'マシン', 2, 10, 12, 'big', { aliases: ['シーテッドロウ'] }),
-      it('EZバーカール', '二頭筋', 'バーベル', 3, 8, 12, 'small'),
-      it('ハンマーカール', '二頭筋', 'ダンベル', 2, 10, 15, 'small'),
-      it('ケーブルプレスダウン', '三頭筋', 'ケーブル', 2, 10, 15, 'small', { aliases: ['プレスダウン'] }),
-    ] },
-    0: { title: '胸（ベンチプレス重点）', purpose: 'ベンチプレスの成長と胸板の厚み。胸だけの独立した日（肩・腕・背中を足さない）', time: T(), items: [
-      it('ベンチプレス', '胸', 'バーベル', 3, 6, 10, 'big', { startWeight: 20, note: 'フォーム優先。セーフティバー（または補助者）を必ず使う。20kg（バーのみ）は初期のフォーム確認重量で、最大重量ではない。' }),
-      it('インクラインチェストプレス', '胸', 'マシン', 2, 8, 12, 'big'),
+    0: { title: 'UPPER A（胸・背中）', short: 'UPPER A', purpose: '胸・背中を中心に上半身の基本的な筋力と筋肉量を伸ばす', time: T(), items: [
+      it('ベンチプレス', '胸', 'バーベル', 3, 6, 10, 'big', { startWeight: 20, warmup: 'バーのみ10回＋本番の約60%で5回', note: 'パワーラックでセーフティバーを必ず使う。フォーム優先。' }),
+      it('ラットプルダウン', '背中', 'マシン', 3, 8, 12, 'big', { note: 'アイソラテラル・フロントラットプルダウンを使用。' }),
+      it('インクラインチェストプレス', '胸', 'マシン', 3, 8, 12, 'big', { note: 'アイソラテラル・インクラインプレスを使用。' }),
+      it('Tバーロウ', '背中', 'マシン', 3, 8, 12, 'big'),
       it('ペクトラルフライ', '胸', 'マシン', 2, 10, 15, 'small', { aliases: ['ペックデック'] }),
     ] },
+    1: { rest: true, title: '休息', purpose: '筋肉の回復を優先する', items: [] },
+    2: { title: 'UPPER B（肩・腕）', short: 'UPPER B', purpose: '三角筋の前部・中部・後部をバランスよく、腕を重点的に', time: T(), items: [
+      it('ショルダープレス', '肩', 'マシン', 3, 8, 12, 'big', { warmup: '軽い重量で1〜2セット' }),
+      it('ダンベルサイドレイズ', '肩', 'ダンベル', 3, 12, 20, 'small', { aliases: ['サイドレイズ'] }),
+      it('リアデルトフライ', '肩', 'マシン', 2, 12, 15, 'small', { note: 'ペクトラルフライ/リアデルトのマシンを逆向きで使用。' }),
+      it('ダンベルカール', '二頭筋', 'ダンベル', 3, 10, 15, 'small', { aliases: ['アームカール'] }),
+      it('ケーブルプレスダウン', '三頭筋', 'ケーブル', 3, 10, 15, 'small', { aliases: ['プレスダウン'] }),
+    ] },
+    3: { title: 'UPPER C（上半身全体）', short: 'UPPER C', purpose: '上半身全体。日・火の疲労を考え、背中と胸に2回目の刺激、腕は少なめ', time: T(), items: [
+      it('ワンハンドダンベルロウ', '背中', 'ダンベル', 3, 8, 12, 'big', { note: 'ベンチに手と膝をついて。ベンチ台は現地確認。' }),
+      it('インクラインダンベルプレス', '胸', 'ダンベル', 3, 8, 12, 'big', { note: '前日に肩・三頭筋を使うので、重量は無理に上げない。' }),
+      it('ラットプルダウン', '背中', 'マシン', 2, 10, 12, 'big'),
+      it('ケーブルサイドレイズ', '肩', 'ケーブル', 2, 12, 20, 'small'),
+      it('ハンマーカール', '二頭筋', 'ダンベル', 2, 10, 15, 'small'),
+      it('ケーブルオーバーヘッドエクステンション', '三頭筋', 'ケーブル', 2, 10, 15, 'small', { note: 'ロープのアタッチメントは現地確認。なければケーブルプレスダウンで代用。' }),
+    ] },
+    4: { rest: true, title: '休息', purpose: '筋肉の回復を優先する', items: [] },
+    5: { rest: true, title: '休息', purpose: '筋肉の回復を優先する（翌日は脚の日）', items: [] },
   },
 };
 export const PLAN_HISTORY_KEY = 'trainingPlanHistory';
 export const plannedMinutes = (d) => (d?.time ? (d.time.move || 0) + d.time.warmup + d.time.main + d.time.cleanup : null);
-export const timeText = (d) => (d?.time ? `予定 約${plannedMinutes(d)}分（${d.time.move ? `移動 往復${d.time.move}・` : ''}準備${d.time.warmup}・筋トレ${d.time.main}・片付け${d.time.cleanup}）` : '');
+// 記録する「トレーニング時間」（開始〜終了）の予定＝準備（ウォームアップ）＋筋トレ。移動・片付けは含めない
+export const trainingMinutes = (d) => (d?.time ? d.time.warmup + d.time.main : null);
+export const timeText = (d) => (d?.time ? `トレーニング 約${trainingMinutes(d)}分・ジム合計 約${plannedMinutes(d)}分（${d.time.move ? `移動 往復${d.time.move}・` : ''}準備${d.time.warmup}・筋トレ${d.time.main}・片付け${d.time.cleanup}）` : '');
 
 export const INTENSITY = {
   failure: { label: '全セット限界まで', text: '全セット限界まで追い込む（本人方針）。ただし限界＝正しいフォームで挙げられなくなった所。フォームが崩れた回は数えない。ベンチプレスなどフリーウェイトの複合種目はセーフティバーか補助者を必ず使う。' },
   lastSet: { label: '最終セットだけ限界まで', text: '最終セットは限界まで、それ以外は限界の0〜1回手前で止める。' },
-  rir: { label: '限界の1〜3回手前', text: '基本は限界の1〜3回手前（RPE7〜9）。毎セット限界まで追い込む必要はない。' },
+  rir: { label: '限界の1〜2回手前（RIR1〜2）', text: '基本は限界の1〜2回手前（RIR1〜2＝あと1〜2回できる所で止める）。フォームを最優先し、崩れた回は数えない。ベンチプレスはセーフティバーを必ず使う。' },
 };
 export function planRules(plan) {
   return [
-    '目標回数を全セットで達成し、フォームが安定したら、次回に小さく重量を上げる（フォームを崩さないことが最優先）。',
+    '同じ重量で目標回数の上限を全セットで安定して達成できたら、次回に小さく重量を上げる（ダンベル1〜2kg・マシン1目盛り）。無計画に重量を増やさない。',
     (INTENSITY[plan?.intensity] || INTENSITY.rir).text,
-    '休憩はベンチプレス・チェストプレス・ローイングが2〜3分、サイドレイズ・カール・プッシュダウンが60〜120秒。筋トレは約40分（休憩込み）、ジムは移動・準備込みで約60分。時間内に終わらない時はフォームや休憩を削らず、補助種目を減らして調整する。',
-    '関節に痛みがある種目は中止・変更する。フォームが崩れる重量は使わない。',
-    '週4回（月・火・木・日）が基本。体力と睡眠に余裕がある週は土曜（背中・腕）を足して週5回。休んだ種目を翌日に詰め込まない。',
-    '疲労・筋肉痛・睡眠不足が残る日は、休息またはセット数を減らして軽減する。',
-    '最初からセット数を増やしすぎない。約4週間の実績（重量・回数・回復）を見て調整し、停滞したら種目・セット数・負荷を見直す。',
-    '70kg達成までは脚トレを標準メニューに入れない。脚トレ・ランニング・HYROX対策は70kg達成後に相談して追加する。',
+    '休憩：大きな種目（ベンチプレス・レッグプレス・ロウ・プルダウン・プレス系）は2〜3分、補助種目（レイズ・カール・プレスダウン等）は60〜120秒。',
+    'ウォームアップセットは本番のセット数に数えない（各日の最初の種目に軽い重量で1〜2セット）。',
+    'トレーニングは45分が目安（最大60分）。時間内に終わらない時はフォームや休憩を削らず、最後の補助種目を減らして調整する。',
+    '週4回（土 LOWER・日 UPPER A・火 UPPER B・水 UPPER C）。曜日の変更は本人の指示がある時だけ。休んだ種目を翌日に詰め込まない。',
+    '関節の痛み・違和感がある種目は中止・変更する。疲労・筋肉痛・睡眠不足が残る日はセット数を減らして軽減する。',
+    '毎回、重量・回数・セット・RIR・時間・疲労度・違和感を記録する。4〜6週間ごとにプログラム全体（部位別セット数・重量と回数の伸び・体重・睡眠・食事・回復）を評価して見直す。',
   ];
 }
 
@@ -116,7 +118,16 @@ export async function getPlan() {
   if (!plan) {
     plan = await attachExercises(clone(DEFAULT_PLAN));
     await db.setSetting(PLAN_KEY, plan);
-    await addPlanLog('ジム用メニュー（エニタイム松山大街道店）を正式採用');
+    await addPlanLog('BULK UP 70（週4回）を正式採用');
+  } else if ((plan.version || 1) < 4 && plan.version >= 2) {
+    // v2/v3 → v4：BULK UP 70（2026-12-15 本人の最終指示書）。旧計画は履歴へ保存。記録・種目は消さない
+    const hist = await db.getSetting(PLAN_HISTORY_KEY, []);
+    hist.push({ ...clone(plan), archivedAt: new Date().toISOString(), archivedDate: today() });
+    await db.setSetting(PLAN_HISTORY_KEY, hist);
+    const next = await attachExercises({ ...clone(DEFAULT_PLAN), adoptedAt: today() > DEFAULT_PLAN.adoptedAt ? today() : DEFAULT_PLAN.adoptedAt });
+    await db.setSetting(PLAN_KEY, next);
+    await addPlanLog(`BULK UP 70（土 LOWER・日 UPPER A・火 UPPER B・水 UPPER C、週4回）を正式採用。旧メニュー「${plan.name}」は履歴に保存`);
+    plan = next;
   } else if (plan.version === 2) {
     // v2→v3：メニュー・種目・本人設定はそのまま、時間配分だけ新しい値（筋トレ40分・合計60分）に更新
     const hist = await db.getSetting(PLAN_HISTORY_KEY, []);
@@ -131,9 +142,9 @@ export async function getPlan() {
     const hist = await db.getSetting(PLAN_HISTORY_KEY, []);
     hist.push({ ...plan, archivedAt: new Date().toISOString(), archivedDate: today() });
     await db.setSetting(PLAN_HISTORY_KEY, hist);
-    const next = await attachExercises({ ...clone(DEFAULT_PLAN), intensity: plan.intensity || DEFAULT_PLAN.intensity, weeklyTarget: plan.weeklyTarget || 5, weeklyMin: plan.weeklyMin || 4 });
+    const next = await attachExercises({ ...clone(DEFAULT_PLAN), adoptedAt: today() > DEFAULT_PLAN.adoptedAt ? today() : DEFAULT_PLAN.adoptedAt });
     await db.setSetting(PLAN_KEY, next);
-    await addPlanLog(`ジム用メニュー（エニタイム松山大街道店）を正式採用。旧メニュー「${plan.name}」は履歴に保存`);
+    await addPlanLog(`BULK UP 70（週4回）を正式採用。旧メニュー「${plan.name}」は履歴に保存`);
     plan = next;
   }
   return plan;
@@ -274,7 +285,8 @@ export function todayAdvice(plan, date, { rec = null, sessions = [], exMap = {},
   if (y >= (plan.adoptedAt || y) && isTrainingDay(yp) && !yp.optional && !sessions.some((s) => s.date === y && (s.entries || []).length) && !menuDoneInWeek(sessions, y, dowOf(y))) {
     notes.push(`昨日（${DOW_JP[dowOf(y)]}）の「${yp.title}」は未実施。今日に詰め込まない。${isTrainingDay(p) ? `今日は予定どおり「${p.title}」。` : ''}`);
   }
-  if (p.optional && isTrainingDay(p)) notes.push('土曜は追加メニュー。週4回の週は休養（月・火・木・日が基本）。週の切替は「生活スケジュール」で。');
+  if (p.optional && isTrainingDay(p)) notes.push('この日は追加メニュー。余裕がない週は休養でいい。');
   if (latestWeight != null && plan.noLegsUntilKg && latestWeight >= plan.noLegsUntilKg) notes.push(`${plan.noLegsUntilKg}kgに到達。脚トレ・ランニング・HYROX対策の追加を相談しよう（自動では追加しない）。`);
+  if (dowOf(date) === 3 && isTrainingDay(p) && sessions.some((s) => s.date === addDays(date, -1) && (s.entries || []).length)) notes.push('昨日は肩・腕。今日の腕と押す種目は重量を無理に上げず、RIR2で止める。');
   return { plan: p, level, notes, parts, recorded: !!rec };
 }
