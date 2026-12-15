@@ -36,10 +36,11 @@ export const removeRow = (table, row) => rb.removeRow(table, row);
 export async function loadLife() {
   await seedLifePlan(); // 本人指定の初期登録（端末ごとに1回）
   const t = async (name) => (await rb.rows(name)).filter((r) => !r.archived_at);
-  const [settings, milestones, conds, goals, checkins, wishes, allocs, cats, events] = await Promise.all([
+  const [settings, milestones, conds, goals, checkins, wishes, allocs, cats, events, media] = await Promise.all([
     rb.rows('settings'), t('milestones'), rb.rows('milestone_conditions'), rb.rows('goals'), rb.rows('goal_checkins'),
-    t('wishes'), rb.rows('wish_allocations'), rb.rows('categories'), t('life_events'),
+    t('wishes'), rb.rows('wish_allocations'), rb.rows('categories'), t('life_events'), rb.rows('media'),
   ]);
+  const mediaBy = Object.fromEntries(media.map((m) => [m.id, m]));
   const texts = {};
   for (const [key] of LIFE_TEXTS) {
     const r = settings.find((s) => s.key === key);
@@ -60,12 +61,25 @@ export async function loadLife() {
       .sort((a, b) => statusOrder(a.status) - statusOrder(b.status) || String(a.target_date || '9999').localeCompare(String(b.target_date || '9999')) || String(a.id).localeCompare(String(b.id))),
     goals: goals.map((g) => ({ ...g, checkins: (ciBy[g.id] || []).slice().sort((a, b) => a.date.localeCompare(b.date)) }))
       .sort((a, b) => statusOrder(a.status) - statusOrder(b.status) || recurOrder(a) - recurOrder(b) || String(a.start_date || a.period_start).localeCompare(String(b.start_date || b.period_start)) || String(a.id).localeCompare(String(b.id))),
-    wishes: wishes.map((w) => ({ ...w, funded: fundBy[w.id] || 0, categoryName: catName(wishCats, w.category_id) }))
+    wishes: wishes.map((w) => ({ ...w, funded: fundBy[w.id] || 0, categoryName: catName(wishCats, w.category_id), imgSrc: mediaSrc(mediaBy[w.image_id]), specObj: parseSpec(w.spec) }))
       .sort((a, b) => (a.status === 'achieved') - (b.status === 'achieved') || (a.commitment === 'lifetime') - (b.commitment === 'lifetime') || (a.priority ?? 9) - (b.priority ?? 9) || (a.sort || 0) - (b.sort || 0)),
     wishCats,
     events: events.slice().sort((a, b) => b.date.localeCompare(a.date)),
   };
 }
+// 画像（REBUILD の media 表と同じ形。端末で設定した画像は data_url に保存）
+function mediaSrc(m) {
+  if (!m) return null;
+  if (m.data_url) return m.data_url;
+  if (typeof m.bytes === 'string' && m.bytes) return m.bytes.startsWith('data:') ? m.bytes : `data:${m.mime || 'image/jpeg'};base64,${m.bytes}`;
+  return null;
+}
+export function parseSpec(v) {
+  if (!v) return null;
+  if (typeof v === 'object') return v;
+  try { const o = JSON.parse(v); return o && typeof o === 'object' ? o : null; } catch (_) { return null; }
+}
+export const SPEC_FIELDS = [['brand', 'ブランド'], ['model', 'モデル'], ['reference', 'リファレンス'], ['material', '素材'], ['dial', '文字盤'], ['case_size', 'ケースサイズ'], ['bezel', 'ベゼル'], ['bracelet', 'ブレスレット'], ['movement', 'ムーブメント']];
 const recurOrder = (g) => ({ day: 1, week: 2, month: 3 }[g.recur] || 0);
 const statusOrder = (s) => ({ active: 0, saving: 0, planned: 0, achieved: 1, missed: 2, on_hold: 2, dropped: 3 }[s] ?? 1);
 function catName(cats, id) { const c = cats.find((x) => x.id === id); return c ? (WISH_CAT_LABEL[c.name] || c.name) : null; }
@@ -259,10 +273,31 @@ export async function saveWish(w) {
   const row = { domain_code: 'LIFE', commitment: 'lifetime', target_age: null, due_date: null, priority: null, status: 'planned', achieved_on: null, actual_amount: null,
     milestone_id: null, image_id: null, memo: null, spec: null, sort: 0, archived_at: null, created_at: t, ...w, updated_at: t };
   if (!row.id) row.id = newId();
-  delete row.funded; delete row.categoryName;
+  delete row.funded; delete row.categoryName; delete row.imgSrc; delete row.specObj;
   if (row.status !== 'achieved') { row.achieved_on = null; row.actual_amount = null; }
   return saveRow('wishes', row);
 }
+// 一番の目標（1件だけ）。ほかの目標の印は外す
+export async function setFeatured(list, wish) {
+  for (const o of list) if (o.featured && o.id !== wish.id) await saveWish({ ...o, featured: false });
+  return saveWish({ ...wish, featured: true });
+}
+// 写真を端末に保存（長辺1080pxのJPEGに縮小。外部には送らない）
+export async function saveWishImage(wish, file) {
+  const url = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = () => rej(r.error); r.readAsDataURL(file); });
+  const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error('画像を読み込めませんでした')); i.src = url; });
+  const k = Math.min(1, 1080 / Math.max(img.naturalWidth, img.naturalHeight));
+  const w = Math.max(1, Math.round(img.naturalWidth * k)), hh = Math.max(1, Math.round(img.naturalHeight * k));
+  const cv = document.createElement('canvas'); cv.width = w; cv.height = hh;
+  cv.getContext('2d').drawImage(img, 0, 0, w, hh);
+  const id = newId();
+  await saveRow('media', { id, mime: 'image/jpeg', bytes: null, data_url: cv.toDataURL('image/jpeg', 0.85), width: w, height: hh });
+  const saved = await saveWish({ ...wish, image_id: id });
+  // 前に端末で設定した写真は消す（REBUILDから取り込んだ写真は残す）
+  if (wish.image_id) { const old = (await rb.rows('media')).find((m) => m.id === wish.image_id); if (old?.data_url) await removeRow('media', old); }
+  return saved;
+}
+
 // 積み立て（REBUILD の wish_allocations と同じ形。deposit=積み立て、withdraw=取り崩し）
 export async function saveAllocation(wish, { date, kind, amount, note }) {
   const amt = Math.round(Math.abs(amount)) * (kind === 'deposit' ? 1 : -1);

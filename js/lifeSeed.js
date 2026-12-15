@@ -189,15 +189,31 @@ async function run() {
       milestone_id: null, image_id: null, memo: null, spec: null, sort: n, archived_at: null, ...extra });
   }
   await db.setSetting(SEED_FLAG, { at: now, version: '2026-12-15' });
-  await db.setSetting(FIX_FLAG, true);
+  await db.setSetting(FIX_FLAG, true); // 新しい登録には修正済みの期限が入っている
+  await fixes();
 }
 
 // 登録済みの端末への修正（1回だけ）
 // 2026-12-15 本人「退職は4月の末」：退職・独立準備の期限を 2027-04-30 に（本人が期限を入れ直していない場合だけ）
 const FIX_FLAG = 'lifeSeedFix1';
 async function fixes() {
-  if (await db.getSetting(FIX_FLAG, null)) return;
-  const g = (await rb.rows('goals')).find((x) => x.id === 'seed-goal-independence');
-  if (g && !g.end_date) await rb.saveRow('goals', { ...g, end_date: '2027-04-30' });
-  await db.setSetting(FIX_FLAG, true);
+  if (!(await db.getSetting(FIX_FLAG, null))) {
+    const g = (await rb.rows('goals')).find((x) => x.id === 'seed-goal-independence');
+    if (g && !g.end_date) await rb.saveRow('goals', { ...g, end_date: '2027-04-30' });
+    await db.setSetting(FIX_FLAG, true);
+  }
+  // 2026-12-15 本人「ロレックスのこの形が一番の目標」：デイデイト40を一番の目標（優先度1）に。
+  // 形（素材・文字盤など）は本人が送った写真から読み取ったもの。写真そのものは本人がアプリで設定する（公開リポジトリには置かない）
+  if (!(await db.getSetting(FIX2_FLAG, null))) {
+    const ws = (await rb.rows('wishes')).filter((w) => !w.archived_at);
+    const w = ws.find((x) => x.id === 'seed-wish-13') || ws.find((x) => norm(x.title) === norm('ロレックス デイデイト40'));
+    if (w) {
+      for (const o of ws) if (o.featured && o.id !== w.id) await rb.saveRow('wishes', { ...o, featured: false });
+      const spec = w.spec && typeof w.spec === 'object' ? w.spec : (() => { try { return w.spec ? JSON.parse(w.spec) : null; } catch (_) { return null; } })();
+      await rb.saveRow('wishes', { ...w, priority: 1, featured: true,
+        spec: spec && Object.keys(spec).length ? w.spec : JSON.stringify({ brand: 'ロレックス', model: 'デイデイト40', material: 'エバーローズゴールド', dial: 'オリーブグリーン', bezel: 'フルーテッド', bracelet: 'プレジデント' }) });
+    }
+    await db.setSetting(FIX2_FLAG, true);
+  }
 }
+const FIX2_FLAG = 'lifeSeedFix2';
