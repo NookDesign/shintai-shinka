@@ -33,7 +33,7 @@ export const DEFAULT_PLAN = {
   intensity: 'rir',
   days: {
     6: { title: 'LOWER（脚・体幹）', short: 'LOWER', purpose: '脚・お尻・ふくらはぎ・体幹。週1回の脚の日。翌日の上半身に疲れを残しにくいマシン中心', time: T(48), items: [
-      it('シーテッドレッグプレス', '脚', 'マシン', 4, 8, 12, 'big', { warmup: WU, note: '膝とつま先の向きをそろえ、腰がシートから浮かない深さまで。' }),
+      it('レッグプレス', '脚', 'マシン', 4, 8, 12, 'big', { warmup: WU, note: '膝とつま先の向きをそろえ、腰がシートから浮かない深さまで。' }),
       it('レッグカール', '脚', 'マシン', 3, 10, 15, 'small'),
       it('レッグエクステンション', '脚', 'マシン', 3, 12, 15, 'small'),
       it('スミスマシン カーフレイズ', 'ふくらはぎ', 'スミスマシン', 3, 10, 15, 'small', { note: '下で1秒止めて反動を使わない。' }),
@@ -149,6 +149,18 @@ export async function getPlan() {
     await db.setSetting(PLAN_KEY, next);
     await addPlanLog(`BULK UP 70 v2（週4回）を正式採用。旧メニュー「${plan.name}」は履歴に保存`);
     plan = next;
+  }
+  // 2026-12-20 本人指示：LOWER のシーテッドレッグプレスを通常のレッグプレスに変更（1度だけ）。
+  // 種目データ「レッグプレス」（記録があればその記録）を使う。シーテッドレッグプレスの記録は消さずにその名前のまま残す。
+  if (!plan.legPressSwitched) {
+    let changed = false;
+    for (const d of Object.values(plan.days || {})) for (const item of d.items || []) {
+      if (item.name === 'シーテッドレッグプレス') { item.name = 'レッグプレス'; delete item.exerciseId; changed = true; }
+    }
+    plan.legPressSwitched = true;
+    if (changed) await attachExercises(plan);
+    await db.setSetting(PLAN_KEY, plan);
+    if (changed) await addPlanLog('LOWER のシーテッドレッグプレスを通常のレッグプレスに変更（本人指示）。過去の記録は変更なし');
   }
   return plan;
 }

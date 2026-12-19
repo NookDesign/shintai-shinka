@@ -429,6 +429,7 @@ const partOf = (text) => { for (const [k, re] of PARTS_RE) if (re.test(text) && 
 const DOMAIN = /(食|タンパク|たんぱく|カロリー|ご飯|米|プロテイン|寝|睡眠|体重|重量|kg|キロ|筋肉痛|痛|事業|面談)/;
 async function route(text) {
   const n = text.replace(/\s/g, '');
+  if (/(じゃなく|ではなく|でなく|の代わりに|に変え|に替え|に変更|に交換|に入れ替え)/.test(n) && /(にしよ|にしたい|にして|に変え|に替え|に変更|に交換|に入れ替え|代わりに)/.test(n) && !/(痛|つる)/.test(n)) return [B('【結論】メニューの種目はこのチャットでは書き換えられない。「メニューを編集」で自分で変えるか、開発側に頼んで変えてもらう。'), B('【変え方】週間メニュー →「メニューを編集」→ その曜日の種目を選び直して保存。前の種目の記録は消えない。同じ部位・同じくらいの回数範囲の種目に替えれば、計画のセット数はそのままでいい。', { href: '#training?view=plan&edit_plan=1', label: 'メニューを編集' })];
   if (/(面談|打ち合わせ|打合せ|遅く).*(寝|就寝)|1:30|1時半|一時半/.test(n)) return adv.ansLateNight(await loadChatData());
   if (/(40分|４０分|45分|４５分|60分|６０分|時間内|時間がない|時短|時間が足りない|時間オーバー)/.test(n)) return adv.ansTime(await loadChatData());
   if (/事業/.test(n)) return adv.ansBiz(await loadChatData());
@@ -437,7 +438,7 @@ async function route(text) {
   const part = partOf(n);
   if (part && /(大きく|太く|厚く|広く|でかく|成長|伸ばし|足りて|弱い|左右差|おすすめの種目|鍛え方)/.test(n) && !/今日/.test(n)) { const d = await loadChatData(); return adv.ansPart(d, part, await adv.diagnose(d)); }
   if (part && /(今日|鍛えたい|やりたい|の日|トレしたい|したい)/.test(n) && !/(痛|筋肉痛)/.test(n)) return adv.ansTrainPart(await loadChatData(), part);
-  if (/(脚|スクワット|レッグ|下半身|足トレ)/.test(n) && !/(痛|つる)/.test(n)) return [B('【結論】脚は週1回、土曜の LOWER でやる（本人の最終指示書）。'), B('【メニュー】シーテッドレッグプレス4・レッグカール3・レッグエクステンション3・スミスマシン カーフレイズ3・ケーブルクランチ2セット。'), B('【理由】上半身を優先しつつ、全身のバランスを保つため。脚を増やすかは本人が決める。4〜6週ごとの評価で見直す。')];
+  if (/(脚|スクワット|レッグ|下半身|足トレ)/.test(n) && !/(痛|つる)/.test(n)) { const lp = (await getPlan()).days[6]; const menu = isTrainingDay(lp || {}) ? lp.items.map((i) => `${i.name}${i.sets}`).join('・') + 'セット' : '未設定'; return [B('【結論】脚は週1回、土曜の LOWER でやる（本人の最終指示書）。'), B(`【メニュー】${menu}。`, { href: '#training?view=plan', label: '週間メニュー' }), B('【理由】上半身を優先しつつ、全身のバランスを保つため。脚を増やすかは本人が決める。4〜6週ごとの評価で見直す。')]; }
   if (/(前回と比較|前回より|前回と比べ|成長を教えて|成長して|伸びてる|伸びている|どの部位が|回数が減|重量が下が|落ちた)/.test(n)) return adv.ansGrowth(await loadChatData(), { worried: /(減|下が|落ち|問題)/.test(n) });
   if (/(タンパク|たんぱく|カロリー|食事|ご飯).*(足り|十分|大丈夫|どう)/.test(n) && !/(必要|何g|どのくらい|いつ)/.test(n)) { const d = await loadChatData(); const g = await adv.diagnose(d); const f = g.findings.filter((x) => x.area === '食事'); return [...nutritionStatus(d), ...(f.length ? [B(`【直近7日】\n${f.map((x) => `・${x.title}：${x.fact}\n　→ ${x.action}`).join('\n')}`)] : g.nt.complete.length ? [B(`【直近7日】記録完了${g.nt.complete.length}日の平均 ${Math.round(g.nt.kcal || 0)}kcal・P${Math.round(g.nt.p || 0)}g。目標に届いている。`)] : [])]; }
   if (/(来週|調整して|メニューを見直|メニューで改善)/.test(n)) return adv.ansNextWeek(await loadChatData());
