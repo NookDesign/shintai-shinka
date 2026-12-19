@@ -198,7 +198,24 @@ async function editor(c, editId, params = {}) {
     drawPlanBar(); draw(); saveDraft();
     toast(`${jpDate(prev.date)}の「${prev.planTitle || 'メニュー'}」から${n}種目をコピーしました`);
   };
-  planBar.querySelector('[data-a=lp]').onclick = () => { const n = loadPlan(Number(menuSel.value)); drawPlanBar(); toast(n ? `${n}種目を読み込みました。実施したセットだけ入力してください` : '追加する種目はありません'); draw(); saveDraft(); };
+  planBar.querySelector('[data-a=lp]').onclick = () => {
+    const dow = Number(menuSel.value);
+    // 別のメニューに切り替える時は、まだ1セットも入力していない種目を外す（入力済みの種目は消さない）。
+    // 以前は下に追加するだけで、前のメニューの下に隠れて「読み込まれない」ように見えていた。
+    const hasInput = (e) => e.done || (e.sets || []).some((x) => Number(x.reps) > 0);
+    let removed = 0;
+    if (state.planDow != null && state.planDow !== dow) {
+      const keep = state.entries.filter(hasInput);
+      removed = state.entries.length - keep.length;
+      state.entries = keep;
+    }
+    const n = loadPlan(dow);
+    drawPlanBar(); draw(); saveDraft();
+    toast(n ? `${n}種目を読み込みました${removed ? `（未入力だった前のメニュー${removed}種目は外しました）` : ''}。実施したセットだけ入力してください` : 'このメニューの種目はすべて読み込み済みです');
+    const first = state.entries.findIndex((e) => (plan.days[dow]?.items || []).some((it) => it.exerciseId === e.exerciseId));
+    const el = first >= 0 ? list.children[first] : null;
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
   drawPlanBar();
   c.appendChild(planBar);
   const list = h('<div class="section-gap"></div>');
