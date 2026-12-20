@@ -238,8 +238,8 @@ $('pick').onchange = async () => {
   audio.src = URL.createObjectURL(f); setupSession(f.name);
   try { await audio.play(); log(`音声ファイル「${f.name}」（${mb(f.size)}）を再生`, 'ok'); } catch (e) { log('再生できません: ' + e.name, 'err'); }
 };
-let lastTick = 0;
-audio.ontimeupdate = () => { const s = Math.floor(audio.currentTime / 30); if (s !== lastTick) { lastTick = s; log(`音声 ${Math.round(audio.currentTime)}秒地点（画面${document.hidden ? '非表示' : '表示'}）`); } };
+let lastTick = -1;
+audio.ontimeupdate = () => { const s = Math.floor(audio.currentTime / 5); if (s !== lastTick) { lastTick = s; log(`音声 ${Math.round(audio.currentTime)}秒地点（画面${document.hidden ? '非表示' : '表示'}）`); } };
 audio.onpause = () => log('音声が止まりました'); audio.onended = () => log('音声が最後まで再生されました', 'ok');
 
 // ── 記録 ──
