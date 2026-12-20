@@ -117,6 +117,55 @@ function sleepLine(rec) {
   return `${rec.bedTime && rec.wakeTime ? `${esc(rec.bedTime)}→${esc(rec.wakeTime)}・` : ''}<b>${hm(rec.sleepMin)}</b> <span class="badge badge-real">実績</span>`;
 }
 
+// ホーム用「今日の予定」：時間順のタイムラインに、記録から分かる完了状態を重ねる（記録が無いものは完了にしない）。
+// menuEl を渡すと、筋トレの行の下に今日のメニュー（簡潔版）を入れる。
+export async function homeScheduleCard(onChange, menuEl = null) {
+  const t = today();
+  const [d, plan] = [await loadLifeData(), await getPlan()];
+  const s = daySchedule(d, plan, t);
+  const left = daysUntil(d.life, t);
+  const rec = s.actual.rec;
+  const running = d.bizTimer;
+  let bizShown = false;
+  const rowState = (b) => {
+    if (b.kind === 'wake') return rec?.wakeTime ? { done: true, note: `${esc(rec.wakeTime)}に起床` } : { note: '起床時刻は未記録' };
+    if (b.kind === 'gym') return s.actual.trained ? { done: true, note: '記録あり' } : { note: '未記録' };
+    if (b.kind === 'biz' && !bizShown) { bizShown = true; return { done: s.actual.bizMin >= s.bizTarget && s.bizTarget > 0, note: `今日 ${hm(s.actual.bizMin) === '0時間' ? '0分' : hm(s.actual.bizMin)} / 目標 ${hm(s.bizTarget)}` }; }
+    if (b.kind === 'bed') return rec?.sleepMin != null ? { note: `昨夜の睡眠 ${hm(rec.sleepMin)}` } : {};
+    return {};
+  };
+  const href = { wake: '#recovery', gym: '#training', biz: '#schedule', prep: '#schedule', work: '#schedule', bed: '#recovery' };
+  const rows = s.blocks.map((b, i) => {
+    const st = rowState(b);
+    return `<button type="button" class="hs-row k-${b.kind} ${st.done ? 'done' : ''}" data-i="${i}">
+      <span class="hs-t">${esc(b.t)}${b.e ? `<small>〜${esc(b.e)}</small>` : ''}</span>
+      <span class="hs-ic">${st.done ? '✓' : KIND_IC[b.kind] || '・'}</span>
+      <span class="hs-l">${esc(b.label)}${st.note ? `<small>${st.note}</small>` : ''}</span><span class="hs-go">›</span></button>`;
+  }).join('');
+  const card = h(`<div class="card full home-sched"><h2><span>今日の予定｜${DOW_JP[s.dow]}</span><a href="#schedule" class="small">週間 ›</a></h2>
+    <div class="hs-list">${rows}</div>
+    ${s.notes.length ? `<div class="life-note">${s.notes.map(esc).join('<br>')}</div>` : ''}
+    <div class="hs-menu"></div>
+    <div class="row life-acts"><button class="btn btn-sm" data-a="day">予定を変更</button><button class="btn btn-sm" data-a="meet">＋面談</button>
+      <button class="btn btn-sm ${running ? 'btn-danger' : 'btn-primary'}" data-a="timer">${running ? `■ 事業作業を終了（${esc(new Date(running.startedAt).toTimeString().slice(0, 5))}開始）` : '▶ 事業作業を開始'}</button></div>
+    ${left >= 0 ? `<div class="small muted" style="margin-top:6px">4/30まで残り${left}日</div>` : ''}</div>`);
+  card.querySelectorAll('.hs-row').forEach((el) => { el.onclick = async () => {
+    const b = s.blocks[Number(el.dataset.i)];
+    if (b.kind === 'meet') { const m = d.meetings.find((x) => x.id === b.id); if (await meetingForm(t, m || null)) onChange(); return; }
+    if (b.kind === 'wake' || (b.kind === 'bed' && !rec)) { if (await recoveryForm(rec || null)) onChange(); return; }
+    if (b.kind === 'gym') { location.hash = s.actual.trained ? '#training' : '#training?new=1&plan=1'; return; }
+    location.hash = href[b.kind] || '#schedule';
+  }; });
+  if (menuEl) {
+    const holder = card.querySelector('.hs-menu');
+    holder.appendChild(menuEl);
+  }
+  card.querySelector('[data-a=day]').onclick = async () => { if (await dayForm(t)) onChange(); };
+  card.querySelector('[data-a=meet]').onclick = async () => { if (await meetingForm(t)) onChange(); };
+  card.querySelector('[data-a=timer]').onclick = async () => { await toggleTimer(d); onChange(); };
+  return { card, week: weekSummary(d, plan, t, t), life: d.life, schedule: s };
+}
+
 // ホーム用カード（今日の予定・事業進捗・睡眠/体重）
 export async function lifeHomeCards(onChange) {
   const t = today();

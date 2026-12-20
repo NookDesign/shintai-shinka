@@ -41,7 +41,7 @@ function style() {
 const dayLabel = (d) => { const x = parseDate(d); return `${x.getMonth() + 1}/${x.getDate()}（${DOW[x.getDay()]}）`; };
 
 // ある日の達成状況（記録されたものだけで数える。対象がなければ null＝対象なし）
-function dayStatus(d, t, m, L) {
+export function dayStatus(d, t, m, L) {
   const tasks = t.tasks.filter((x) => x.due_date === d);
   const tasksDone = tasks.filter((x) => x.status === 'done').length;
   const hbs = t.habits.filter((hb) => habitScheduled(hb, d));

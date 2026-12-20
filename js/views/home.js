@@ -1,139 +1,106 @@
+// ホーム（v0.14.3 全面改善）：上から「あいさつ・今日の達成状況」→「今日の予定（筋トレメニュー込み）」→「ワンタップ入力」
+// →「6分野の現在地」→「今日のコンディション」→「トレーナー（要点）」。
+// ホームでは何も新しく保存しない。各画面の正本を読んで要点だけ表示し、詳細は各画面へ移動する。
 import * as db from '../db.js';
-import { weightStats, requiredPace, monthlyStats, exerciseMap, personalBest, nutritionForDate } from '../data.js';
-import { today, h, esc, fmt, signed, jpDate, jpDateFull, daysBetween } from '../util.js';
+import { exerciseMap, personalBest, nutritionForDate } from '../data.js';
+import { today, h, esc, fmt, jpDate, jpDateFull, weekStart } from '../util.js';
 import { weightForm, sizeForm } from '../forms.js';
-import { lineChart } from '../charts.js';
-import { loadTrainerContext, dailyCard, weeklyCard, defaultEvalDate } from '../trainerUI.js';
+import { loadTrainerContext, dailyCard } from '../trainerUI.js';
 import { recoveryForm } from './recovery.js';
-import { weekStart } from '../util.js';
-import { getPlan, planDay, isTrainingDay, weekReport } from '../plan.js';
 import { todayCards } from '../todayMenu.js';
-import { lifeHomeCards } from './schedule.js';
-import { overviewCard } from './homeOverview.js';
+import { homeScheduleCard } from './schedule.js';
+import { domainSummary } from './homeOverview.js';
+import { hm } from '../life.js';
 
 export async function renderHome(c) {
   const t = today();
-  const ws = await weightStats();
-  const month = await monthlyStats();
-  const sessions = await db.getAll('sessions');
-  const exMap = await exerciseMap();
-  const todaySessions = sessions.filter((s) => s.date === t);
-  const todayMeas = await db.getByDate('measurements', t);
-  const todayRec = await db.getByDate('recovery', t);
-  const nut = await nutritionForDate(t);
-  const nutTargets = await db.getSetting('nutritionTargets', null);
-  const pace = ws.nextGoal ? requiredPace(ws.latest ? ws.latest.weight : ws.profile.startWeight, ws.nextGoal) : null;
+  const rerender = () => renderAgain(c);
+  const [weights, sessions, exMap, todayMeas, todayRec, nut, nutTargets] = await Promise.all([
+    db.getAll('weights'), db.getAll('sessions'), exerciseMap(), db.getByDate('measurements', t), db.getByDate('recovery', t), nutritionForDate(t), db.getSetting('nutritionTargets', null),
+  ]);
+  const rec = todayRec[0] || null;
 
-  // 最新の自己ベスト（最大重量を最後に更新した種目）
-  let latestPB = null;
-  const exIds = new Set(sessions.flatMap((s) => (s.entries || []).map((e) => e.exerciseId)));
-  for (const id of exIds) {
-    const pb = personalBest(sessions, id);
-    if (pb && (!latestPB || pb.maxWeightDate > latestPB.pb.maxWeightDate)) latestPB = { pb, ex: exMap[id] };
-  }
-  const lastSession = sessions[sessions.length - 1];
-  const plan = await getPlan();
-  const tdp = planDay(plan, t);
-  const wkr = weekReport(plan, sessions, exMap, weekStart(t), t);
+  // 入力の動作（達成状況とワンタップ入力で共通）
+  const act = {
+    weight: async () => { if (await weightForm()) rerender(); },
+    training: () => { location.hash = '#training?new=1&plan=1'; },
+    meal: () => { location.hash = '#meals?new=1'; },
+    sleep: async () => { if (await recoveryForm((await db.getByDate('recovery', t))[0] || null)) rerender(); },
+    size: async () => { if (await sizeForm()) rerender(); },
+  };
 
-  const hello = new Date().getHours() < 11 ? 'おはよう' : new Date().getHours() < 18 ? 'お疲れさま' : 'こんばんは';
-  c.appendChild(h(`<div class="page-head"><div><h1>${hello}。今日も進化しよう。</h1><p>${jpDateFull(t)}・言い訳より行動。昨日より成長。</p></div></div>`));
+  // ① あいさつ・今日の達成状況（最重要。未完了をタップすると入力へ）
+  const hr = new Date().getHours();
+  const hello = hr < 11 ? 'おはよう' : hr < 18 ? 'お疲れさま' : 'こんばんは';
+  const checks = [
+    ['weight', '体重', weights.some((w) => w.date === t)],
+    ['training', '筋トレ', sessions.some((s) => s.date === t && (s.entries || []).length)],
+    ['meal', '食事', !!nut],
+    ['sleep', '睡眠・体調', !!rec],
+    ['size', '身体測定', todayMeas.length > 0],
+  ];
+  const done = checks.filter((x) => x[2]).length;
+  const pct = Math.round((done / checks.length) * 100);
+  const top = h(`<div class="card full home-today">
+    <div class="ht-hello"><h1>${hello}。今日も進化しよう。</h1><p>${jpDateFull(t)}・言い訳より行動。昨日より成長。</p></div>
+    <div class="ht-score"><span>今日の達成状況</span><b>${done}<small> / ${checks.length}</small></b><em>${pct}%</em></div>
+    <div class="progress ht-bar"><div style="width:${pct}%"></div></div>
+    <div class="checks ht-checks">${checks.map(([k, l, d]) => `<button type="button" class="check ${d ? 'done' : ''}" data-a="${k}"><span class="dot"></span><span class="cl">${l}</span><span class="cs">${d ? '済' : '未'}</span></button>`).join('')}</div>
+    <p class="small muted" style="margin:8px 0 0">身体測定は2週間に1回が目安。</p></div>`);
+  top.querySelectorAll('[data-a]').forEach((b) => { b.onclick = () => act[b.dataset.a](); });
+  c.appendChild(top);
 
-  const quick = h(`<div class="quick">
+  // ② 今日の予定（時間順。筋トレメニューは予定の中に簡潔に）
+  const tc = await todayCards({ compact: true, summary: true, embed: true });
+  const sc = await homeScheduleCard(rerender, tc.menu);
+  c.appendChild(sc.card);
+
+  // ③ ワンタップ入力（5つ）
+  const quick = h(`<div class="quick home-quick">
     <button data-a="weight"><span class="ic">⚖</span>体重</button>
     <button data-a="training"><span class="ic">🏋</span>筋トレ</button>
     <button data-a="meal"><span class="ic">🍚</span>食事</button>
     <button data-a="sleep"><span class="ic">☾</span>睡眠・体調</button>
     <button data-a="size"><span class="ic">📏</span>身体測定</button></div>`);
-  quick.querySelector('[data-a=sleep]').onclick = async () => { if (await recoveryForm((await db.getByDate('recovery', t))[0] || null)) renderAgain(c); };
-  quick.querySelector('[data-a=weight]').onclick = async () => { if (await weightForm()) renderAgain(c); };
-  quick.querySelector('[data-a=size]').onclick = async () => { if (await sizeForm()) renderAgain(c); };
-  quick.querySelector('[data-a=training]').onclick = () => { location.hash = '#training?new=1&plan=1'; };
-  quick.querySelector('[data-a=meal]').onclick = () => { location.hash = '#meals?new=1'; };
+  quick.querySelectorAll('[data-a]').forEach((b) => { b.onclick = () => act[b.dataset.a](); });
   c.appendChild(quick);
-  // 全体の状況（今日やること・事業・お金・長期目標）— 人生再構築の司令塔
-  const ov = await overviewCard();
-  if (ov) c.appendChild(ov);
-  // 今日のメニュー（選択・記録へ）と筋肉痛・疲労の身体マップ
-  const tc = await todayCards({ compact: matchMedia('(max-width: 600px)').matches, summary: true }) // iPhoneはコンパクト（1画面に収める）、iPadは従来表示（本人指定）;
 
-  // 生活スケジュール（①今日の予定 ②筋トレ ③事業 ④睡眠・体重）
-  const life = await lifeHomeCards(() => renderAgain(c));
-  const lg = h('<div class="grid home-grid life-grid"></div>');
-  lg.appendChild(life.cards[0]); lg.appendChild(tc.menu); lg.appendChild(life.cards[1]); lg.appendChild(life.cards[2]);
-  c.appendChild(lg);
+  // ④ 6分野の現在地
+  c.appendChild(await domainSummary());
 
-  const L = ws.latest;
-  const grid = h('<div class="grid home-grid"></div>');
-  grid.appendChild(h(`<div class="card hero home-hero stat">
-    <h2><span>現在体重</span>${L ? '<span class="badge badge-real">実測</span>' : '<span class="badge badge-todo">未記録</span>'}</h2>
-    ${L ? `<div class="value">${L.weight.toFixed(1)}<small>kg</small></div>
-      <div class="sub">${jpDate(L.date)}測定${L.date !== t ? `（${daysBetween(L.date, t)}日前）` : '・今日'}</div>
-      <div class="row" style="margin-top:12px;gap:22px">
-        <div><div class="label">前回比</div><div class="${ws.diffPrev > 0 ? 'green' : ws.diffPrev < 0 ? 'red' : ''}" style="font-weight:700">${signed(ws.diffPrev, 'kg')}</div></div>
-        <div><div class="label">前週比</div><div class="${ws.diffWeek > 0 ? 'green' : ws.diffWeek < 0 ? 'red' : ''}" style="font-weight:700">${ws.diffWeek === null ? '<span class="muted small">比較データなし</span>' : signed(ws.diffWeek, 'kg')}</div></div>
-        <div><div class="label">開始から</div><div style="font-weight:700">${signed(ws.gain, 'kg')}</div></div>
-      </div><div class="mini-chart section-gap"></div>`
-    : `<div class="value muted">—</div><p class="muted small">まだ体重の実測記録がありません。上の「体重」から最初の記録をつけましょう。<br>開始体重 ${fmt(ws.profile.startWeight, 'kg')} は初期設定値（実測記録ではありません）。</p>`}
-  </div>`));
-  grid.appendChild(tc.sore); // 体重と目標の間（本人指定）
-  if (L) lineChart(grid.querySelector('.mini-chart'), { points: ws.list.slice(-30).map((w) => ({ date: w.date, value: w.weight })), unit: 'kg', height: 120 });
+  // ⑤ 今日のコンディション（体重は④の「身体」に一本化して、ここでは出さない）
+  c.appendChild(h('<h3 class="home-sec">今日のコンディション</h3>'));
+  const cond = h('<div class="grid home-cond"></div>');
+  const L = sc.life;
+  cond.appendChild(h(`<a class="card stat hc-sleep" href="#recovery"><h2><span>睡眠・起床</span><span class="hd-go">›</span></h2>
+    ${rec?.sleepMin != null ? `<div class="value">${hm(rec.sleepMin)}</div><div class="sub">昨夜の睡眠${rec.bedTime && rec.wakeTime ? `（${esc(rec.bedTime)}→${esc(rec.wakeTime)}）` : ''} <span class="badge badge-real">実績</span></div>` : '<div class="value muted">—</div><div class="sub">昨夜の睡眠は未記録</div>'}
+    <div class="sub">起床 ${rec?.wakeTime ? `${esc(rec.wakeTime)}（基本 ${esc(L.wake)}）` : `<span class="muted">未記録（基本 ${esc(L.wake)}）</span>`}</div>
+    ${rec ? `<div class="sub">疲労 ${rec.fatigue ?? '—'}・意欲 ${rec.motivation ?? '—'}・体調 ${rec.condition ?? '—'}</div>` : ''}</a>`));
+  cond.appendChild(h(`<a class="card stat hc-meal" href="#meals"><h2><span>今日の食事</span><span class="hd-go">›</span></h2>
+    ${nut ? `<div class="value">${Math.round(nut.kcal).toLocaleString()}<small>kcal</small></div><div class="sub">タンパク質 ${fmt(nut.protein, 'g', 0)}${nutTargets?.p ? ` / 目標 ${nutTargets.p}g${nutTargets.estimated ? ' <span class="badge badge-est">推定</span>' : ''}` : ''}・${nut.count}件</div>${nutTargets?.kcal ? `<div class="sub">カロリー目標 ${Number(nutTargets.kcal).toLocaleString()}kcal</div>` : ''}`
+    : '<div class="value muted">—</div><div class="sub">今日の食事は未記録</div>'}</a>`));
+  // 最新の自己ベスト（最大重量を最後に更新した種目）
+  let latestPB = null;
+  for (const id of new Set(sessions.flatMap((s) => (s.entries || []).map((e) => e.exerciseId)))) {
+    const pb = personalBest(sessions, id);
+    if (pb && (!latestPB || pb.maxWeightDate > latestPB.pb.maxWeightDate)) latestPB = { pb, ex: exMap[id] };
+  }
+  cond.appendChild(h(`<a class="card stat hc-pb" href="#achievements"><h2><span>自己ベスト</span><span class="hd-go">›</span></h2>
+    ${latestPB ? `<div class="label">${esc(latestPB.ex?.name || '種目')}</div><div class="value" style="font-size:24px">${latestPB.pb.maxWeight ? `${latestPB.pb.maxWeight}<small>kg × ${latestPB.pb.repsAtMax}回</small>` : `${latestPB.pb.repsAtMax}<small>回（自重）</small>`}</div><div class="sub">${jpDate(latestPB.pb.maxWeightDate)}</div>`
+    : '<div class="value muted">—</div><div class="sub">筋トレを記録すると表示されます</div>'}</a>`));
+  tc.sore.classList.add('hc-sore');
+  cond.appendChild(tc.sore);
+  c.appendChild(cond);
 
-  const fg = ws.finalGoal, ng = ws.nextGoal;
-  grid.appendChild(h(`<div class="card stat home-goal">
-    <h2><span>目標</span><a href="#settings" class="small">変更</a></h2>
-    <div class="goal-cols"><div>
-    <div class="label">次の目標</div>
-    <div class="value" style="font-size:26px">${ng ? `${ng.weight}<small>kg</small>` : '—'}</div>
-    <div class="sub">${ng ? `${ng.date ? jpDateFull(ng.date) + 'まで' : '期限なし'}${ng.label ? '・' + esc(ng.label) : ''}` : '目標が設定されていません'}</div>
-    ${pace !== null ? `<div class="sub">必要ペース：<b class="blue">${signed(pace, 'kg/週', 2)}</b> <span class="badge badge-pred">計算値</span></div>` : ''}
-    </div><hr class="sep"><div>
-    <div class="label">最終目標</div>
-    <div class="value" style="font-size:22px">${fg ? `${fg.weight}<small>kg</small>` : '—'}</div>${fg?.date ? `<div class="sub">${jpDateFull(fg.date)}まで</div>` : ''}
-    <div class="label" style="margin-top:10px">達成率 ${ws.progress !== null ? `<b class="green">${ws.progress.toFixed(0)}%</b>` : '<span class="muted">体重未記録</span>'}</div>
-    <div class="progress"><div style="width:${ws.progress || 0}%"></div></div>
-    <div class="small muted" style="margin-top:6px">開始 ${fmt(ws.profile.startWeight, 'kg')} <span class="badge badge-init">初期設定値</span> → ${fg ? fg.weight + 'kg' : '—'}</div>
-  </div></div></div>`));
-  const mini = h('<div class="full home-mini"></div>');
-  grid.appendChild(mini);
-
-  // 今日の達成状況
-  const checks = [
-    ['体重', ws.latest && ws.latest.date === t],
-    ['筋トレ', todaySessions.length > 0],
-    ['食事', !!nut],
-    ['睡眠・体調', todayRec.length > 0],
-    ['身体測定', todayMeas.length > 0],
-  ];
-  const checksCard = h(`<div class="card full"><h2><span>今日の達成状況</span><span class="small">${checks.filter((x) => x[1]).length}/${checks.length}</span></h2>
-    <div class="checks">${checks.map(([l, d]) => `<div class="check ${d ? 'done' : ''}"><span class="dot"></span><span class="cl">${l}</span><span class="cs">${d ? '済' : '未'}</span></div>`).join('')}</div>
-    <p class="small muted" style="margin-bottom:0">身体測定は毎日でなくて大丈夫（目安：2週間に1回）。</p></div>`);
-
-  mini.appendChild(h(`<div class="card stat"><h2><span>今月の筋トレ</span><a href="#training" class="small">記録へ</a></h2>
-    <div class="value">${month.count}<small>回</small></div>
-    <div class="sub">総ボリューム ${Math.round(month.volume).toLocaleString()}kg</div>
-    <div class="sub">${lastSession ? `前回：${jpDate(lastSession.date)}` : 'まだ記録がありません'}</div>
-    <div class="sub">今週 <b>${wkr.count}</b> / ${life.week.mode}回（週4〜5回）・今日：${isTrainingDay(tdp) ? `<a href="#training">${esc(tdp.title)}</a>` : esc(tdp.title)}</div></div>`));
-
-  mini.appendChild(h(`<div class="card stat"><h2><span>食事・栄養（今日）</span><a href="#meals" class="small">記録へ</a></h2>
-    ${nut ? `<div class="value">${Math.round(nut.kcal)}<small>kcal</small></div><div class="sub">タンパク質 ${fmt(nut.protein, 'g', 0)}${nutTargets?.p ? ` / 目標 ${nutTargets.p}g${nutTargets.estimated ? " <span class=\"badge badge-est\">推定</span>" : ""}` : ''}・${nut.count}件</div>`
-    : '<div class="value muted">—</div><div class="sub">今日の食事は未記録です</div>'}</div>`));
-
-  mini.appendChild(h(`<div class="card stat"><h2><span>最新の自己ベスト</span></h2>
-    ${latestPB ? `<div class="label">${esc(latestPB.ex?.name || '種目')}</div><div class="value" style="font-size:26px">${latestPB.pb.maxWeight ? `${latestPB.pb.maxWeight}<small>kg × ${latestPB.pb.repsAtMax}回</small>` : `${latestPB.pb.repsAtMax}<small>回（自重）</small>`}</div><div class="sub">${jpDate(latestPB.pb.maxWeightDate)}</div>`
-    : '<div class="value muted">—</div><div class="sub">筋トレを記録すると表示されます</div>'}<p class="small" style="margin:8px 0 0"><a href="#achievements">達成記録を見る →</a></p></div>`));
-
-  // 専属トレーナー（毎日の評価・週次分析）
-  grid.appendChild(checksCard);
+  // ⑥ トレーナー（要点だけ。詳しい評価・週次分析はコーチ画面）
   const ctx = await loadTrainerContext();
-  const dc = await dailyCard(ctx, t); // 本人要望：基本は今日を表示（昨日はボタンで切替）
-  dc.insertAdjacentHTML('beforeend', '<p class="small" style="margin:8px 0 0"><a href="#coach?tab=eval">コーチ画面で筋トレ指導・評価の履歴を見る →</a>　<a href="#coach?tab=chat">コーチに相談する →</a></p>');
-  dc.classList.add('full');
-  grid.appendChild(dc);
-  const wc = weeklyCard(ctx, weekStart(t), { compact: true });
-  wc.classList.add('full');
-  grid.appendChild(wc);
-  c.appendChild(grid);
+  const dc = await dailyCard(ctx, t, { compact: true });
+  dc.classList.add('home-trainer');
+  // 昨日・今日の切替でカードが作り直されてもリンクが残るよう、カードの外に置く
+  const tw = h('<div class="full home-trainer-wrap"></div>');
+  tw.appendChild(dc);
+  tw.appendChild(h('<div class="row home-trainer-links"><a class="btn btn-sm" href="#coach?tab=eval">評価の詳細・週次分析 ›</a><a class="btn btn-sm" href="#coach?tab=chat">コーチに相談 ›</a></div>'));
+  c.appendChild(tw);
 }
 
 function renderAgain(c) { c.innerHTML = ''; renderHome(c); }
