@@ -5,6 +5,8 @@ import { load as loadTime, habitScheduled, habitCheck, taskRow, taskForm } from 
 import { loadAll as loadMind, reviewForm, ensureStyle as mindStyle } from './mind.js';
 import { loadLife, goalProgress, recurDone, recurNow, saveRecurCheck, RECUR_LABEL, horizonOf, periodLabel as goalPeriod } from '../lifeDesign.js';
 import { h, esc, today, addDays, jpDate, weekStart, parseDate } from '../util.js';
+import { rows as rbRows } from '../rebuild.js';
+import { getPrefs as mercariPrefs, dayLine as mercariDay, isMercari } from '../mercari.js';
 
 const rerender = () => window.dispatchEvent(new HashChangeEvent('hashchange'));
 const DOW = ['日', '月', '火', '水', '木', '金', '土'];
@@ -65,7 +67,9 @@ const frac = (x) => (x ? `<span class="${x.done >= x.total ? 'full' : x.done ? '
 export async function renderLifeMgmt(c) {
   style(); mindStyle();
   const t0 = today();
-  const [t, m, L] = await Promise.all([loadTime(), loadMind(), loadLife()]);
+  const [t, m, L, bizItems, mp] = await Promise.all([loadTime(), loadMind(), loadLife(), rbRows('biz_items').catch(() => []), mercariPrefs().catch(() => null)]);
+  const mItems = bizItems.filter(isMercari);
+  const md = mp && mItems.length ? mercariDay(mItems, t0, mp) : null;
   const st = dayStatus(t0, t, m, L);
   c.appendChild(h(`<div class="page-head"><div><h1>生活管理</h1><p>毎日のタスク・習慣・日報・目標・振り返りを、ここだけで確認・記録できます</p></div></div>`));
 
@@ -75,6 +79,7 @@ export async function renderLifeMgmt(c) {
     <div class="lm-stats">${stat('今日が期限のタスク', st.tasks)}${stat('今日の習慣', st.habits)}${stat('毎日の目標', st.goals, '項目')}
     <div class="lm-stat ${st.report ? 'ok' : ''}"><span>日報</span><b style="font-size:16px">${st.report ? '記入済み' : '未記入'}</b></div></div>
     <div class="kv" style="margin-top:10px"><span>今日の学習時間</span><span>${learnMin(m, t0) ? `${hmin(learnMin(m, t0))}${m.learns.some((x) => x.date === t0 && x.time_basis === 'elapsed') ? ' <span class="badge badge-est">推定を含む</span>' : ''}` : '<span class="muted">記録なし</span>'} <a class="small" href="#mind?tab=audible" style="margin-left:6px">Audible ›</a></span></div>
+    ${md ? `<div class="kv"><span>今日のメルカリ</span><span>出品 ${md.listed}点・売れた ${md.sold}点${md.sold ? `・売上 ¥${md.sales.toLocaleString('ja-JP')}・利益 ¥${md.profit.toLocaleString('ja-JP')}${md.missing ? '（原価未入力を除く）' : ''}` : ''} <a class="small" href="#biz?tab=mercari" style="margin-left:6px">メルカリ ›</a></span></div>` : ''}
     <p class="small muted" style="margin:8px 0 0">記録された内容だけで数えています。登録がない項目は「対象なし」と表示し、未達成には数えません。学習時間は「学び・読書」とAudibleの記録の合計です。</p></div>`);
 
   const g = h('<div class="grid g2"></div>');

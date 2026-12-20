@@ -8,7 +8,7 @@ import {
   STATUS_JP, BIZ_STATUS_JP, DEFAULT_EXPENSE_CATS, yen, yenShort, ymAdd, ymJp,
 } from '../bizData.js';
 
-const TABS = [['summary', '概要'], ['money', '売上・経費'], ['items', '商品・在庫'], ['goals', '目標'], ['meet', '面談記録'], ['learn', '学び・振り返り'], ['report', '月間・年間分析']];
+const TABS = [['summary', '概要'], ['money', '売上・経費'], ['items', '商品・在庫'], ['mercari', 'メルカリ'], ['goals', '目標'], ['meet', '面談記録'], ['learn', '学び・振り返り'], ['report', '月間・年間分析']];
 const CAT_JP = { apparel_resale: '古着物販' }; // REBUILD の内部名 → 表示名
 const thisMonth = () => today().slice(0, 7);
 const pct = (a, b) => (b > 0 ? Math.max(0, Math.round((a / b) * 100)) : null);
@@ -38,6 +38,7 @@ export async function renderBiz(c, params = {}) {
   c.appendChild(body);
   const ctx = { d, bizId, cur, params, rerender: () => { const p = new URLSearchParams(location.hash.split('?')[1] || ''); p.set('tab', tab); const t = `#biz?${p}`; if (location.hash === t) window.dispatchEvent(new HashChangeEvent('hashchange')); else location.hash = t; } };
   if (!d.businesses.length && tab !== 'meet' && tab !== 'learn') { noBusiness(body, ctx); return; }
+  if (tab === 'mercari') { const { renderMercari } = await import('./mercari.js'); await renderMercari(body, ctx); return; }
   await ({ summary, money, items, goals, meet, learn, report })[tab](body, ctx);
 }
 
@@ -74,6 +75,7 @@ async function summary(c, ctx) {
   g.appendChild(h(stat('先月の実績', yen(prev.sales), `利益 ${yen(prev.profit)}・${prev.soldCount}件販売`)));
   g.appendChild(h(stat('在庫', `${inv.count}<small>点</small>`, `仕入額 ${yen(inv.amount)}（出品中 ${inv.listed}・保管中 ${inv.stock}）`)));
   c.appendChild(g);
+  if (ms.costMissing) c.appendChild(h(`<p class="small" style="margin:8px 2px 0;color:var(--warn)">今月売れた商品のうち ${ms.costMissing}点は仕入れ値が未入力です（仕入れ値0円として計算しているため、利益は実際より多く出ています）。</p>`));
   if (ms.initial) c.appendChild(h(`<p class="small muted" style="margin:8px 2px 0">今月の初期費用 ${yen(ms.initial)} は利益の計算から分けています。</p>`));
 
   const g2 = h('<div class="grid g2 section-gap"></div>');
@@ -265,13 +267,68 @@ async function items(c, ctx) {
     const days = inStock(i) ? Math.max(0, Math.round((new Date(t0) - new Date(i.purchased_on)) / 86400000)) : null;
     const sub = i.status === 'sold' ? `${jpDate(i.sold_on)} 販売・利益 ${yen(itemProfit(i))}` : `${jpDate(i.purchased_on)} 仕入・${yen(costOf(i))}${days != null ? `・${days}日経過` : ''}`;
     const li = h(`<div class="li"><div class="grow"><div class="t">${esc(i.name)}</div><div class="s">${esc([i.brand, d.catName[i.category_id], i.size].filter(Boolean).join('・'))}${i.brand || i.category_id || i.size ? '・' : ''}${sub}</div></div>
-      <span class="v">${i.status === 'sold' ? yen(i.sale_price) : i.planned_price != null ? `<span class="muted small">予定</span> ${yen(i.planned_price)}` : ''}</span><button class="btn btn-sm btn-ghost">操作</button></div>`);
-    li.querySelector('button').onclick = async () => { if (await itemActions(ctx, i)) ctx.rerender(); };
+      <span class="v">${i.status === 'sold' ? yen(i.sale_price) : i.planned_price != null ? `<span class="muted small">予定</span> ${yen(i.planned_price)}` : ''}</span><button class="btn btn-sm" data-a="ed">編集</button><button class="btn btn-sm btn-ghost" data-a="op">操作</button></div>`);
+    li.querySelector('[data-a=op]').onclick = async () => { if (await itemActions(ctx, i)) ctx.rerender(); };
+    li.querySelector('[data-a=ed]').onclick = async () => { if (await itemForm(ctx, i)) ctx.rerender(); };
     ul.appendChild(li);
   });
   if (list.length > 200) ul.appendChild(h(`<p class="small muted">新しい順に200点まで表示しています（全${list.length}点）</p>`));
   c.appendChild(card);
+  const rc = h(`<div class="card section-gap"><h2><span>仕入れ記録の初期化</span></h2><p class="small muted" style="margin:0 0 8px">お試しで入れた仕入れなどを消して、0からやり直すときに使います。消した記録は「削除済み」の印が付くだけなので、ここから元に戻せます。</p>
+    <div class="row" style="gap:8px"><button class="btn btn-sm btn-danger" data-a="reset">初期化する</button><button class="btn btn-sm" data-a="undo">初期化を元に戻す</button></div></div>`);
+  rc.querySelector('[data-a=reset]').onclick = async () => { if (await resetPurchases(ctx)) ctx.rerender(); };
+  rc.querySelector('[data-a=undo]').onclick = async () => { if (await undoReset(ctx)) ctx.rerender(); };
+  c.appendChild(rc);
 }
+
+// 仕入れ記録の初期化。scope: items=商品・仕入れの記録ごと / price=仕入れ値だけ空に / all=記録＋経費の仕入関連費用
+// 元に戻せるように、どの初期化で変えたか（reset_batch）と変える前の値（reset_prev）を行に残す
+async function resetPurchases(ctx) {
+  const { d, bizId } = ctx;
+  const s = scope(d, bizId);
+  const live = s.items;
+  const purCat = d.cats.find((x) => x.kind === 'biz_expense' && x.name === '仕入関連費用')?.id;
+  const purTx = purCat ? s.txs.filter((t) => t.type === 'expense' && t.category_id === purCat) : [];
+  const body = h(`<div><p class="small" style="margin-top:0">対象：${ctx.cur ? esc(ctx.cur.name) : 'すべての事業'}の商品 ${live.length}点${purTx.length ? `・仕入関連費用の経費 ${purTx.length}件` : ''}</p>
+    <label class="field" style="flex-direction:row;gap:8px;align-items:flex-start"><input type="radio" name="sc" value="items" checked style="width:auto"> 仕入れた商品の記録ごと消す（在庫・仕入額・販売の利益も0から）</label>
+    <label class="field" style="flex-direction:row;gap:8px;align-items:flex-start"><input type="radio" name="sc" value="price" style="width:auto"> 仕入れ値（仕入値・仕入の送料・その他）だけ空にする（商品は残る）</label>
+    <label class="field" style="flex-direction:row;gap:8px;align-items:flex-start"><input type="radio" name="sc" value="all" style="width:auto"> 商品の記録に加えて、経費の「仕入関連費用」も消す</label>
+    <p class="small muted">念のため、先にバックアップを書き出してください（設定の「バックアップ」と同じファイルです）。</p>
+    <button type="button" class="btn btn-sm" data-a="bk">バックアップを書き出す</button></div>`);
+  body.querySelector('[data-a=bk]').onclick = async () => {
+    const [{ exportAll }, { download }] = await Promise.all([import('../db.js'), import('../util.js')]);
+    download(`jiko-toushi-backup-${today()}.json`, JSON.stringify(await exportAll(), null, 1)); toast('バックアップを書き出しました');
+  };
+  let sc = null;
+  const ok = await modal({ title: '仕入れ記録の初期化', body, actions: [{ label: 'キャンセル', value: false }, { label: '初期化する', cls: 'btn-danger', value: true, onClick: (w) => { sc = w.querySelector('[name=sc]:checked').value; return true; } }] });
+  if (!ok || !sc) return false;
+  if (!(await confirmDialog('最終確認', sc === 'price' ? `${live.length}点の仕入れ値を空にします。` : `${live.length}点の商品${sc === 'all' ? `と仕入関連費用 ${purTx.length}件` : ''}を削除済みにします。`, '初期化する'))) return false;
+  const batch = `reset-${Date.now()}`, at = nowIsoLocal();
+  for (const i of live) {
+    if (sc === 'price') await saveRow('biz_items', { ...i, reset_batch: batch, reset_prev: { purchase_price: i.purchase_price ?? null, purchase_shipping: i.purchase_shipping ?? null, purchase_other: i.purchase_other ?? null }, purchase_price: null, purchase_shipping: 0, purchase_other: 0 });
+    else await saveRow('biz_items', { ...i, reset_batch: batch, deleted_at: at });
+  }
+  if (sc === 'all') for (const t of purTx) await saveRow('biz_tx', { ...t, reset_batch: batch, deleted_at: at });
+  localStorage.setItem('jikotoshi.lastPurchaseReset', batch);
+  toast('初期化しました（「初期化を元に戻す」で戻せます）');
+  return true;
+}
+async function undoReset() {
+  const batch = localStorage.getItem('jikotoshi.lastPurchaseReset');
+  if (!batch) { toast('元に戻せる初期化はありません', 'err'); return false; }
+  const [items, txs] = await Promise.all([rbRows('biz_items', { includeDeleted: true }), rbRows('biz_tx', { includeDeleted: true })]);
+  const hit = [...items.map((r) => ['biz_items', r]), ...txs.map((r) => ['biz_tx', r])].filter(([, r]) => r.reset_batch === batch);
+  if (!hit.length) { toast('元に戻せる初期化はありません', 'err'); return false; }
+  if (!(await confirmDialog('初期化を元に戻す', `${hit.length}件を初期化の前の状態に戻します。`, '元に戻す'))) return false;
+  for (const [t, r] of hit) {
+    const { reset_batch, reset_prev, ...rest } = r;
+    await saveRow(t, reset_prev ? { ...rest, ...reset_prev } : { ...rest, deleted_at: null });
+  }
+  localStorage.removeItem('jikotoshi.lastPurchaseReset');
+  toast('元に戻しました');
+  return true;
+}
+const nowIsoLocal = () => new Date().toISOString();
 
 async function itemActions(ctx, i) {
   const acts = [];

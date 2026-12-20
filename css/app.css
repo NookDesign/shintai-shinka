@@ -977,7 +977,7 @@ input[type="checkbox"], input[type="radio"], input[type="range"] { accent-color:
   .cf-grid .stat .value { font-size: 20px; }
 }
 
-/* ===== ホーム全面改善（v0.14.3）：達成状況→今日の予定→ワンタップ入力→6分野→コンディション→トレーナー ===== */
+/* ===== ホーム全面改善（v0.15.1）：達成状況→今日の予定→ワンタップ入力→6分野→コンディション→トレーナー ===== */
 .home-today, .home-sched, .home-domains, .home-trainer-wrap { margin-bottom: 14px; }
 .ht-hello h1 { font-size: 21px; margin: 0 0 2px; line-height: 1.3; }
 .ht-hello p { margin: 0; color: var(--muted); font-size: 13px; }

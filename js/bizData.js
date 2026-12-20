@@ -71,6 +71,7 @@ export function monthSummary(s, month) {
     month, soldCount: sold.length, sales: itemSales + unlinked, itemSales, unlinked, itemFees, itemCost, expense, initial,
     profit: itemSales - itemFees - itemCost + unlinked - expense,
     purchaseCount: purchased.length, purchaseAmount: purchased.reduce((a, i) => a + costOf(i), 0),
+    costMissing: sold.filter((i) => i.purchase_price === null || i.purchase_price === undefined).length,
     hasData: sold.length + tx.length + purchased.length > 0, hasPL: sold.length + tx.length > 0,
   };
 }
