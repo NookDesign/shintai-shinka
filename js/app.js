@@ -4,9 +4,9 @@ import { initDefaults, seedPhotos, migrateShoulderWidth } from './data.js';
 import { getPlan } from './plan.js';
 import { h, esc } from './util.js';
 
-export const APP_VERSION = '0.13.0';
+export const APP_VERSION = '0.13.1';
 
-// 左メニューは8項目（ホーム・身体管理・事業管理・人生設計・思考・自己成長・お金・資産管理・時間管理・設定）。
+// 左メニュー（ホーム・身体管理・事業管理・生活管理・人生設計・思考・自己成長・お金・資産管理・時間管理・設定）。
 // 身体管理（group: 'body'）の画面は、身体管理を開いている間だけ左メニューに小項目として表示する。
 // 画面のID（#training など）は既存のまま（ブックマーク・下部ナビ・画面内のリンクを壊さない）。
 const ROUTES = [
@@ -20,6 +20,7 @@ const ROUTES = [
   { id: 'achievements', label: '達成記録', ic: '🏆', mod: './views/achievements.js', fn: 'renderAchievements', group: 'body' },
   { id: 'coach', label: '専属トレーナー', ic: '♥', mod: './views/coach.js', fn: 'renderCoach', group: 'body' },
   { id: 'biz', label: '事業管理', ic: '💼', mod: './views/biz.js', fn: 'renderBiz' },
+  { id: 'daily', label: '生活管理', ic: '✅', mod: './views/lifeMgmt.js', fn: 'renderLifeMgmt' },
   { id: 'life', label: '人生設計', ic: '🧭', mod: './views/lifeDesign.js', fn: 'renderLifeDesign' },
   { id: 'mind', label: '思考・自己成長', ic: '💡', mod: './views/mind.js', fn: 'renderMind' },
   { id: 'money', label: 'お金・資産管理', ic: '¥', mod: './views/money.js', fn: 'renderMoney' },

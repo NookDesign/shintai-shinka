@@ -24,7 +24,7 @@ const REVIEW_FIELDS = [['did', 'やったこと・業務'], ['results', '振り�
 const SELF_THEMES = [['strength', '強み'], ['weakness', '弱み・苦手'], ['value', '価値観・大切にしたいこと'], ['motivation', 'やる気が出ること'], ['pattern', '思考・行動のくせ'], ['other', 'その他']];
 const ISSUE_STATUS = { open: '未着手', doing: '改善中', done: '解決' };
 
-function ensureStyle() {
+export function ensureStyle() {
   if (document.getElementById('mind-style')) return;
   const s = document.createElement('style');
   s.id = 'mind-style';
@@ -58,7 +58,7 @@ async function domains() {
   return (d.length ? d : DEFAULT_DOMAINS).slice().sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0));
 }
 const byDateDesc = (k) => (a, b) => String(b[k] || '').localeCompare(String(a[k] || '')) || String(b.created_at || '').localeCompare(String(a.created_at || ''));
-async function loadAll() {
+export async function loadAll() {
   const [doms, reviews, rds, learns, meets, selfs, issues, habits, hlogs] = await Promise.all([
     domains(), rows('reviews'), rows('review_domains'), rows('learning_logs'), rows('meeting_notes'), rows('self_analysis'), rows('growth_issues'), rows('habits'), rows('habit_logs'),
   ]);
@@ -197,12 +197,12 @@ function reviewTab(c, d, re, params) {
   c.appendChild(card);
 }
 
-function normPeriod(type, date) {
+export function normPeriod(type, date) {
   if (type === 'week') return weekStart(date);
   if (type === 'month') return `${date.slice(0, 7)}-01`;
   return date;
 }
-async function reviewForm(d, existing = null, defType = 'day') {
+export async function reviewForm(d, existing = null, defType = 'day') {
   const r = existing || { period_type: defType, period_start: normPeriod(defType, today()) };
   const sc = Object.fromEntries((existing ? d.scores[existing.id] || [] : []).map((s) => [s.domain_code, s]));
   const body = h(`<div>

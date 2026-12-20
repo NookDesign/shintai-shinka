@@ -1,8 +1,9 @@
 // 人生再構築 — お金・資産管理（概要・収支・口座・借入）。記録は REBUILD と同じ表の形で端末に保存
 import { saveRow as putRow, removeRow as deleteRow, rows } from '../rebuild.js';
 import { loadMoney, accountsAt, loansAt, monthSummary, history, budgetsFor, shiftMonth, yen, man, ACCOUNT_TYPES, LENDER_TYPES, TX_TYPES } from '../money.js';
-import { h, esc, today, jpDate, toast, modal, confirmDialog } from '../util.js';
+import { h, esc, today, jpDate, jpDateFull, toast, modal, confirmDialog } from '../util.js';
 import { lineChart, barList } from '../charts.js';
+import { getCashflowPlan, saveCashflowPlan, planLeft, monthsLeft } from '../cashflowPlan.js';
 
 const TABS = [['summary', '概要'], ['tx', '収支'], ['accounts', '口座・残高'], ['loans', '借入']];
 const ymLabel = (ym) => `${Number(ym.slice(0, 4))}年${Number(ym.slice(5, 7))}月`;
@@ -20,6 +21,7 @@ export async function renderMoney(c, params = {}) {
   c.querySelector('[data-a=add]').onclick = () => txForm(m, null, c);
   const body = h('<div></div>');
   c.appendChild(body);
+  if (tab === 'summary') body.appendChild(await cashflowCard(m, ym, c));
   if (!m.accounts.length && !m.tx.length) {
     body.appendChild(h(`<div class="card"><h3>まだお金の記録がありません</h3><p class="muted small">REBUILDで記録していた場合は、設定の「REBUILDのデータを取り込む」から読み込めます。新しく始める場合は、まず「口座・残高」で口座を追加してください。</p>
       <div class="row"><a class="btn" href="#settings?to=rebuildImport">取り込み画面へ</a><button class="btn btn-primary" data-a="acc">口座を追加</button></div></div>`));
@@ -35,6 +37,45 @@ export async function renderMoney(c, params = {}) {
 function monthNav(ym, tab) {
   const el = h(`<div class="row" style="align-items:center;justify-content:space-between;margin-bottom:12px"><button class="btn btn-sm" data-d="-1">◀ 前の月</button><b>${ymLabel(ym)}</b><button class="btn btn-sm" data-d="1" ${ym >= today().slice(0, 7) ? 'disabled' : ''}>次の月 ▶</button></div>`);
   el.querySelectorAll('[data-d]').forEach((b) => { b.onclick = () => go({ tab, m: shiftMonth(ym, Number(b.dataset.d)) }); });
+  return el;
+}
+
+// ---------- 月間キャッシュフローの計画（本人指定。実績とは分けて表示） ----------
+async function cashflowCard(m, ym, c) {
+  const p = await getCashflowPlan();
+  const left = planLeft(p), t = today();
+  const has = m.accounts.length || m.tx.length;
+  const s = has ? monthSummary(m, ym) : null;
+  const act = s && s.count && s.income ? s : null;
+  const ended = p.until && t > p.until;
+  const n = monthsLeft(p, t);
+  const el = h(`<div class="card full" style="margin-bottom:14px"><h2><span>月間キャッシュフローの計画 <span class="badge badge-init">${p.source === 'manual' ? '本人設定' : '初期設定'}</span></span><button class="btn btn-sm" data-a="edit">計画を変更</button></h2>
+    <p class="small muted" style="margin:-4px 0 8px">期間：${p.until ? `${jpDateFull(p.until)}まで` : '期限なし'}${p.note ? `（${esc(p.note)}）` : ''}。計画値です。実績の記録には足していません。</p>
+    <div class="cf-grid">
+      <div class="stat"><div class="label">月間収入</div><div class="value">${yen(p.income)}</div></div>
+      <div class="stat"><div class="label">月間支出（返済含む）</div><div class="value">${yen(p.expense)}</div></div>
+      <div class="stat"><div class="label">月間残額</div><div class="value blue">${yen(left)}</div></div>
+    </div>
+    ${ended ? `<p class="small warn" style="margin:10px 0 0">計画の期間（${jpDateFull(p.until)}まで）が終わりました。「計画を変更」で新しい計画を設定してください。</p>` : `
+    <hr class="sep">
+    <div class="kv"><span>${ymLabel(ym)}の実績（残ったお金）</span><span>${act ? `<span class="${act.left < 0 ? 'red' : act.left >= left ? 'green' : ''}">${yen(act.left)}</span>（計画の${left > 0 ? Math.round((act.left / left) * 100) : '—'}%）` : '<span class="muted">収入の記録がないため未計算</span>'}</span></div>
+    ${act ? `<div class="kv"><span>計画との差</span><span class="${act.left - left < 0 ? 'red' : 'green'}">${act.left - left >= 0 ? '+' : ''}${yen(act.left - left)}</span></div>` : ''}
+    <div class="kv"><span>${jpDateFull(p.until)}までに残せる額 <span class="badge badge-pred">予測</span></span><span>${yen(left * n)}（${n}か月 × ${yen(left)}）</span></div>
+    <p class="small muted" style="margin:6px 0 0">予測は「今月から計画どおりに残した場合」の計算です。実際の残額は記録から計算します。</p>`}</div>`);
+  el.querySelector('[data-a=edit]').onclick = async () => {
+    const body = h(`<div><div class="field"><label>月間収入（円）</label><input name="inc" type="number" inputmode="numeric" value="${p.income}"></div>
+      <div class="field"><label>月間支出（返済を含む・円）</label><input name="exp" type="number" inputmode="numeric" value="${p.expense}"></div>
+      <div class="field"><label>計画の期間（この日まで）</label><input name="until" type="date" value="${esc(p.until || '')}"></div>
+      <div class="field"><label>メモ</label><input name="note" value="${esc(p.note || '')}"></div><p class="small red form-err" style="display:none"></p></div>`);
+    const r = await modal({ title: '月間キャッシュフローの計画', body, actions: [{ label: 'キャンセル', value: false }, { label: '保存', cls: 'btn-primary', value: true, onClick: async (w) => {
+      const inc = Number(w.querySelector('[name=inc]').value), exp = Number(w.querySelector('[name=exp]').value);
+      const e = w.querySelector('.form-err');
+      if (!Number.isFinite(inc) || !Number.isFinite(exp) || inc < 0 || exp < 0 || w.querySelector('[name=inc]').value === '' || w.querySelector('[name=exp]').value === '') { e.textContent = '収入と支出を0以上の数字で入れてください'; e.style.display = ''; return false; }
+      await saveCashflowPlan({ income: Math.round(inc), expense: Math.round(exp), until: w.querySelector('[name=until]').value || null, note: w.querySelector('[name=note]').value.trim() || null, setAt: p.setAt });
+      return true;
+    } }] });
+    if (r) { toast('計画を保存しました'); rerender(c); }
+  };
   return el;
 }
 
