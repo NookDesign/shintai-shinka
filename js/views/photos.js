@@ -94,7 +94,7 @@ export async function photoTab(c) {
     const wa = before && wOn(before.date), wb = after && wOn(after.date);
     const summary = before && after
       ? `<div class="cmp-sum">${daysBetween(before.date, after.date)}日間の変化　${wa && wb ? `体重 <b class="${wb.weight - wa.weight > 0 ? 'green' : wb.weight - wa.weight < 0 ? 'red' : ''}">${signed(wb.weight - wa.weight, 'kg')}</b>` : '<span class="muted small">体重はどちらかの日が未記録のため比較不可</span>'}</div>` : '';
-    body.innerHTML = `${summary}<div class="cmp-grid">${cell(before, 'BEFORE')}${cell(after, 'AFTER')}</div>${note ? `<p class="small muted" style="margin:8px 0 0">${note}</p>` : ''}`;
+    body.innerHTML = `${summary}<div class="cmp-grid">${cell(before, '以前')}${cell(after, '最新')}</div>${note ? `<p class="small muted" style="margin:8px 0 0">${note}</p>` : ''}`;
     body.querySelectorAll('img[data-id]').forEach((im) => { im.onclick = () => viewPhoto(photos.find((p) => p.id === im.dataset.id), c, wOn); });
   };
   cmpCard.querySelectorAll('[data-g] button').forEach((b) => { b.onclick = () => { if (b.parentElement.dataset.g === 'pose') pose = b.dataset.v; else cmp = b.dataset.v; drawCompare(); }; });
@@ -118,7 +118,7 @@ export async function photoTab(c) {
 async function viewPhoto(p, c, wOn) {
   if (!p) return;
   const w = wOn(p.date);
-  const body = h(`<div><img src="${p.dataUrl}" alt="" style="width:100%;border-radius:12px;display:block;max-height:62vh;object-fit:contain;background:#08181c">
+  const body = h(`<div><img src="${p.dataUrl}" alt="" style="width:100%;border-radius:12px;display:block;max-height:62vh;object-fit:contain;background:#0B1220">
     <p class="small muted" style="margin:8px 0 0">${jpDateFull(p.date)}・${poseLabel(p.pose)}・${w ? `${w.weight.toFixed(1)}kg（実測）` : '体重未記録'}</p></div>`);
   const r = await modal({ title: '写真', body, actions: [{ label: '削除', cls: 'btn-danger', value: 'del' }, { label: '閉じる', cls: 'btn-primary', value: null }] });
   if (r === 'del' && (await confirmDialog('写真を削除', `${jpDateFull(p.date)}の${poseLabel(p.pose)}写真を削除します。元に戻せません。`))) {

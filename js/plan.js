@@ -1,7 +1,7 @@
-// 筋トレプログラム「BULK UP 70」（2026-12-15 本人の最終指示書で正式採用。以前の計画は trainingPlanHistory に保存）
+// 筋トレプログラム「バルクアップ70」（2026-12-15 本人の最終指示書で正式採用。以前の計画は trainingPlanHistory に保存）
 // ・計画は settings ストアのキー trainingPlan に保存（DBスキーマ変更なし）。本人が後から編集できる。
 // ・既存の種目・記録は変更しない。計画にある種目で未登録のものだけ新規作成する（同名の種目は既存を使う）。
-// ・週4回（土 LOWER・日 UPPER A・火 UPPER B・水 UPPER C）。曜日の変更は本人の指示があった場合のみ。脚は週1回。
+// ・週4回（土 下半身・日 上半身A・火 上半身B・水 上半身C）。曜日の変更は本人の指示があった場合のみ。脚は週1回。
 import * as db from './db.js';
 import { today, addDays, weekStart, parseDate, avg } from './util.js';
 
@@ -14,16 +14,16 @@ export const REST_TEXT = { big: '休憩 2〜3分', small: '休憩 60〜120秒' }
 
 const it = (name, part, equipment, sets, repLo, repHi, rest, extra = {}) => ({ name, part, equipment, sets, repLo, repHi, rest, ...extra });
 
-// 以前の計画（v1：自宅、v2/v3：ジム用 上半身のみ、v4：BULK UP 70 初版）は settings.trainingPlanHistory に保存して残す。
+// 以前の計画（v1：自宅、v2/v3：ジム用 上半身のみ、v4：バルクアップ70 初版）は settings.trainingPlanHistory に保存して残す。
 // aliases：同じマシンの旧名。旧名の種目に記録があればその種目を引き継ぐ（記録を分断しない）。
-// v5（2026-12-15 再設計指示書）：Lower / Upper / Push / Pull。上半身の各部位を週2回、火（押す）と水（引く）で同じ筋肉を使わない。
+// v5（2026-12-15 再設計指示書）：下半身・上半身・押す日・引く日。上半身の各部位を週2回、火（押す）と水（引く）で同じ筋肉を使わない。
 // ジム利用は最大60分（準備5・本番48〜50・片付け3）。移動 往復10は別。設備は店舗の公式掲載設備から（ベンチ台・アタッチメントは現地確認）。
 const T = (main = 48) => ({ move: 10, warmup: 5, main, cleanup: 3 });
 const WU = '本番の約50%で10回、約75%で5回（本番のセットに数えない）';
 export const DEFAULT_PLAN = {
   version: 5,
   kind: 'gym',
-  name: 'BULK UP 70 v2（Lower / Upper / Push / Pull・週4回）',
+  name: 'バルクアップ70 第2版（下半身・上半身・押す日・引く日／週4回）',
   gym: 'エニタイムフィットネス松山大街道店',
   adoptedAt: '2026-12-15',
   focus: ['上半身全体', '胸（厚み）', '背中（広がりと厚み）', '肩（横幅）', '腕（太さ）', '脚（週1回・全身のバランス）'],
@@ -32,14 +32,14 @@ export const DEFAULT_PLAN = {
   reviewWeeks: [4], // 4週間ごとにプログラム全体を評価
   intensity: 'rir',
   days: {
-    6: { title: 'LOWER（脚・体幹）', short: 'LOWER', purpose: '脚・お尻・ふくらはぎ・体幹。週1回の脚の日。翌日の上半身に疲れを残しにくいマシン中心', time: T(48), items: [
+    6: { title: '下半身の日（脚・体幹）', short: '下半身', purpose: '脚・お尻・ふくらはぎ・体幹。週1回の脚の日。翌日の上半身に疲れを残しにくいマシン中心', time: T(48), items: [
       it('レッグプレス', '脚', 'マシン', 4, 8, 12, 'big', { warmup: WU, note: '膝とつま先の向きをそろえ、腰がシートから浮かない深さまで。' }),
       it('レッグカール', '脚', 'マシン', 3, 10, 15, 'small'),
       it('レッグエクステンション', '脚', 'マシン', 3, 12, 15, 'small'),
       it('スミスマシン カーフレイズ', 'ふくらはぎ', 'スミスマシン', 3, 10, 15, 'small', { note: '下で1秒止めて反動を使わない。' }),
       it('ケーブルクランチ', '腹', 'ケーブル', 2, 10, 15, 'small'),
     ] },
-    0: { title: 'UPPER（胸・背中）', short: 'UPPER', purpose: '胸と背中の基本種目。カールとプレスダウンは交互に行って時間を短縮', time: T(48), items: [
+    0: { title: '上半身の日（胸・背中）', short: '上半身', purpose: '胸と背中の基本種目。カールとプレスダウンは交互に行って時間を短縮', time: T(48), items: [
       it('ベンチプレス', '胸', 'バーベル', 3, 6, 10, 'big', { startWeight: 20, warmup: WU, note: 'パワーラックでセーフティバーを必ず使う。20kgはフォーム確認の重量。' }),
       it('ラットプルダウン', '背中', 'マシン', 3, 8, 12, 'big', { note: 'アイソラテラル・フロントラットプルダウンを使用。' }),
       it('インクラインチェストプレス', '胸', 'マシン', 2, 8, 12, 'big', { note: 'アイソラテラル・インクラインプレスを使用。' }),
@@ -48,14 +48,14 @@ export const DEFAULT_PLAN = {
       it('ケーブルプレスダウン', '三頭筋', 'ケーブル', 2, 10, 15, 'small', { aliases: ['プレスダウン'], note: 'ダンベルカールと交互に行う。' }),
     ] },
     1: { rest: true, title: '休息', purpose: '筋肉の回復を優先する', items: [] },
-    2: { title: 'PUSH（胸・肩・三頭筋）', short: 'PUSH', purpose: '押す種目の日。胸の2回目、肩の前と横、三頭筋。翌日（水）は引く種目なので同じ筋肉を使わない', time: T(50), items: [
+    2: { title: '押す日（胸・肩・三頭筋）', short: '押す日', purpose: '押す種目の日。胸の2回目、肩の前と横、三頭筋。翌日（水）は引く種目なので同じ筋肉を使わない', time: T(50), items: [
       it('インクラインチェストプレス', '胸', 'マシン', 3, 8, 12, 'big', { warmup: WU, note: 'アイソラテラル・インクラインプレスを使用。' }),
       it('ショルダープレス', '肩', 'マシン', 3, 8, 12, 'big'),
       it('ペクトラルフライ', '胸', 'マシン', 3, 10, 15, 'small', { aliases: ['ペックデック'] }),
       it('ダンベルサイドレイズ', '肩', 'ダンベル', 3, 12, 20, 'small', { aliases: ['サイドレイズ'] }),
       it('ケーブルプレスダウン', '三頭筋', 'ケーブル', 3, 10, 15, 'small', { aliases: ['プレスダウン'], note: '時間が足りない日はこの種目を2セットにする。' }),
     ] },
-    3: { title: 'PULL（背中・肩・二頭筋）', short: 'PULL', purpose: '引く種目の日。背中の2回目、肩の後ろと横、二頭筋。前日（火）に使った胸・三頭筋は休める', time: T(49), items: [
+    3: { title: '引く日（背中・肩・二頭筋）', short: '引く日', purpose: '引く種目の日。背中の2回目、肩の後ろと横、二頭筋。前日（火）に使った胸・三頭筋は休める', time: T(49), items: [
       it('ラットプルダウン', '背中', 'マシン', 3, 8, 12, 'big', { warmup: WU, note: 'アイソラテラル・フロントラットプルダウンを使用。' }),
       it('ワンハンドダンベルロウ', '背中', 'ダンベル', 3, 8, 12, 'big', { note: '左右それぞれ。ベンチ台がなければケーブルの片手ロウに替える。' }),
       it('リアデルトフライ', '肩', 'マシン', 3, 12, 15, 'small', { note: 'ペクトラルフライ/リアデルトのマシンを逆向きで使用。' }),
@@ -76,17 +76,17 @@ export const timeText = (d) => (d?.time ? `ジム利用 約${gymMinutes(d)}分�
 export const INTENSITY = {
   failure: { label: '全セット限界まで', text: '全セット限界まで追い込む（本人方針）。ただし限界＝正しいフォームで挙げられなくなった所。フォームが崩れた回は数えない。ベンチプレスなどフリーウェイトの複合種目はセーフティバーか補助者を必ず使う。' },
   lastSet: { label: '最終セットだけ限界まで', text: '最終セットは限界まで、それ以外は限界の0〜1回手前で止める。' },
-  rir: { label: '限界の1〜2回手前（RIR1〜2）', text: '基本は限界の1〜2回手前（RIR1〜2＝あと1〜2回できる所で止める）。フォームを最優先し、崩れた回は数えない。ベンチプレスはセーフティバーを必ず使う。' },
+  rir: { label: '限界の1〜2回手前（余力1〜2回）', text: '基本は限界の1〜2回手前（余力1〜2回＝あと1〜2回できる所で止める）。フォームを最優先し、崩れた回は数えない。ベンチプレスはセーフティバーを必ず使う。' },
 };
 export function planRules(plan) {
   return [
-    '最初の2週間は重量を探す期間。RIR2〜3（あと2〜3回できる所）で止め、フォームを固める。',
+    '最初の2週間は重量を探す期間。余力2〜3回（あと2〜3回できる所）で止め、フォームを固める。',
     '全セットで回数の上限に届き、フォームが崩れていなければ、次回に重量を上げる（ダンベル1段階・マシン1段階・ベンチ2.5kg・レッグプレス5〜10kg）。上げた後に回数が下限を下回ったら前の重量に戻す。',
-    (INTENSITY[plan?.intensity] || INTENSITY.rir).text + '補助種目の最終セットだけはRIR0〜1でもいい。',
+    (INTENSITY[plan?.intensity] || INTENSITY.rir).text + '補助種目の最終セットだけは余力0〜1回でもいい。',
     '同じ重量と回数が2回続いたら睡眠と食事を確認、3回続いたら回数の範囲か種目を見直す。セット数は増やさない。',
     '休憩：大きな種目（ベンチ・プレス系・プルダウン・ロウ・レッグプレス）は2〜3分、補助種目は60〜90秒。ウォームアップセットは本番に数えない。',
     'ジム利用は最大60分。時間内に終わらない時はフォームや休憩を削らず、最後の補助種目を1セット減らす。',
-    '週4回（土 LOWER・日 UPPER・火 PUSH・水 PULL）。曜日の変更は本人の指示がある時だけ。休んだメニューを翌日に詰め込まない。',
+    '週4回（土 下半身・日 上半身・火 押す日・水 引く日）。曜日の変更は本人の指示がある時だけ。休んだメニューを翌日に詰め込まない。',
     'その日の部位の筋肉痛が強い・睡眠6時間未満・疲労度4以上の日は各種目を1セット減らす。痛みや違和感のある種目は中止して同じ部位の別の種目に替える。',
     '4週間ごとに評価：実施率（16回中15回・計画セットの90%）、筋力（7割の種目で前進）、体重（必要ペースの85%以上）、回復（平均睡眠6時間以上・疲労度4以上が4分の1以下・同じ関節の痛みが2回未満）、栄養（目標達成 週5日以上）、時間（4回中3回が60分以内）。',
   ];
@@ -121,15 +121,15 @@ export async function getPlan() {
   if (!plan) {
     plan = await attachExercises(clone(DEFAULT_PLAN));
     await db.setSetting(PLAN_KEY, plan);
-    await addPlanLog('BULK UP 70 v2（週4回）を正式採用');
+    await addPlanLog('バルクアップ70 第2版（週4回）を正式採用');
   } else if ((plan.version || 1) < 5 && plan.version >= 2) {
-    // v2〜v4 → v5：BULK UP 70 v2（2026-12-15 再設計指示書）。旧計画は履歴へ保存。記録・種目は消さない
+    // v2〜v4 → v5：バルクアップ70 第2版（2026-12-15 再設計指示書）。旧計画は履歴へ保存。記録・種目は消さない
     const hist = await db.getSetting(PLAN_HISTORY_KEY, []);
     hist.push({ ...clone(plan), archivedAt: new Date().toISOString(), archivedDate: today() });
     await db.setSetting(PLAN_HISTORY_KEY, hist);
     const next = await attachExercises({ ...clone(DEFAULT_PLAN), adoptedAt: today() > DEFAULT_PLAN.adoptedAt ? today() : DEFAULT_PLAN.adoptedAt });
     await db.setSetting(PLAN_KEY, next);
-    await addPlanLog(`BULK UP 70 v2（土 LOWER・日 UPPER・火 PUSH・水 PULL、週4回）を正式採用。旧メニュー「${plan.name}」は履歴に保存`);
+    await addPlanLog(`バルクアップ70 第2版（土 下半身・日 上半身・火 押す日・水 引く日、週4回）を正式採用。旧メニュー「${plan.name}」は履歴に保存`);
     plan = next;
   } else if (plan.version === 2) {
     // v2→v3：メニュー・種目・本人設定はそのまま、時間配分だけ新しい値（筋トレ40分・合計60分）に更新
@@ -147,7 +147,7 @@ export async function getPlan() {
     await db.setSetting(PLAN_HISTORY_KEY, hist);
     const next = await attachExercises({ ...clone(DEFAULT_PLAN), adoptedAt: today() > DEFAULT_PLAN.adoptedAt ? today() : DEFAULT_PLAN.adoptedAt });
     await db.setSetting(PLAN_KEY, next);
-    await addPlanLog(`BULK UP 70 v2（週4回）を正式採用。旧メニュー「${plan.name}」は履歴に保存`);
+    await addPlanLog(`バルクアップ70 第2版（週4回）を正式採用。旧メニュー「${plan.name}」は履歴に保存`);
     plan = next;
   }
   // 2026-12-20 本人指示：LOWER のシーテッドレッグプレスを通常のレッグプレスに変更（1度だけ）。
@@ -161,6 +161,20 @@ export async function getPlan() {
     if (changed) await attachExercises(plan);
     await db.setSetting(PLAN_KEY, plan);
     if (changed) await addPlanLog('LOWER のシーテッドレッグプレスを通常のレッグプレスに変更（本人指示）。過去の記録は変更なし');
+  }
+  // 2026-12-21 本人指示（自己投資：表示は日本語に統一）：英語の見出しだけを1度だけ日本語に置き換える。
+  // 種目・セット数・曜日・本人が編集した見出しは変更しない（下の決まった英語表記と完全に一致するものだけ）。
+  if (!plan.jaLabels) {
+    const TITLE = { 'LOWER（脚・体幹）': '下半身の日（脚・体幹）', 'UPPER（胸・背中）': '上半身の日（胸・背中）', 'PUSH（胸・肩・三頭筋）': '押す日（胸・肩・三頭筋）', 'PULL（背中・肩・二頭筋）': '引く日（背中・肩・二頭筋）' };
+    const SHORT = { LOWER: '下半身', UPPER: '上半身', PUSH: '押す日', PULL: '引く日' };
+    const NAME = { 'BULK UP 70 v2（Lower / Upper / Push / Pull・週4回）': DEFAULT_PLAN.name };
+    if (NAME[plan.name]) plan.name = NAME[plan.name];
+    for (const d of Object.values(plan.days || {})) {
+      if (TITLE[d.title]) d.title = TITLE[d.title];
+      if (SHORT[d.short]) d.short = SHORT[d.short];
+    }
+    plan.jaLabels = true;
+    await db.setSetting(PLAN_KEY, plan);
   }
   return plan;
 }

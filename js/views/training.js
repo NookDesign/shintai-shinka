@@ -140,7 +140,7 @@ async function editor(c, editId, params = {}) {
 
   c.appendChild(h(`<div class="page-head"><div><h1>${original ? 'トレーニングを編集' : 'トレーニングを記録'}</h1><p>実際に行ったセットだけを記録してください</p></div><a class="btn btn-ghost" href="#training">← 戻る</a></div>`));
   if (restored) {
-    const rb = h(`<div class="card section-gap" style="border-color:rgba(156,216,212,.5)"><div class="row" style="align-items:center;margin:0"><span class="small grow">記録途中の内容を復元しました（${new Date(draft.savedAt).toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' })}保存）</span><button class="btn btn-sm btn-ghost" data-a="discard">破棄して最初から</button></div></div>`);
+    const rb = h(`<div class="card section-gap" style="border-color:rgba(120,189,232,.5)"><div class="row" style="align-items:center;margin:0"><span class="small grow">記録途中の内容を復元しました（${new Date(draft.savedAt).toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' })}保存）</span><button class="btn btn-sm btn-ghost" data-a="discard">破棄して最初から</button></div></div>`);
     rb.querySelector('[data-a=discard]').onclick = async () => { clearTimeout(draftTimer); draftTimer = null; await db.setSetting(DKEY, null); c.innerHTML = ''; editor(c, editId, params); };
     c.appendChild(rb);
   }
@@ -237,16 +237,16 @@ async function editor(c, editId, params = {}) {
       const sug = suggestNext(last, ex, { failureOk: plan.intensity !== 'rir' });
       const [rLo, rHi] = repRange(ex);
       const card = h(`<div class="ex-card ${entry.done ? 'done' : ''}"><div class="ex-head">${muscleIcon(ex0)}<span class="name">${esc(tg?.name || ex.name)}${tg?.name && tg.name !== ex.name ? `<small class="muted">（${esc(ex.name)}の記録を引き継ぎ）</small>` : ''}<br><span class="badge">${esc(ex.part)}</span> <span class="badge">${esc(ex.equipment)}</span></span><button type="button" class="done-btn" data-a="done">${entry.done ? '✓ 完了' : '完了'}</button><button class="icon-btn" data-a="rm" aria-label="種目を外す">✕</button></div>
-        <div class="ex-done-sum"></div><div class="ex-body"><div class="ex-info">${last ? `前回（${jpDate(last.date)}）：<b>${last.sets.map((s) => `${s.weight ? s.weight + 'kg' : '自重'}×${s.reps}${setRpe(s) != null ? ` RIR${10 - setRpe(s)}` : ''}`).join(' / ')}</b>` : '前回の記録：なし（初回）'}
+        <div class="ex-done-sum"></div><div class="ex-body"><div class="ex-info">${last ? `前回（${jpDate(last.date)}）：<b>${last.sets.map((s) => `${s.weight ? s.weight + 'kg' : '自重'}×${s.reps}${setRpe(s) != null ? ` 余力${10 - setRpe(s)}` : ''}`).join(' / ')}</b>` : '前回の記録：なし（初回）'}
         <br>${tg ? `計画：<b>${tg.sets}セット × ${rLo}〜${rHi}回</b>${tg.rest ? `・${REST_TEXT[tg.rest]}` : ''}` : `目標回数：<b>${rLo}〜${rHi}回</b>${ex.repLo ? '' : '<span class="muted">（初期値・種目管理で変更可）</span>'}`}
         ${tg?.warmup ? `<br>ウォームアップ <span class="muted">（本番のセットに数えない）</span>：${esc(tg.warmup)}` : ''}
         ${tg?.note ? `<br><span class="warn">${esc(tg.note)}</span>` : ''}
         ${pb ? `<br>自己ベスト：<b>${pb.maxWeight ? pb.maxWeight + 'kg' : '自重'}×${pb.repsAtMax}回</b>・最大回数 <b>${pb.maxReps}回</b>` : ''}
         ${sug ? `<br>次回の目安 <span class="badge badge-pred">提案</span>：<b class="blue">${esc(sug.text)}</b>` : ''}</div>
         <div class="row" style="margin-bottom:10px">${last ? '<button class="btn btn-sm" data-a="copy">前回をコピー</button>' : ''}${sug ? '<button class="btn btn-sm" data-a="sug">目安を入力</button>' : ''}</div>
-        <div class="set-head"><span>SET</span><span>重量(kg)</span><span>回数</span><span>RIR</span><span></span></div><div class="sets"></div>
+        <div class="set-head"><span>セット</span><span>重量(kg)</span><span>回数</span><span>余力</span><span></span></div><div class="sets"></div>
         <button class="btn btn-sm btn-ghost" data-a="addset">＋ セット追加</button><span class="small muted vol" style="margin-left:10px"></span>
-        <p class="small muted" style="margin:6px 0 0">RIR＝あと何回できたか（0＝限界・1＝あと1回・2＝あと2回）。目安は1〜2。任意。</p></div></div>`);
+        <p class="small muted" style="margin:6px 0 0">余力＝あと何回できたか（0＝限界・1＝あと1回・2＝あと2回）。目安は1〜2。任意。</p></div></div>`);
       const doneSum = () => { const ok = entry.sets.filter((x) => Number(x.reps) > 0); card.querySelector('.ex-done-sum').textContent = ok.length ? ok.map((x) => `${x.weight ? x.weight + 'kg' : '自重'}×${x.reps}`).join(' / ') + `（${ok.length}セット）` : 'セット未入力'; };
       card.querySelector('[data-a=done]').onclick = () => { entry.done = !entry.done; card.classList.toggle('done', entry.done); card.querySelector('[data-a=done]').textContent = entry.done ? '✓ 完了' : '完了'; doneSum(); saveDraft(); if (entry.done) { const nx = card.nextElementSibling; if (nx && !nx.classList.contains('done')) nx.scrollIntoView({ behavior: 'smooth', block: 'start' }); } };
       doneSum();
@@ -288,7 +288,7 @@ async function editor(c, editId, params = {}) {
     state.discomfort = meta.querySelector('[name=disc]').value.trim(); if (!state.discomfort) delete state.discomfort; if (!state.fatigue) delete state.fatigue;
     if (!state.date || state.date > today()) return toast('日付を正しく入力してください', 'err');
     if (state.durationMin !== null && (state.durationMin <= 0 || state.durationMin > 600)) return toast('トレーニング時間を確認してください', 'err');
-    for (const e of state.entries) for (const s of e.sets) if (s.rpe != null && (s.rpe < 5 || s.rpe > 10)) return toast('RIRは0〜5で入力してください', 'err');
+    for (const e of state.entries) for (const s of e.sets) if (s.rpe != null && (s.rpe < 5 || s.rpe > 10)) return toast('余力は0〜5で入力してください', 'err');
     const entries = state.entries.map(({ done, ...e }) => ({ ...e, ...(e.target ? { target: { sets: e.target.sets, repLo: e.target.repLo, repHi: e.target.repHi } } : {}), sets: e.sets.filter((s) => Number(s.reps) > 0).map((s) => (s.rpe != null ? { weight: Number(s.weight) || 0, reps: Number(s.reps), rpe: Number(s.rpe) } : { weight: Number(s.weight) || 0, reps: Number(s.reps) })) })).filter((e) => e.sets.length);
     if (!entries.length) return toast('回数が入力されたセットがありません', 'err');
     if (state.planDow == null) { delete state.planDow; delete state.planTitle; }
@@ -481,10 +481,10 @@ async function planView(c) {
   const ps = plannedSetsByPart(plan, await exerciseMap());
   c.appendChild(h(`<details class="card section-gap plan-hist"><summary><b>このメニューの根拠</b> <span class="small muted">研究・専門機関・AIの提案を区別</span></summary>
     <p class="small"><b>分割法の比較</b>（火・水が連続するのが決め手）</p><ul class="plan-rules small">
-    <li><b>採用：Lower / Upper / Push / Pull</b>。上半身の各部位が週2回。火（押す）と水（引く）で同じ筋肉を使わない。</li>
-    <li>Upper / Lower（日・火・水すべて上半身全体）：週3回当たるが、連続する火・水で同じ部位を使い回復が追いつかない。</li>
+    <li><b>採用：下半身・上半身・押す日・引く日</b>。上半身の各部位が週2回。火（押す）と水（引く）で同じ筋肉を使わない。</li>
+    <li>上半身・下半身（日・火・水すべて上半身全体）：週3回当たるが、連続する火・水で同じ部位を使い回復が追いつかない。</li>
     <li>上半身特化4分割（胸の日・背中の日・肩腕の日）：各部位が週1回になり、1回で同じ部位を10セット以上続けるため後半の質が落ちる。ベンチの練習も週1回。</li>
-    <li>Push / Pull / Upper の並べ替え：水の Upper で背中が火から連続する。</li></ul>
+    <li>押す日・引く日・上半身 の並べ替え：水の上半身 で背中が火から連続する。</li></ul>
     <p class="small"><b>計画の週間セット数</b>（直接、＋は複合種目の間接刺激を0.5で換算）：${FOCUS_PARTS.map((pt) => `${pt} ${ps[pt].direct}${ps[pt].indirect ? `＋${ps[pt].indirect}` : ''}`).join('・')}</p>
     <p class="small"><b>研究（メタ分析）</b></p><ul class="plan-rules small">
     <li>週あたりのセット数が多いほど筋肥大は大きく、週10セット以上で効果が大きい傾向（Schoenfeld ら 2017）。</li>
@@ -528,7 +528,7 @@ async function planEditor(c) {
     <div class="field"><label>週の目標回数</label><input type="number" inputmode="numeric" name="tg" value="${plan.weeklyTarget}"></div>
     <div class="field"><label>最低ライン（回）</label><input type="number" inputmode="numeric" name="mn" value="${plan.weeklyMin}"></div>
     <div class="field" style="flex:2 1 200px"><label>強度</label><select name="int">${Object.entries(INTENSITY).map(([k, v]) => `<option value="${k}" ${plan.intensity === k ? 'selected' : ''}>${v.label}</option>`).join('')}</select></div></div>
-    <p class="small muted" style="margin:0">曜日の変更は本人の指示がある時だけ。脚は週1回（土曜 LOWER）が基本です。</p></div>`);
+    <p class="small muted" style="margin:0">曜日の変更は本人の指示がある時だけ。脚は週1回（土曜 下半身の日）が基本です。</p></div>`);
   c.appendChild(head);
   const wrap = h('<div></div>');
   c.appendChild(wrap);
@@ -610,7 +610,7 @@ async function summaryView(c, id) {
     <div><b>${Math.round(vol).toLocaleString()}<small>kg</small></b><span>総ボリューム</span></div></div>
     ${s.startTime && s.endTime ? `<p class="small muted" style="margin:10px 0 0;text-align:center">${esc(s.startTime)}〜${esc(s.endTime)}</p>` : ''}
     ${s.fatigue || s.discomfort ? `<p class="small" style="margin:8px 0 0;text-align:center">${s.fatigue ? `疲労度 <b>${s.fatigue}</b>（${SESSION_FATIGUE[s.fatigue - 1]}）` : ''}${s.fatigue && s.discomfort ? '・' : ''}${s.discomfort ? `<span class="warn">違和感：${esc(s.discomfort)}</span>` : ''}</p>` : ''}
-    ${prs.length ? `<div class="plan-advice" style="margin-top:12px;border-color:rgba(156,216,212,.5);background:rgba(156,216,212,.08)"><p>🏆 自己ベスト更新 ${prs.length}件：${esc(prs.join(' / '))}</p></div>` : ''}</div>`));
+    ${prs.length ? `<div class="plan-advice" style="margin-top:12px;border-color:rgba(120,189,232,.5);background:rgba(120,189,232,.08)"><p>🏆 自己ベスト更新 ${prs.length}件：${esc(prs.join(' / '))}</p></div>` : ''}</div>`));
   const list = h('<div class="card section-gap"><h2><span>種目ごとの結果</span><span class="small muted">前回との比較</span></h2><div class="list"></div></div>');
   for (const e of s.entries || []) {
     const ex = exMap[e.exerciseId] || { name: '削除された種目', part: '' };

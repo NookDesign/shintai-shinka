@@ -80,7 +80,7 @@ function summaryTab(body, m, ym) {
 function c2Charts(ch, hist) {
   const opt = { unit: '円', height: 180, axisFmt: man, valFmt: yen, legend: '月末の残高（記録から計算）' };
   lineChart(ch.querySelector('.c1'), { ...opt, points: hist.filter((x) => x.assets !== null).map((x) => ({ date: x.date, value: x.assets, note: x.net !== null ? `純資産 ${yen(x.net)}` : '' })), emptyText: '口座の残高がまだ記録されていません' });
-  lineChart(ch.querySelector('.c2'), { ...opt, color: '#F87171', points: hist.filter((x) => x.debt !== null).map((x) => ({ date: x.date, value: x.debt })), emptyText: '借入の記録がありません' });
+  lineChart(ch.querySelector('.c2'), { ...opt, color: '#EF7777', points: hist.filter((x) => x.debt !== null).map((x) => ({ date: x.date, value: x.debt })), emptyText: '借入の記録がありません' });
 }
 
 // ---------- 収支 ----------
@@ -247,7 +247,7 @@ function loansTab(body, m, c) {
   const list = card.querySelector('.list');
   for (const x of l.list) {
     const pays = m.payments.filter((p) => p.loan_id === x.id).sort((a, b) => b.date.localeCompare(a.date));
-    const row = h(`<div style="padding:8px 0;border-bottom:1px dashed rgba(156,216,212,0.175)"><div class="kv" style="border:0;padding:0"><span>${esc(x.name)}<br><span class="small muted">${esc(LENDER_TYPES[x.lender_type] || x.lender_type)}${x.scope === 'business' ? '・事業' : ''}${x.monthly_payment ? `・毎月 ${yen(x.monthly_payment)}` : ''}${x.payment_day ? `（${x.payment_day}日）` : ''}${x.closed_on ? '・完済' : ''}</span></span>
+    const row = h(`<div style="padding:8px 0;border-bottom:1px dashed rgba(120,189,232,0.175)"><div class="kv" style="border:0;padding:0"><span>${esc(x.name)}<br><span class="small muted">${esc(LENDER_TYPES[x.lender_type] || x.lender_type)}${x.scope === 'business' ? '・事業' : ''}${x.monthly_payment ? `・毎月 ${yen(x.monthly_payment)}` : ''}${x.payment_day ? `（${x.payment_day}日）` : ''}${x.closed_on ? '・完済' : ''}</span></span>
       <span>${x.balance === null ? '<span class="muted">記録なし</span>' : yen(x.balance)}${x.pending ? '<br><span class="small muted">内訳待ちあり</span>' : ''}</span></div>
       <div class="row" style="margin-top:6px"><button class="btn btn-sm btn-primary" data-a="pay">返済を記録</button><button class="btn btn-sm" data-a="bal">残高を記録</button><button class="btn btn-sm btn-ghost" data-a="hist">返済履歴（${pays.length}件）</button></div>
       <div class="hist" style="display:none"></div></div>`);

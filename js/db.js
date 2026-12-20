@@ -1,4 +1,4 @@
-// 人生再構築（旧 身体進化）— IndexedDB ラッパー。DB名は既存データを引き継ぐため変更しない
+// 自己投資（旧 人生再構築・身体進化）— IndexedDB ラッパー。DB名は既存データを引き継ぐため変更しない
 // スキーマ変更は MIGRATIONS に追記するだけ（既存データは壊さない）。
 export const DB_NAME = 'shintai-shinka';
 
@@ -117,7 +117,7 @@ export async function exportAll() {
 }
 // マージ方式（同じidは上書き、無いものは残す）
 export async function importAll(json) {
-  if (!json || json.app !== 'shintai-shinka' || !json.data) throw new Error('このアプリ（人生再構築・身体進化）のバックアップファイルではありません');
+  if (!json || json.app !== 'shintai-shinka' || !json.data) throw new Error('このアプリ（自己投資・旧 人生再構築／身体進化）のバックアップファイルではありません');
   const db = await openDB();
   let count = 0;
   await new Promise((resolve, reject) => {

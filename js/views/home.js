@@ -107,7 +107,7 @@ export async function renderHome(c) {
   ];
   const checksCard = h(`<div class="card full"><h2><span>今日の達成状況</span><span class="small">${checks.filter((x) => x[1]).length}/${checks.length}</span></h2>
     <div class="checks">${checks.map(([l, d]) => `<div class="check ${d ? 'done' : ''}"><span class="dot"></span><span class="cl">${l}</span><span class="cs">${d ? '済' : '未'}</span></div>`).join('')}</div>
-    <p class="small muted" style="margin-bottom:0">身体測定は毎日でなくてOK（目安：2週間に1回）。</p></div>`);
+    <p class="small muted" style="margin-bottom:0">身体測定は毎日でなくて大丈夫（目安：2週間に1回）。</p></div>`);
 
   mini.appendChild(h(`<div class="card stat"><h2><span>今月の筋トレ</span><a href="#training" class="small">記録へ</a></h2>
     <div class="value">${month.count}<small>回</small></div>

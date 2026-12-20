@@ -44,7 +44,7 @@ export async function dailyCard(ctx, date) {
   const list = (arr, empty) => (arr.length ? `<ul>${arr.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : `<p class="muted small">${empty}</p>`);
   const card = h(`<div class="card trainer span2" id="trainer">
     <div class="row" style="justify-content:space-between;align-items:center">
-      <div class="who">TRAINER ／ 毎日の評価</div>
+      <div class="who">トレーナー ／ 毎日の評価</div>
       <div class="seg tday"><button data-d="${addDays(t, -1)}">昨日</button><button data-d="${t}">今日</button></div>
     </div>
     <div class="tgrade"><span class="small muted">${jpDate(date)}の評価${r.final ? '' : '（途中経過）'}</span><b class="${gradeCls[r.grade]}">${GRADE_LABEL[r.grade]}</b></div>
@@ -63,7 +63,7 @@ export async function dailyCard(ctx, date) {
     <div class="tblock"><h4>5. 明日の目標</h4>${list(r.text.tomorrow, '—')}</div>
     <div class="tblock"><h4>6. トレーナーからの一言</h4><p class="tone">${esc(r.text.one)}</p></div>
     <p class="small muted" style="margin:8px 0 0">${isToday && !r.final ? `今日の分は${ctx.ts.evalHour}時以降、または食事の「記録完了」で確定します（${ctx.ts.evalHour}時は仕事終わりを想定した仮の時刻。設定で変更可）。` : ''}${!ctx.targets ? '栄養目標が未設定のため、カロリーは判定していません（タンパク質は体重×設定g/kgで判定）。' : `カロリー・タンパク質の目標${ctx.targets.estimated ? 'は推定の初期値' : 'は本人設定'}。`}判定は医療的な診断ではありません。</p>
-    <div class="motto">NO PRESSURE, NO DIAMOND.</div></div>`);
+    <div class="motto">言い訳より行動。昨日より成長。結果で証明する。</div></div>`);
   card.querySelectorAll('.tday button').forEach((b) => { b.classList.toggle('active', b.dataset.d === date); b.onclick = async () => card.replaceWith(await dailyCard(ctx, b.dataset.d)); });
   return card;
 }
@@ -95,7 +95,7 @@ export function weeklyCard(ctx, wk, { compact = false, onNav = null } = {}) {
   ];
   const fc = w.forecast;
   const card = h(`<div class="card trainer ${compact ? '' : 'span2'}">
-    <div class="row" style="justify-content:space-between;align-items:center"><div class="who">TRAINER ／ 週次分析</div>
+    <div class="row" style="justify-content:space-between;align-items:center"><div class="who">トレーナー ／ 週次分析</div>
     ${onNav ? '<div class="seg"><button data-n="-1">‹ 前週</button><button data-n="1">次週 ›</button></div>' : ''}</div>
     <div class="tgrade"><span class="small muted">${jpDate(w.wkStart)}〜${jpDate(w.wkEnd)}${w.inProgress ? `（途中・${w.elapsed}日経過）` : ''}</span></div>
     <div class="kvs">${(compact ? rows.slice(0, 4) : rows).map(([k, v]) => `<div class="kv"><span>${k}</span><span style="text-align:right">${v}</span></div>`).join('')}</div>

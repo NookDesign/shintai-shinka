@@ -1,13 +1,13 @@
 {
-  "name": "人生再構築｜身体・事業・人生の総合管理",
-  "short_name": "人生再構築",
+  "name": "自己投資｜身体・事業・生活・思考・お金・時間の総合管理",
+  "short_name": "自己投資",
   "lang": "ja",
   "start_url": "./index.html#home",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#08181c",
-  "theme_color": "#08181c",
+  "background_color": "#0B1220",
+  "theme_color": "#0B1220",
   "icons": [
     {
       "src": "icons/icon-192-v2.png",
