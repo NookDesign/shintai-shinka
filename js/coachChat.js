@@ -431,7 +431,9 @@ async function route(text) {
   const n = text.replace(/\s/g, '');
   if (/(じゃなく|ではなく|でなく|の代わりに|に変え|に替え|に変更|に交換|に入れ替え)/.test(n) && /(にしよ|にしたい|にして|に変え|に替え|に変更|に交換|に入れ替え|代わりに)/.test(n) && !/(痛|つる)/.test(n)) return [B('【結論】メニューの種目はこのチャットでは書き換えられない。「メニューを編集」で自分で変えるか、開発側に頼んで変えてもらう。'), B('【変え方】週間メニュー →「メニューを編集」→ その曜日の種目を選び直して保存。前の種目の記録は消えない。同じ部位・同じくらいの回数範囲の種目に替えれば、計画のセット数はそのままでいい。', { href: '#training?view=plan&edit_plan=1', label: 'メニューを編集' })];
   if (/(面談|打ち合わせ|打合せ|遅く).*(寝|就寝)|1:30|1時半|一時半/.test(n)) return adv.ansLateNight(await loadChatData());
-  if (/(40分|４０分|45分|４５分|60分|６０分|時間内|時間がない|時短|時間が足りない|時間オーバー)/.test(n)) return adv.ansTime(await loadChatData());
+  // 短時間でやりたい（「短時間で」「30分しかない」「さくっと」など）→ 今日のメニューの短縮版
+  if (/(短時間|時短|短め|短く|手短|さくっと|サクッと|ささっと|サッと|急いで|時間がない|時間ない|時間が足りない|時間があまり|時間が取れない|時間とれない|時間取れない|\d+分(しか|だけ|で|以内|くらい|ぐらい|程度)|[０-９]+分(しか|だけ|で|以内))/.test(n) && !/(長い|かかりすぎ|オーバー|超え)/.test(n)) return adv.ansShort(await loadChatData(), adv.minutesFromText(n));
+  if (/(40分|４０分|45分|４５分|60分|６０分|時間内|時間が足りない|時間オーバー)/.test(n)) return adv.ansTime(await loadChatData());
   if (/事業/.test(n)) return adv.ansBiz(await loadChatData());
   if (/(60|70|６０|７０)(kg|キロ)|目標まで|あと何(kg|キロ)|増量計画|月ごとの目標|達成までの計画|計画を見直|計画は/.test(n)) { const d = await loadChatData(); return adv.ansGoal(d, await adv.diagnose(d)); }
   if (/(上げて(も)?いい|上げるべき|上げていい|重量アップ|増やしていい)/.test(n)) { const d = await loadChatData(); const ex = findExercise(text, Object.values(d.ctx.exMap), d.items.map((i) => i.name)); if (ex) return ansLift(d, ex); }

@@ -228,6 +228,44 @@ export function ansTime(d) {
   return out;
 }
 
+// 短時間でやりたい：今日のメニューの残りから、指定の時間（なければ30分）に収まる短縮版を組む
+// ・削る順番：補助種目のセット → 補助種目 → メイン種目の3セット目。メイン種目と休憩・フォーム・ウォームアップは削らない
+// ・時間は推定（1セット約45秒＋休憩 大きな種目2.5分・補助1.5分）
+export function minutesFromText(text) {
+  const n = String(text).replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xFEE0));
+  const h = n.match(/(\d+(?:\.\d+)?)\s*時間/); const m = n.match(/(\d+)\s*分/);
+  const v = (h ? Number(h[1]) * 60 : 0) + (m ? Number(m[1]) : 0);
+  if (!v && /(1時間|一時間)/.test(n)) return 60;
+  return v || null;
+}
+export function ansShort(d, minutes = null) {
+  const p = d.adv.plan;
+  if (d.rec && (d.rec.sick || d.rec.condition === 1)) return [B('【結論】今日は短時間でもやらない。体調不良の記録がある。回復が最優先だ。')];
+  if (!isTrainingDay(p)) return [B(`【結論】今日は休息日（${p.purpose || '回復を優先'}）。短時間でもやらない。休んだ分を別の日に詰め込む必要もない。`), B('どうしても動きたいなら散歩か軽いストレッチまで。食事と睡眠は休むな。')];
+  const est = (i, n) => n * (0.75 + (i.rest === 'big' ? 2.5 : 1.5));
+  const left = d.items.filter((i) => i.left > 0);
+  if (!left.length) return [B('【結論】今日のメニューはもう全部終わっている。追加はしない。あとは食べて寝ろ。')];
+  const full = Math.round(left.reduce((a, i) => a + est(i, i.left), 0));
+  const warm = d.started ? 0 : 5;
+  const budget = Math.max(10, minutes || 30);
+  const avail = budget - warm;
+  if (full <= avail) return [B(`【結論】${budget}分あれば、今日の残り（約${full}分＋ウォームアップ${warm}分）は全部できる。削らずにやれ。`, { href: `#training?new=1&plan=1&menu=${d.menuDow ?? dowOf(d.t)}`, label: 'このメニューで記録する' })];
+  const pick = left.map((i) => ({ i, n: 0 }));
+  let used = 0;
+  const tryAdd = (x, upto) => { while (x.n < Math.min(upto, x.i.left) && used + est(x.i, 1) <= avail) { x.n++; used += est(x.i, 1); } };
+  pick.filter((x) => x.i.rest === 'big').forEach((x) => tryAdd(x, 2)); // メイン種目は2セットずつ
+  pick.filter((x) => x.i.rest !== 'big').forEach((x) => tryAdd(x, 1)); // 補助種目は1セットずつ
+  pick.filter((x) => x.i.rest === 'big').forEach((x) => tryAdd(x, x.i.left)); // 余ればメインを元のセット数へ
+  pick.filter((x) => x.i.rest !== 'big').forEach((x) => tryAdd(x, x.i.left));
+  const doIt = pick.filter((x) => x.n > 0), cut = pick.filter((x) => x.n < x.i.left);
+  if (!doIt.length) { const f = left[0]; return [B(`【結論】${budget}分ではウォームアップを入れると1セットも組めない。やるなら「${itemName(f, d.ctx.exMap)}」だけを2セット。時間を作れる日に回し、今日は食事と睡眠を優先しろ。`)]; }
+  const sets = doIt.reduce((a, x) => a + x.n, 0), plannedSets = left.reduce((a, i) => a + i.left, 0);
+  const out = [B(`【結論】${budget}分ならこれをやる（推定 約${Math.round(used)}分${warm ? `＋ウォームアップ${warm}分` : ''}、計画の${plannedSets}セット中${sets}セット）。\n${doIt.map((x) => `・${itemName(x.i, d.ctx.exMap)} ${x.n}セット×${x.i.repLo}〜${x.i.repHi}回（${REST_TEXT[x.i.rest] || ''}）${x.i.sug ? `\n　→ ${x.i.sug.text}` : x.i.startWeight ? `\n　→ 初回は${x.i.startWeight}kgから` : ''}`).join('\n')}`, { href: `#training?new=1&plan=1&menu=${d.menuDow ?? dowOf(d.t)}`, label: 'このメニューで記録する' })];
+  if (cut.length) out.push(B(`【今日は削る】\n${cut.map((x) => `・${itemName(x.i, d.ctx.exMap)}：${x.n ? `${x.i.left - x.n}セット減らす` : 'やらない'}`).join('\n')}\n削った分は翌日に詰め込まない。次の同じメニューの日に戻せばいい。`));
+  out.push(B('【守ること】削るのはセット数と補助種目だけ。ウォームアップ・休憩・フォームは削らない（休憩を削ると回数が落ちて、結局記録が伸びない）。強度は計画どおり、あと1〜2回できる所（RIR1〜2）まで。記録は短縮した内容のまま正直に残せ。'));
+  return out;
+}
+
 // 部位のトレーニングを今日やりたい
 export function ansTrainPart(d, label) {
   const { plan, ctx, t } = d;
