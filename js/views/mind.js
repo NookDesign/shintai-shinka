@@ -8,7 +8,7 @@ import { rows, saveRow, removeRow } from '../rebuild.js';
 import { h, esc, today, jpDate, jpDateFull, addDays, weekStart, parseDate, fmtDate, modal, toast, confirmDialog } from '../util.js';
 import { barChart, lineChart } from '../charts.js';
 
-const TABS = [['summary', '概要'], ['review', '振り返り'], ['learn', '学び・読書'], ['meeting', '面談の気づき'], ['self', '自己分析'], ['issue', '課題と改善'], ['habit', '習慣'], ['audible', 'Audible']];
+const TABS = [['summary', '概要'], ['review', '振り返り'], ['learn', '学び・読書'], ['books', '本棚'], ['audible', 'Audible'], ['meeting', '面談の気づき'], ['self', '自己分析'], ['issue', '課題と改善'], ['habit', '習慣']];
 
 // REBUILD の初期の分野（domains 表を取り込んでいればそちらを使う）
 const DEFAULT_DOMAINS = [
@@ -78,7 +78,7 @@ export async function loadAll() {
 const domName = (doms, code) => (doms.find((d) => d.code === code) || {}).name || code || '';
 const domDot = (doms, code) => { const d = doms.find((x) => x.code === code); return d ? `<span class="mind-dot" style="background:${domColor(d)}"></span>${esc(d.name)}` : ''; };
 const periodLabel = (r) => r.period_type === 'week' ? `${jpDate(r.period_start)}〜の週` : r.period_type === 'month' ? `${parseDate(r.period_start).getFullYear()}年${parseDate(r.period_start).getMonth() + 1}月` : jpDate(r.period_start);
-const sourceLabel = (s) => (s === 'report' ? '日報から' : s === 'import' || s === 'json' ? '取り込み' : s === 'audible' ? 'Audible（推定を含む）' : '');
+const sourceLabel = (s) => (s === 'report' ? '日報から' : s === 'import' || s === 'json' ? '取り込み' : s === 'audible' ? 'Audible（推定を含む）' : s === 'read' ? '本棚で読書' : s === 'tts' ? '本棚で読み上げ' : s === 'audio' ? '本棚の音声' : '');
 const minutesLabel = (m) => (m >= 60 ? `${Math.floor(m / 60)}時間${m % 60 ? (m % 60) + '分' : ''}` : `${m}分`);
 const txt = (s) => `<div class="mind-txt">${esc(s)}</div>`;
 
@@ -98,6 +98,7 @@ async function drawTab(body, tab, params = {}) {
   body.innerHTML = '';
   const re = () => drawTab(body, tab, params);
   if (tab === 'audible') return (await import('./audible.js')).renderAudibleTab(body, re);
+  if (tab === 'books') return (await import('./books.js')).renderBooks(body, params);
   const d = await loadAll();
   ({ summary: summaryTab, review: reviewTab, learn: learnTab, meeting: meetingTab, self: selfTab, issue: issueTab, habit: habitTab })[tab](body, d, re, params);
 }
@@ -270,7 +271,7 @@ function learnTab(c, d, re, params) {
   [
     ['件数', `${list.length}<small>件</small>`, k === 'all' ? 'すべての種類' : KIND[k]],
     ['合計時間', tot ? minutesLabel(tot) : '—', '時間を入れた記録の合計'],
-    [`今年読んだ本`, `${d.learns.filter((x) => x.kind === 'book' && (x.date || '').startsWith(yr)).length}<small>冊</small>`, `${yr}年`],
+    [`今年読んだ本`, `${new Set(d.learns.filter((x) => x.kind === 'book' && (x.date || '').startsWith(yr)).map((x) => x.book_id || x.title)).size}<small>冊</small>`, `${yr}年`],
     ['次の行動あり', `${list.filter((x) => x.next_action).length}<small>件</small>`, '学びを行動に移す'],
   ].forEach(([l, v, s]) => g.appendChild(h(`<div class="card stat"><div class="label">${l}</div><div class="value" style="font-size:24px">${v}</div><div class="sub">${esc(s)}</div></div>`)));
   c.appendChild(g);

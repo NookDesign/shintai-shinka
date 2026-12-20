@@ -34,6 +34,13 @@ const MIGRATIONS = [
     const r = db.createObjectStore('rebuild', { keyPath: 'key' });
     r.createIndex('table', 'table', { unique: false });
   },
+  // v5（自己投資 v0.14.0）：本棚の本文ファイル（bookFiles：id=本のid）と章ごとの音声（bookAudio：id=本のid:章番号）。
+  // 本の情報そのものは rebuild ストアの books 表（js/books.js）。この2つは容量が大きいため JSON バックアップには含めない。既存ストアには触れない。
+  (db) => {
+    db.createObjectStore('bookFiles', { keyPath: 'id' });
+    const a = db.createObjectStore('bookAudio', { keyPath: 'id' });
+    a.createIndex('bookId', 'bookId', { unique: false });
+  },
 ];
 export const DB_VERSION = MIGRATIONS.length;
 export const STORES = ['settings', 'weights', 'measurements', 'exercises', 'sessions', 'meals', 'mealTemplates', 'recovery', 'trainerLogs', 'photos', 'rebuild'];
