@@ -45,7 +45,7 @@ export function occurrences(start, r, from, to) {
   return out;
 }
 
-async function load() {
+export async function load() {
   const [tasks, events, habits, logs] = await Promise.all([rows('tasks'), rows('events'), rows('habits'), rows('habit_logs')]);
   return { tasks, events, habits: habits.filter((x) => !x.archived_at).sort((a, b) => (a.sort || 0) - (b.sort || 0)), logs };
 }
@@ -53,7 +53,7 @@ export function eventsBetween(events, from, to) {
   return events.flatMap((e) => occurrences(e.date, parseRepeat(e.repeat), from, to).map((d) => ({ ...e, seriesDate: e.date, date: d })))
     .sort((a, b) => a.date.localeCompare(b.date) || String(a.start_time || '99').localeCompare(String(b.start_time || '99')));
 }
-const habitScheduled = (hb, d) => (hb.weekdays & weekdayBit(d)) !== 0 && hb.started_on <= d;
+export const habitScheduled = (hb, d) => (hb.weekdays & weekdayBit(d)) !== 0 && hb.started_on <= d;
 
 export async function renderTime(c, params = {}) {
   const tab = params.tab || 'life'; // 既存のリンク（#schedule、#schedule?w=…）は生活スケジュールを開く
@@ -102,7 +102,7 @@ function todayTab(body, d) {
   body.appendChild(g);
 }
 
-function habitCheck(hb, day, logs) {
+export function habitCheck(hb, day, logs) {
   const log = logs.find((l) => l.habit_id === hb.id && l.date === day);
   const done = log?.status === 'done';
   const el = h(`<div class="kv" style="cursor:pointer"><span>${done ? '✅' : '⬜️'} ${esc(hb.name)}</span><span class="small muted">${done ? '完了' : log?.status === 'skip' ? 'お休み' : '未完了'}</span></div>`);
@@ -115,7 +115,7 @@ function habitCheck(hb, day, logs) {
 }
 
 // ---------- タスク ----------
-function taskRow(x, t = today()) {
+export function taskRow(x, t = today()) {
   const late = x.due_date && x.due_date < t && x.status !== 'done';
   const rep = parseRepeat(x.repeat);
   const el = h(`<div class="kv" style="align-items:center"><span style="display:flex;gap:10px;align-items:flex-start"><button class="btn btn-sm btn-ghost" data-a="done" aria-label="完了">${x.status === 'done' ? '✅' : '⬜️'}</button>
@@ -169,7 +169,7 @@ const timeOk = (t) => !t || /^([01]\d|2[0-8]):[0-5]\d$/.test(t);
 const toDayTime = (t) => { if (!t) return null; const hh = Number(t.slice(0, 2)); return hh < 5 ? `${String(hh + 24).padStart(2, '0')}${t.slice(2)}` : t; };
 const toInputTime = (t) => { if (!t) return ''; const hh = Number(t.slice(0, 2)); return hh >= 24 ? `${String(hh - 24).padStart(2, '0')}${t.slice(2)}` : t; };
 
-async function taskForm(x) {
+export async function taskForm(x) {
   const t = x || { title: '', priority: 2, due_date: '', due_time: '', memo: '', repeat: null };
   const rep = parseRepeat(t.repeat);
   const body = h(`<div><div class="field"><label>タスク</label><input name="title" value="${esc(t.title)}" maxlength="100"></div>

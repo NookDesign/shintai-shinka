@@ -4,6 +4,7 @@ import { h, esc, today, jpDate, jpDateFull } from '../util.js';
 import { timeHomeData, timeLabel } from './time.js';
 import { moneyHomeData } from './money.js';
 import { yen as yenM } from '../money.js';
+import { getCashflowPlan, planLeft } from '../cashflowPlan.js';
 import { loadBiz, scope, monthSummary as bizMonth, goalFor } from '../bizData.js';
 import { loadLife, goalProgress, milestoneProgress } from '../lifeDesign.js';
 
@@ -54,7 +55,9 @@ export async function overviewCard() {
 
   // ③ お金（今月の収支・資産）
   {
-    if (!money) tile('お金（今月）', '#money', empty('口座・収支の記録がありません。'));
+    const cf = await getCashflowPlan().catch(() => null);
+    const cfLine = cf && (!cf.until || today() <= cf.until) ? `<div class="kv"><span>計画の残額（毎月）</span><span>${yenM(planLeft(cf))}</span></div><div class="small muted">収入${yenM(cf.income)}・支出${yenM(cf.expense)}${cf.until ? `（${Number(cf.until.slice(5, 7))}/${Number(cf.until.slice(8))}まで）` : ''}の計画値</div>` : '';
+    if (!money) tile('お金（今月）', '#money', `<div class="ov-list">${cfLine}</div>${empty('口座・収支の記録がありません。')}`);
     else {
       const m = money.month, a = money.accounts, l = money.loans;
       tile('お金（今月）', '#money', `<div class="ov-list">
@@ -63,6 +66,7 @@ export async function overviewCard() {
         <div class="kv"><span>残ったお金</span><span class="${m.left < 0 ? 'red' : 'green'}">${yenM(m.left)}</span></div>` : '<div class="small muted">今月の収支は未記録です。</div>'}
         <div class="kv"><span>資産の合計</span><span>${a.list.some((x) => x.balance !== null) ? yenM(a.total) : '記録なし'}</span></div>
         ${a.savingsSet ? `<div class="kv"><span>貯金</span><span>${a.savings === null ? '記録なし' : yenM(a.savings)}</span></div>` : ''}
+        ${cfLine}
         ${l.list.length ? `<div class="kv"><span>借入の残り</span><span>${l.list.some((x) => x.balance !== null) ? yenM(l.total) : '記録なし'}${l.pending ? ' <span class="badge badge-todo">内訳待ち</span>' : ''}</span></div>` : ''}
       </div>`);
     }
