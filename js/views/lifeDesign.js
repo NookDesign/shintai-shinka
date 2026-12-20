@@ -1,4 +1,4 @@
-// 人生設計画面（#life）— 人生ビジョン・理念、長期・中期・短期の目標、BIG GOALS、将来の計画
+// 人生設計画面（#life）— 人生ビジョン・理念、長期・中期・短期の目標、ビッグゴール、将来の計画
 // 記録は REBUILD と同じ形で rebuild ストアに保存（js/lifeDesign.js）。デザインはアプリ共通の部品（ネオングラス）を使う。
 import { h, esc, today, jpDateFull, daysBetween, toast, modal, confirmDialog } from '../util.js';
 import { refresh } from '../app.js';
@@ -10,7 +10,7 @@ import {
   ensureWishCats, removeRow, saveRow,
 } from '../lifeDesign.js';
 
-const TABS = [['top', '全体'], ['vision', 'ビジョン・理念'], ['goals', '目標'], ['big', 'BIG GOALS'], ['plan', '将来の計画']];
+const TABS = [['top', '全体'], ['vision', 'ビジョン・理念'], ['goals', '目標'], ['big', 'ビッグゴール'], ['plan', '将来の計画']];
 const HZ = [['long', '長期目標', '3〜5年先に到達したい姿'], ['mid', '中期目標', '1年単位の目標'], ['short', '短期目標', '月・週・毎日の目標']];
 const G_STATUS = { active: '進行中', achieved: '達成', missed: '未達', dropped: '中止' };
 const M_STATUS = { active: '進行中', achieved: '達成', dropped: '中止' };
@@ -91,9 +91,9 @@ function ensureStyle() {
 .ld-w .am.unset { color: var(--muted); font-weight: 600; font-size: 13px; }
 .ld-w .progress { height: 6px; margin-top: 6px; }
 .ld-cat-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; }
-.ld-st-doing { border-color: rgba(156,216,212,.5); color: var(--neon); }
+.ld-st-doing { border-color: rgba(120,189,232,.5); color: var(--neon); }
 .ld-st-todo { color: var(--muted); }
-.ld-st-hold, .ld-st-missed { border-color: rgba(251,191,36,.5); color: var(--warn); }
+.ld-st-hold, .ld-st-missed { border-color: rgba(243,185,95,.5); color: var(--warn); }
 .ld-hero { display: grid; grid-template-columns: minmax(0, 220px) minmax(0, 1fr); gap: 16px; align-items: center; }
 .ld-hero .ph { aspect-ratio: 1 / 1; border-radius: 16px; overflow: hidden; background: var(--glass-deep); border: 1px solid var(--border); display: grid; place-items: center; color: var(--muted); font-size: 13px; text-align: center; padding: 0; cursor: pointer; width: 100%; }
 .ld-hero .ph img { width: 100%; height: 100%; object-fit: cover; display: block; }
@@ -108,7 +108,7 @@ function ensureStyle() {
 .ld-hero.mini .am { font-size: 18px; margin-top: 4px; }
 @container main (max-width: 560px) { .ld-hero.mini { grid-template-columns: 96px minmax(0, 1fr); } }
 .ld-w .thumb { width: 40px; height: 40px; border-radius: 8px; object-fit: cover; flex-shrink: 0; border: 1px solid var(--border); }
-.ld-st-recur { border-color: rgba(156,216,212,.35); color: var(--neon-mid); }
+.ld-st-recur { border-color: rgba(120,189,232,.35); color: var(--neon-mid); }
 `;
   document.head.appendChild(s);
 }
@@ -148,7 +148,7 @@ async function renderTop(c, L) {
   const wt = wishTotals(L.wishes);
   g.appendChild(h(`<div class="card"><h2><span>目標の状況</span><a class="btn btn-sm" href="#life?tab=goals">目標を開く</a></h2>
     <div class="ld-hz">${rows.map(([k, l, s]) => `<a href="#life?tab=goals&h=${k}" style="color:inherit;text-decoration:none"><div class="l">${l}目標</div><div class="v">${s.n}<small>件</small></div><div class="l">${s.n ? `完了 ${s.done}・進行中 ${s.doing}・未着手 ${s.todo}` : '未登録'}</div></a>`).join('')}</div>
-    <div class="kv" style="margin-top:10px"><span>BIG GOALS</span><span>${wt.count ? `完了 ${wt.done} / ${wt.count}件` : '未登録'}</span></div>
+    <div class="kv" style="margin-top:10px"><span>ビッグゴール</span><span>${wt.count ? `完了 ${wt.done} / ${wt.count}件` : '未登録'}</span></div>
     ${wt.count ? `<div class="kv"><span>目標予算の合計（一回の目標）</span><span>${esc(man(wt.target))}</span></div><div class="kv"><span>積み立て済み</span><span>${esc(yen(wt.funded))}${wt.rate != null ? `（${wt.rate}%）` : ''}</span></div>` : ''}</div>`));
 
   // 身体の目標は身体管理で管理（ここでは表示だけ）
@@ -176,7 +176,7 @@ async function renderTop(c, L) {
   const near = [
     ...L.long.filter((m) => m.status === 'active' && m.target_date).map((m) => ({ d: m.target_date, title: m.title, kind: '長期目標', tab: 'goals&h=long' })),
     ...L.goals.filter((x) => x.status === 'active' && !x.recur).map((x) => ({ d: periodEnd(x), title: x.title, kind: horizonOf(x) === 'mid' ? '中期目標' : '短期目標', tab: `goals&h=${horizonOf(x)}` })),
-    ...L.wishes.filter((w) => !['achieved', 'dropped'].includes(w.status) && w.due_date).map((w) => ({ d: w.due_date, title: w.title, kind: 'BIG GOALS', tab: 'big' })),
+    ...L.wishes.filter((w) => !['achieved', 'dropped'].includes(w.status) && w.due_date).map((w) => ({ d: w.due_date, title: w.title, kind: 'ビッグゴール', tab: 'big' })),
   ].filter((x) => x.d && x.d >= t).sort((a, b) => a.d.localeCompare(b.d)).slice(0, 6);
   g.appendChild(h(`<div class="card"><h2><span>期限が近い目標</span></h2>
     ${near.length ? `<div class="list ld-near">${near.map((x) => `<a class="li" href="#life?tab=${x.tab}"><div class="grow"><div class="t">${esc(x.title)}</div><div class="s">${esc(x.kind)}・${esc(jpDateFull(x.d))}まで</div></div><div class="v small">${esc(remain(x.d))}</div></a>`).join('')}</div>`
@@ -268,7 +268,7 @@ function milestoneItem(m, L) {
     <div class="ld-prog"><span>${p.pct != null ? `達成した項目 ${p.met} / ${p.total}${p.auto ? `（自動判定${p.auto}件は未判定）` : ''}` : esc(p.label)}</span><b>${p.pct != null ? `${p.pct}%` : ''}</b></div>${p.pct != null ? bar(p.pct) : ''}
     <div class="ld-conds"></div>
     ${m.note ? `<div class="ld-note-box">${esc(m.note)}</div>` : ''}
-    ${wishes.length ? `<p class="ld-note">関係するBIG GOALS：${wishes.map((w) => esc(w.title)).join('、')}</p>` : ''}
+    ${wishes.length ? `<p class="ld-note">関係するビッグゴール：${wishes.map((w) => esc(w.title)).join('、')}</p>` : ''}
     <div class="ld-acts"><button class="btn btn-sm" data-a="cond">＋項目</button><button class="btn btn-sm" data-a="edit">編集</button><button class="btn btn-sm btn-ghost" data-a="del">削除</button></div></div>`);
   const box = el.querySelector('.ld-conds');
   for (const cd of m.conditions) {
@@ -453,7 +453,7 @@ async function checkinModal(g) {
   } }] });
 }
 
-// ---------------- BIG GOALS ----------------
+// ---------------- ビッグゴール ----------------
 const catLabel = (c) => WISH_CAT_LABEL[c?.name] || c?.name || 'カテゴリーなし';
 function orderedCats(L) {
   const used = new Set(L.wishes.map((w) => w.category_id));
@@ -488,14 +488,14 @@ function featuredCard(w, L, mini = false) {
   card.querySelector('[data-a=alloc]')?.addEventListener('click', () => allocModal(w));
   card.querySelector('[data-a=photo]')?.addEventListener('click', () => pickPhoto(w));
   card.querySelector('[data-a=more]')?.addEventListener('click', () => wishDetail(w, L));
-  if (mini) { const a = h('<a class="btn btn-sm" href="#life?tab=big" style="margin-top:10px">BIG GOALSを開く</a>'); card.appendChild(a); }
+  if (mini) { const a = h('<a class="btn btn-sm" href="#life?tab=big" style="margin-top:10px">ビッグゴールを開く</a>'); card.appendChild(a); }
   return card;
 }
 
 function renderBig(c, L) {
   const t = wishTotals(L.wishes);
   const g = h('<div class="grid g2"></div>');
-  const head = h(`<div class="card full"><h2><span>BIG GOALS<span class="small muted" style="font-weight:400">　人生で実現したいこと</span></span><button class="btn btn-sm btn-primary">＋追加</button></h2>
+  const head = h(`<div class="card full"><h2><span>ビッグゴール<span class="small muted" style="font-weight:400">　人生で実現したいこと</span></span><button class="btn btn-sm btn-primary">＋追加</button></h2>
     <div class="ld-sum">
       <div><div class="l">目標予算の合計（一回の目標）</div><div class="v">${esc(man(t.target))}</div><div class="s">${t.yearly ? `ほかに毎年 ${esc(man(t.yearly))}` : ''}</div></div>
       <div><div class="l">積み立て済み</div><div class="v">${esc(yen(t.funded))}</div><div class="s">${t.rate != null ? `達成率 ${t.rate}%` : '予算が未設定'}</div></div>
@@ -507,7 +507,7 @@ function renderBig(c, L) {
   const top = L.wishes.find((w) => w.featured && w.status !== 'dropped');
   if (top) g.appendChild(featuredCard(top, L));
   g.appendChild(head);
-  if (!L.wishes.length) g.appendChild(h('<div class="card full"><div class="empty">BIG GOALSはまだありません。「＋追加」から登録できます。</div></div>'));
+  if (!L.wishes.length) g.appendChild(h('<div class="card full"><div class="empty">ビッグゴールはまだありません。「＋追加」から登録できます。</div></div>'));
   const cats = orderedCats(L);
   const known = new Set(cats.map((x) => x.id));
   const groups = [...cats.map((cat) => [cat, L.wishes.filter((w) => w.category_id === cat.id)]), [null, L.wishes.filter((w) => !known.has(w.category_id))]].filter(([, ws]) => ws.length);
@@ -553,7 +553,7 @@ async function wishDetail(w, L) {
     ${w.status === 'achieved' ? `<div class="kv"><span>達成した日</span><span>${esc(jpDateFull(w.achieved_on))}</span></div><div class="kv"><span>実際の金額</span><span>${w.actual_amount != null ? esc(yen(w.actual_amount)) : '未記録'}</span></div>` : ''}
     ${sp}
     ${w.memo ? `<div class="ld-note-box">${esc(w.memo)}</div>` : ''}
-    <p class="ld-note">積み立ては、このBIG GOALのために取っておく金額の記録です（口座のお金は動きません）。</p></div>`);
+    <p class="ld-note">積み立ては、このビッグゴールのために取っておく金額の記録です（口座のお金は動きません）。</p></div>`);
   const actions = [{ label: '閉じる', value: false }, { label: '編集', value: 'edit' }, { label: w.imgSrc ? '写真を変更' : '写真', value: 'photo' }];
   if (w.status !== 'achieved') actions.push({ label: '積み立て', value: 'alloc' }, { label: '達成', cls: 'btn-primary', value: 'done' });
   const r = await modal({ title: w.title, body, actions });
@@ -621,9 +621,9 @@ async function editWish(w, L, markDone = false) {
       commitment: must ? 'must' : 'lifetime', status: st, achieved_on: st === 'achieved' ? f('adate') : null, actual_amount: st === 'achieved' && actual != null ? Math.round(actual) : null, memo: f('memo').trim() || null });
     toast('保存しました'); refresh();
   } });
-  const r = await modal({ title: markDone ? '達成を記録' : w ? 'BIG GOALを編集' : 'BIG GOALを追加', body, draftKey: w ? null : 'life-wish-new', actions });
+  const r = await modal({ title: markDone ? '達成を記録' : w ? 'ビッグゴールを編集' : 'ビッグゴールを追加', body, draftKey: w ? null : 'life-wish-new', actions });
   if (r === 'del') {
-    if (await confirmDialog('BIG GOALを削除', `「${w.title}」を一覧から外します（記録は端末に残ります）。`)) { await saveWish({ ...w, archived_at: new Date().toISOString() }); toast('削除しました'); refresh(); }
+    if (await confirmDialog('ビッグゴールを削除', `「${w.title}」を一覧から外します（記録は端末に残ります）。`)) { await saveWish({ ...w, archived_at: new Date().toISOString() }); toast('削除しました'); refresh(); }
   }
 }
 
@@ -632,16 +632,16 @@ function renderPlan(c, L) {
   const items = [
     ...L.long.filter((m) => m.status !== 'dropped').map((m) => ({ d: m.target_date, t: m.title, k: '長期目標', done: m.status === 'achieved', code: m.domain_code })),
     ...L.goals.filter((g) => g.period_type === 'year' && g.status !== 'dropped').map((g) => ({ d: periodEnd(g), t: g.title, k: '中期目標', done: g.status === 'achieved', code: g.domain_code })),
-    ...L.wishes.filter((w) => w.status !== 'dropped' && (w.due_date || w.achieved_on)).map((w) => ({ d: w.status === 'achieved' && w.achieved_on ? w.achieved_on : w.due_date, t: w.title, k: 'BIG GOALS', done: w.status === 'achieved', code: w.domain_code })),
+    ...L.wishes.filter((w) => w.status !== 'dropped' && (w.due_date || w.achieved_on)).map((w) => ({ d: w.status === 'achieved' && w.achieved_on ? w.achieved_on : w.due_date, t: w.title, k: 'ビッグゴール', done: w.status === 'achieved', code: w.domain_code })),
   ].filter((x) => x.d).sort((a, b) => a.d.localeCompare(b.d));
   const noDate = [
     ...L.long.filter((m) => m.status === 'active' && !m.target_date).map((m) => ({ t: m.title, s: `長期目標${m.horizon_note ? `・目安 ${m.horizon_note}` : ''}` })),
-    ...L.wishes.filter((w) => !['dropped', 'achieved'].includes(w.status) && !w.due_date).map((w) => ({ t: w.title, s: `BIG GOALS${w.target_age ? `・${w.target_age}歳まで` : ''}${w.ongoing ? '・継続' : ''}` })),
+    ...L.wishes.filter((w) => !['dropped', 'achieved'].includes(w.status) && !w.due_date).map((w) => ({ t: w.title, s: `ビッグゴール${w.target_age ? `・${w.target_age}歳まで` : ''}${w.ongoing ? '・継続' : ''}` })),
   ];
   const g = h('<div class="grid g2"></div>');
   const byYear = items.reduce((m, x) => ((m[x.d.slice(0, 4)] = m[x.d.slice(0, 4)] || []).push(x), m), {});
   const years = Object.keys(byYear).sort();
-  const tl = h(`<div class="card full ld-tl"><h2><span>年ごとの計画</span></h2>${years.length ? '' : '<div class="empty">期限つきの長期目標・中期目標・BIG GOALS（実行時期）を登録すると、ここに年ごとに並びます。</div>'}</div>`);
+  const tl = h(`<div class="card full ld-tl"><h2><span>年ごとの計画</span></h2>${years.length ? '' : '<div class="empty">期限つきの長期目標・中期目標・ビッグゴール（実行時期）を登録すると、ここに年ごとに並びます。</div>'}</div>`);
   for (const y of years) {
     tl.appendChild(h(`<div style="margin-top:10px"><div class="ld-year">${y}年</div><div class="list">${byYear[y].map((x) => `<div class="li"><div class="grow"><div class="t">${x.done ? '✓ ' : ''}${esc(x.t)}</div><div class="s">${esc(x.k)}・${esc(jpDateFull(x.d))}${x.done ? '・達成' : ''}</div></div>${dBadge(x.code)}</div>`).join('')}</div></div>`));
   }
@@ -656,7 +656,7 @@ function eventsCard(L) {
   const all = L.events; // 新しい順
   let shown = 30;
   const card = h(`<div class="card full"><h2><span>年表（これまでの出来事）</span><button class="btn btn-sm" data-a="add">＋ 出来事</button></h2><div class="ev-body"></div>
-    <p class="ld-note">人生の大切な出来事を日付つきで残せます。BIG GOALSの達成から作られた出来事は、カテゴリーを変えられません。</p></div>`);
+    <p class="ld-note">人生の大切な出来事を日付つきで残せます。ビッグゴールの達成から作られた出来事は、カテゴリーを変えられません。</p></div>`);
   card.querySelector('[data-a=add]').onclick = () => editEvent(null, L);
   const body = card.querySelector('.ev-body');
   const draw = () => {

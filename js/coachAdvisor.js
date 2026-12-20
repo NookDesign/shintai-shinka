@@ -1,7 +1,7 @@
 // 専属トレーナーの総合分析（v0.8.0）— 記録から「足りないこと・改善すべきこと」を先回りで見つける
 // ・ルールベース（AIなし）。判定に使うのはアプリに保存された記録だけ。記録がない項目は「データなし」と返し、断定しない。
 // ・推定値（ご飯・プロテイン・時間の見積り）は「推定」と明記する。
-// ・本人方針：RIR1〜2（2026-12-15）／週4回 土LOWER・日UPPER・火PUSH・水PULL、脚は週1回／目標日に合わせた増量／睡眠を削らない／休んだ分を翌日に詰め込まない。
+// ・本人方針：余力1〜2回（2026-12-15）／週4回 土 下半身・日 上半身・火 押す日・水 引く日、脚は週1回／目標日に合わせた増量／睡眠を削らない／休んだ分を翌日に詰め込まない。
 import { addDays, weekStart, jpDate, avg } from './util.js';
 import { lastRecord, suggestNext } from './data.js';
 import { setsByPart, plannedSetsByPart, planDay, isTrainingDay, menuChoices, DOW_JP, WEEK_ORDER, dowOf, itemName, REST_TEXT, plannedMinutes } from './plan.js';
@@ -153,7 +153,7 @@ export async function ansOverall(d, { focus = null, lead = null } = {}) {
   }
   const next = [];
   const sch = daySchedule(g.life, d.plan, d.t);
-  if (sch.train && !d.started) next.push(`今日の「${sch.pd.title}」をやる（RIR1〜2・フォームが崩れたら終了）`);
+  if (sch.train && !d.started) next.push(`今日の「${sch.pd.title}」をやる（あと1〜2回残す・フォームが崩れたら終了）`);
   else if (!sch.train) next.push(`今日の筋トレは${sch.trainWhy || '休養'}。休んだ分は詰め込まない`);
   if (probs[0]) next.push(probs[0].action.split('。')[0]);
   if (nodata[0]) next.push(nodata[0].action.split('。')[0]);
@@ -182,7 +182,7 @@ export function ansPart(d, label, g) {
   let lr = '';
   if (label === '腕') { const m = ctx.measurements.filter((x) => x.armL != null && x.armR != null).pop(); if (m) lr = Math.abs(m.armL - m.armR) >= 1 ? `\n・左右差 ${Math.abs(m.armL - m.armR).toFixed(1)}cm。細い方から始め、回数を太い方に合わせる（ダンベル種目で）。` : '\n・左右差は1cm未満。問題なし。'; }
   out.push(B(`【成長の確認】2週間に1回、同じ条件で測る＋写真。\n${ms.map((x) => '・' + x).join('\n')}${lr}`, { href: '#body', label: '身体測定へ' }));
-  out.push(B('【注意】フォームが崩れた回は数えない。関節が痛む種目は中止。あと1〜2回できる所（RIR1〜2）で止める。'));
+  out.push(B('【注意】フォームが崩れた回は数えない。関節が痛む種目は中止。あと1〜2回できる所（余力1〜2回）で止める。'));
   return out;
 }
 
@@ -262,7 +262,7 @@ export function ansShort(d, minutes = null) {
   const sets = doIt.reduce((a, x) => a + x.n, 0), plannedSets = left.reduce((a, i) => a + i.left, 0);
   const out = [B(`【結論】${budget}分ならこれをやる（推定 約${Math.round(used)}分${warm ? `＋ウォームアップ${warm}分` : ''}、計画の${plannedSets}セット中${sets}セット）。\n${doIt.map((x) => `・${itemName(x.i, d.ctx.exMap)} ${x.n}セット×${x.i.repLo}〜${x.i.repHi}回（${REST_TEXT[x.i.rest] || ''}）${x.i.sug ? `\n　→ ${x.i.sug.text}` : x.i.startWeight ? `\n　→ 初回は${x.i.startWeight}kgから` : ''}`).join('\n')}`, { href: `#training?new=1&plan=1&menu=${d.menuDow ?? dowOf(d.t)}`, label: 'このメニューで記録する' })];
   if (cut.length) out.push(B(`【今日は削る】\n${cut.map((x) => `・${itemName(x.i, d.ctx.exMap)}：${x.n ? `${x.i.left - x.n}セット減らす` : 'やらない'}`).join('\n')}\n削った分は翌日に詰め込まない。次の同じメニューの日に戻せばいい。`));
-  out.push(B('【守ること】削るのはセット数と補助種目だけ。ウォームアップ・休憩・フォームは削らない（休憩を削ると回数が落ちて、結局記録が伸びない）。強度は計画どおり、あと1〜2回できる所（RIR1〜2）まで。記録は短縮した内容のまま正直に残せ。'));
+  out.push(B('【守ること】削るのはセット数と補助種目だけ。ウォームアップ・休憩・フォームは削らない（休憩を削ると回数が落ちて、結局記録が伸びない）。強度は計画どおり、あと1〜2回できる所（余力1〜2回）まで。記録は短縮した内容のまま正直に残せ。'));
   return out;
 }
 
@@ -310,7 +310,7 @@ export async function ansNextWeek(d) {
   const items = g.findings.filter((x) => x.level === 'high' || x.level === 'mid').slice(0, 3);
   if (items.length) out.push(B(`【来週の重点】\n${items.map((x) => `・${x.title} → ${x.action}`).join('\n')}`));
   if (g.stalls.length) out.push(B(`【種目】伸びていない：${g.stalls.join('、')}。フォームと休憩を見直し、同じ重量で回数から伸ばす。メニューは変えない（4〜6週の評価で判断）。`));
-  out.push(B('【変えないこと】曜日の割り当て（土・日・火・水）・脚は週1回・RIR1〜2（フォームが崩れたら終了）・休んだ分を詰め込まない。'));
+  out.push(B('【変えないこと】曜日の割り当て（土・日・火・水）・脚は週1回・余力1〜2回（フォームが崩れたら終了）・休んだ分を詰め込まない。'));
   return out;
 }
 

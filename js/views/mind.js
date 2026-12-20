@@ -12,12 +12,12 @@ const TABS = [['summary', '概要'], ['review', '振り返り'], ['learn', '学�
 
 // REBUILD の初期の分野（domains 表を取り込んでいればそちらを使う）
 const DEFAULT_DOMAINS = [
-  { code: 'BODY', name: '身体', color: '#9cd8d4', sort: 1 }, { code: 'BUSINESS', name: '事業', color: '#84c0bc', sort: 2 },
-  { code: 'LIFE', name: '人生', color: '#ffffff', sort: 3 }, { code: 'MIND', name: '精神', color: '#90c4c4', sort: 4 },
-  { code: 'MONEY', name: 'お金', color: '#449490', sort: 5 }, { code: 'TIME', name: '時間', color: '#5c8484', sort: 6 },
+  { code: 'BODY', name: '身体', color: '#78BDE8', sort: 1 }, { code: 'BUSINESS', name: '事業', color: '#62A8DC', sort: 2 },
+  { code: 'LIFE', name: '人生', color: '#ffffff', sort: 3 }, { code: 'MIND', name: '精神', color: '#A6B3C5', sort: 4 },
+  { code: 'MONEY', name: 'お金', color: '#4B8FC4', sort: 5 }, { code: 'TIME', name: '時間', color: '#5F7590', sort: 6 },
 ];
 // 表示色はアプリの配色（ネオングラス）に統一。取り込んだ分野の色データは変更しない
-const domColor = (d) => (DEFAULT_DOMAINS.find((x) => x.code === d.code) || { color: '#90c4c4' }).color;
+const domColor = (d) => (DEFAULT_DOMAINS.find((x) => x.code === d.code) || { color: '#A6B3C5' }).color;
 const KIND = { book: '本', video: '動画', article: '記事', seminar: 'セミナー', other: 'その他' };
 const PERIOD = { day: '日', week: '週', month: '月' };
 const REVIEW_FIELDS = [['did', 'やったこと・業務'], ['results', '振り返り・成果'], ['issues', '課題・反省'], ['improvements', '改善点'], ['next_goals', '次の目標']];
@@ -31,22 +31,22 @@ function ensureStyle() {
   s.textContent = `
   .mind-txt { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; line-height: 1.6; }
   .mind-sec { margin-top: 8px; } .mind-sec b { display: block; font-size: 12px; color: var(--muted); font-weight: 600; margin-bottom: 2px; }
-  .mind-item { padding: 12px 0; border-bottom: 1px solid rgba(156,216,212,0.15); } .mind-item:last-child { border-bottom: 0; }
+  .mind-item { padding: 12px 0; border-bottom: 1px solid rgba(120,189,232,0.15); } .mind-item:last-child { border-bottom: 0; }
   .mind-item .hd { display: flex; align-items: flex-start; gap: 8px; } .mind-item .hd .grow { flex: 1; min-width: 0; }
   .mind-item .hd .t { font-weight: 700; overflow-wrap: anywhere; } .mind-item .hd .s { color: var(--muted); font-size: 13px; }
   .mind-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; vertical-align: 1px; }
   .mind-scores { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
   a.btn { text-decoration: none; }
-  .mind-scores > span { font-size: 12px; border: 1px solid var(--border); border-radius: 99px; padding: 3px 9px; background: #08181c; }
+  .mind-scores > span { font-size: 12px; border: 1px solid var(--border); border-radius: 99px; padding: 3px 9px; background: #0B1220; }
   .mind-raw summary { cursor: pointer; font-size: 13px; color: var(--muted); padding: 6px 0; }
   .mind-score-row { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; } .mind-score-row .lbl { flex: 0 0 52px; font-size: 13px; }
   .mind-score-row .seg { flex: 1; display: grid; grid-template-columns: repeat(6, 1fr); }
   .mind-score-row .seg button { padding: 7px 0; }
   .field textarea { min-height: 76px; resize: vertical; line-height: 1.5; }
   .mind-habit .wk { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; margin-top: 8px; }
-  .mind-habit .wk i { display: block; height: 26px; border-radius: 7px; background: #08181c; border: 1px solid var(--border); font-style: normal; font-size: 11px; text-align: center; line-height: 24px; color: var(--muted); }
-  .mind-habit .wk i.done { background: rgba(156,216,212,.22); border-color: rgba(156,216,212,.6); color: var(--green); }
-  .mind-habit .wk i.skip { background: rgba(144,196,196,.12); }
+  .mind-habit .wk i { display: block; height: 26px; border-radius: 7px; background: #0B1220; border: 1px solid var(--border); font-style: normal; font-size: 11px; text-align: center; line-height: 24px; color: var(--muted); }
+  .mind-habit .wk i.done { background: rgba(120,189,232,.22); border-color: rgba(120,189,232,.6); color: var(--green); }
+  .mind-habit .wk i.skip { background: rgba(166,179,197,.12); }
   .mind-habit .wk i.off { opacity: .35; }
   `;
   document.head.appendChild(s);
@@ -338,7 +338,7 @@ function selfTab(c, d, re) {
   const head = h(`<div class="row" style="margin-bottom:14px"><button class="btn btn-primary">＋ 自己分析を書く</button></div>`);
   head.querySelector('button').onclick = async () => { if (await selfForm()) re(); };
   c.appendChild(head);
-  c.appendChild(h('<p class="small muted" style="margin:-4px 0 12px">自分の強み・弱み・価値観などを言葉にして残します。考えが変わったら書き直してOK（書いた日付が残ります）。</p>'));
+  c.appendChild(h('<p class="small muted" style="margin:-4px 0 12px">自分の強み・弱み・価値観などを言葉にして残します。考えが変わったら書き直して大丈夫（書いた日付が残ります）。</p>'));
   const g = h('<div class="grid g2"></div>');
   for (const [k, l] of SELF_THEMES) {
     const xs = d.selfs.filter((x) => x.theme === k);

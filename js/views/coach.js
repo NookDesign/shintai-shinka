@@ -50,7 +50,7 @@ export async function renderCoach(c, params = {}) {
 function trainingCoach(ctx, t) {
   const dates = ctx.sessions.map((s) => s.date).filter((d) => d <= t).sort();
   const lastDate = dates[dates.length - 1] || null;
-  const card = h(`<div class="card trainer section-gap"><div class="who">TRAINER ／ 筋トレ指導</div><div class="tc-body"></div></div>`);
+  const card = h(`<div class="card trainer section-gap"><div class="who">トレーナー ／ 筋トレ指導</div><div class="tc-body"></div></div>`);
   const body = card.querySelector('.tc-body');
   if (!lastDate) { body.innerHTML = '<p class="muted">筋トレの記録がまだありません。最初の1回を記録すると、前回比較・次回の目安・部位の回復状況をここに出します。</p><a class="btn btn-sm btn-primary" href="#training?new=1">＋ トレーニングを記録</a>'; return card; }
   const tr = trainingOfDay(ctx, lastDate, settingsFor(ctx, lastDate));
@@ -61,7 +61,7 @@ function trainingCoach(ctx, t) {
     const sess = (ctx.sessionsBy[lastDate] || []).flatMap((s) => s.entries || []).find((x) => x.exerciseId === e.exerciseId);
     const rpes = (sess?.sets || []).map(setRpe).filter((x) => x != null);
     return `<div class="tc-row"><div class="row" style="justify-content:space-between;gap:6px"><b>${esc(e.name)}</b><span class="badge ${cls}">${lbl}${e.stall ? '・停滞' : ''}</span></div>
-      <div class="small">今回 ${e.cur.topW ? e.cur.topW + 'kg' : '自重'} 合計${e.cur.reps}回${rpes.length ? `・RPE最大${Math.max(...rpes)}` : ''}${e.prev ? `<span class="muted">／前回 ${e.prev.topW ? e.prev.topW + 'kg' : '自重'} 合計${e.prev.reps}回（${jpDate(e.prev.date)}）</span>` : ''}</div>
+      <div class="small">今回 ${e.cur.topW ? e.cur.topW + 'kg' : '自重'} 合計${e.cur.reps}回${rpes.length ? `・きつさ最大${Math.max(...rpes)}` : ''}${e.prev ? `<span class="muted">／前回 ${e.prev.topW ? e.prev.topW + 'kg' : '自重'} 合計${e.prev.reps}回（${jpDate(e.prev.date)}）</span>` : ''}</div>
       ${sug ? `<div class="small">次回の目安 <span class="badge badge-pred">提案</span> <span class="blue">${esc(sug.text)}</span></div>` : ''}</div>`;
   }).join('');
   // 部位ごとの回復状況（最後に鍛えた日・今日の筋肉痛）

@@ -223,7 +223,7 @@ function ansMore(d) {
 
 function ansRecommend(d) {
   const ts = trainingStatus(d);
-  if (ts.state === 'todo' || ts.state === 'partial') return [ts.out[0], B(`これをやれ：\n${leftList(ts.left)}`), B('RIR1〜2（あと1〜2回できる所）で止める。フォームが崩れたらそのセットは終了。ベンチはセーフティを必ず使え。')];
+  if (ts.state === 'todo' || ts.state === 'partial') return [ts.out[0], B(`これをやれ：\n${leftList(ts.left)}`), B('あと1〜2回できる所で止める。フォームが崩れたらそのセットは終了。ベンチはセーフティを必ず使え。')];
   const out = [B(ts.state === 'done' ? '今日のトレーニングは終わっている。おすすめは「食う・寝る・記録する」の3つだ。' : ts.state === 'stop' ? '体調を戻すことが最優先。食べられる物を食べて、早く寝ろ。' : '今日は休息日。おすすめは「食う・寝る・記録する」の3つだ。')];
   out.push(...nutritionStatus(d));
   if (ts.state === 'rest') out.push(B('時間があるなら、散歩や軽いストレッチ程度はいい。筋トレの追加はしない。'));
@@ -359,7 +359,7 @@ export function cheer(d, kind = '', { resting = false } = {}) {
   if (allDone) lines.push(seedPick(['今日のメニューをやり切った。この1日が積み上がって身体が変わる。よくやった。', '完遂だ。やると決めたことをやった。それが一番強い。', 'メニュー完了。昨日の自分より確実に前にいる。'], seed));
   else if (d.started && d.trainingDay && !resting) lines.push(seedPick(['もう始めている。ここで止めるな。最後のセットが一番効く。', 'ここまでは合格だ。残りをやり切れば今日は勝ちだ。', '始めた時点で半分勝っている。あと少し、押し切れ。'], seed));
   if (gain != null && gain >= 0.5) lines.push(`開始から${gain >= 0 ? '+' : ''}${gain.toFixed(1)}kg。数字は確実に動いている。続けている証拠だ。`);
-  if (!lines.length) lines.push(seedPick(['70kgは遠くない。今日の1食、1セットが全部そこにつながっている。', 'できる。そのために記録している。やることをやれば身体は必ず応える。', '言い訳より行動。それができる人間だから、ここで聞いている。', 'NO PRESSURE, NO DIAMOND. 圧に耐えた分だけ身体は変わる。'], seed));
+  if (!lines.length) lines.push(seedPick(['70kgは遠くない。今日の1食、1セットが全部そこにつながっている。', 'できる。そのために記録している。やることをやれば身体は必ず応える。', '言い訳より行動。それができる人間だから、ここで聞いている。', '圧がなければ、ダイヤは生まれない。圧に耐えた分だけ身体は変わる。'], seed));
   return B(`💎 ${lines.slice(0, 2).join('\n')}`);
 }
 
@@ -440,7 +440,7 @@ async function route(text) {
   const part = partOf(n);
   if (part && /(大きく|太く|厚く|広く|でかく|成長|伸ばし|足りて|弱い|左右差|おすすめの種目|鍛え方)/.test(n) && !/今日/.test(n)) { const d = await loadChatData(); return adv.ansPart(d, part, await adv.diagnose(d)); }
   if (part && /(今日|鍛えたい|やりたい|の日|トレしたい|したい)/.test(n) && !/(痛|筋肉痛)/.test(n)) return adv.ansTrainPart(await loadChatData(), part);
-  if (/(脚|スクワット|レッグ|下半身|足トレ)/.test(n) && !/(痛|つる)/.test(n)) { const lp = (await getPlan()).days[6]; const menu = isTrainingDay(lp || {}) ? lp.items.map((i) => `${i.name}${i.sets}`).join('・') + 'セット' : '未設定'; return [B('【結論】脚は週1回、土曜の LOWER でやる（本人の最終指示書）。'), B(`【メニュー】${menu}。`, { href: '#training?view=plan', label: '週間メニュー' }), B('【理由】上半身を優先しつつ、全身のバランスを保つため。脚を増やすかは本人が決める。4〜6週ごとの評価で見直す。')]; }
+  if (/(脚|スクワット|レッグ|下半身|足トレ)/.test(n) && !/(痛|つる)/.test(n)) { const lp = (await getPlan()).days[6]; const menu = isTrainingDay(lp || {}) ? lp.items.map((i) => `${i.name}${i.sets}`).join('・') + 'セット' : '未設定'; return [B('【結論】脚は週1回、土曜の下半身の日 でやる（本人の最終指示書）。'), B(`【メニュー】${menu}。`, { href: '#training?view=plan', label: '週間メニュー' }), B('【理由】上半身を優先しつつ、全身のバランスを保つため。脚を増やすかは本人が決める。4〜6週ごとの評価で見直す。')]; }
   if (/(前回と比較|前回より|前回と比べ|成長を教えて|成長して|伸びてる|伸びている|どの部位が|回数が減|重量が下が|落ちた)/.test(n)) return adv.ansGrowth(await loadChatData(), { worried: /(減|下が|落ち|問題)/.test(n) });
   if (/(タンパク|たんぱく|カロリー|食事|ご飯).*(足り|十分|大丈夫|どう)/.test(n) && !/(必要|何g|どのくらい|いつ)/.test(n)) { const d = await loadChatData(); const g = await adv.diagnose(d); const f = g.findings.filter((x) => x.area === '食事'); return [...nutritionStatus(d), ...(f.length ? [B(`【直近7日】\n${f.map((x) => `・${x.title}：${x.fact}\n　→ ${x.action}`).join('\n')}`)] : g.nt.complete.length ? [B(`【直近7日】記録完了${g.nt.complete.length}日の平均 ${Math.round(g.nt.kcal || 0)}kcal・P${Math.round(g.nt.p || 0)}g。目標に届いている。`)] : [])]; }
   if (/(来週|調整して|メニューを見直|メニューで改善)/.test(n)) return adv.ansNextWeek(await loadChatData());
@@ -473,7 +473,7 @@ function ansFocus(d) {
   const p = d.adv.plan;
   const tips = { 胸: '肩甲骨を寄せて下げ、胸で受ける。', 肩: '反動を使わない。肩をすくめない。', 背中: '腕ではなく肘で引く。胸を張る。', 二頭筋: '肘を固定。下ろす時もゆっくり。', 三頭筋: '肘を脇に固定して伸ばし切る。' };
   const parts = [...new Set((p.items || []).map((i) => d.ctx.exMap[i.exerciseId]?.part || i.part))];
-  return [B(`【結論】今日の「${p.title}」で意識すること\n${parts.map((x) => `・${x}：${tips[x] || 'フォームを崩さない。'}`).join('\n')}\n・RIR1〜2（あと1〜2回できる所）で止める。フォームが崩れたらそのセットは終了\n・休憩はプレス・ロー系2〜3分、単関節60〜120秒`), B('【前回の記録から】' + d.items.slice(0, 3).map((i) => `\n・${i.name}：${i.sug ? i.sug.text : '前回の記録なし'}`).join(''))];
+  return [B(`【結論】今日の「${p.title}」で意識すること\n${parts.map((x) => `・${x}：${tips[x] || 'フォームを崩さない。'}`).join('\n')}\n・あと1〜2回できる所で止める。フォームが崩れたらそのセットは終了\n・休憩はプレス・ロー系2〜3分、単関節60〜120秒`), B('【前回の記録から】' + d.items.slice(0, 3).map((i) => `\n・${i.name}：${i.sug ? i.sug.text : '前回の記録なし'}`).join(''))];
 }
 
 // fallback：質問の意図が読めない「報告だけ」の発言で、登録した記録の種類（weight/meal/recovery/training）に応じて答える

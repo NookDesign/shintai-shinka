@@ -29,7 +29,7 @@ export async function renderRecovery(c, params = {}) {
   const sore = todayRec && todayRec.soreness >= 4 ? todayRec.soreParts || [] : [];
   const avoid = [...new Set([...(todayRec?.painParts || []), ...sore, ...recent])];
   const okParts = BODY_PARTS.filter((p) => p !== '全身' && !avoid.includes(p));
-  grid.appendChild(h(`<div class="card trainer"><div class="who">TRAINER ／ 今日のトレーニング調整</div>
+  grid.appendChild(h(`<div class="card trainer"><div class="who">トレーナー ／ 今日のトレーニング調整</div>
     ${!todayRec ? '<p class="muted">今日の睡眠・体調が未記録です。記録すると、疲労や痛みに合わせた調整を提案します。</p>' : ''}
     ${rules.length ? rules.map((r) => `<p>⚠ ${esc(r.text)}</p>`).join('') : todayRec ? '<p>安全ルールに当たる記録はありません。予定どおり、フォームを保てる範囲で限界近くまでやろう。</p>' : ''}
     ${recent.length ? `<p class="small">48時間以内に鍛えた部位：${recent.map(esc).join('・')}（回復不足の可能性。目安は推測値）</p>` : ''}

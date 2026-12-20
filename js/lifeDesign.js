@@ -3,17 +3,17 @@
 //   人生ビジョン・理念・行動ルール … settings 表（key: life.vision / life.values / life.rules、value は {"text": …} のJSON文字列）
 //   長期目標 … milestones（＋達成条件 milestone_conditions）
 //   中期目標 … goals（period_type = 'year'）／短期目標 … goals（period_type = 'month' / 'week'）＋進捗 goal_checkins
-//   BIG GOALS … wishes（REBUILDの「やりたいこと」。資金の割り当ては wish_allocations を読むだけ）
+//   ビッグゴール … wishes（REBUILDの「やりたいこと」。資金の割り当ては wish_allocations を読むだけ）
 // 削除は REBUILD と同じく、削除日時（deleted_at / archived_at）を入れて非表示にする（記録そのものは残す）。
 import * as rb from './rebuild.js';
 import { weekStart, today } from './util.js';
 import { seedLifePlan } from './lifeSeed.js';
 
 export const DOMAINS = [
-  ['LIFE', '人生', '#ffffff'], ['BODY', '身体', '#9cd8d4'], ['BUSINESS', '事業', '#84c0bc'],
-  ['MONEY', 'お金', '#449490'], ['MIND', '思考・自己成長', '#90c4c4'], ['TIME', '時間', '#5c8484'],
+  ['LIFE', '人生', '#ffffff'], ['BODY', '身体', '#78BDE8'], ['BUSINESS', '事業', '#62A8DC'],
+  ['MONEY', 'お金', '#4B8FC4'], ['MIND', '思考・自己成長', '#A6B3C5'], ['TIME', '時間', '#5F7590'],
 ];
-export const domainOf = (code) => DOMAINS.find((d) => d[0] === code) || [code || '—', code || '—', '#90c4c4'];
+export const domainOf = (code) => DOMAINS.find((d) => d[0] === code) || [code || '—', code || '—', '#A6B3C5'];
 
 export const LIFE_TEXTS = [
   ['life.vision', '人生ビジョン', 'どんな人生を送りたいか。5年後・10年後に、どこで・誰と・何をしているか。'],
@@ -174,7 +174,7 @@ export function stateOfWish(w) {
 }
 export const STATE_LABEL = { done: '完了', doing: '進行中', todo: '未着手', hold: '保留', dropped: '中止', missed: '未達', recur: '継続' };
 
-// BIG GOALS の集計。目標予算は「一回の目標」と「毎年の予算」を分けて合計する。
+// ビッグゴール の集計。目標予算は「一回の目標」と「毎年の予算」を分けて合計する。
 // 他の目標の予算に含める設定（included_in）がある目標と、やめた目標は合計に入れない（二重計上しない）。
 export function wishTotals(list) {
   const act = list.filter((w) => w.status !== 'dropped');

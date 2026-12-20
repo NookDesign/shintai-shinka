@@ -1,10 +1,10 @@
-// 人生再構築（旧 身体進化）— アプリ本体（ルーター・シェル）
+// 自己投資（旧 人生再構築・身体進化）— アプリ本体（ルーター・シェル）
 import { openDB, requestPersist } from './db.js';
 import { initDefaults, seedPhotos, migrateShoulderWidth } from './data.js';
 import { getPlan } from './plan.js';
 import { h, esc } from './util.js';
 
-export const APP_VERSION = '0.12.3';
+export const APP_VERSION = '0.13.0';
 
 // 左メニューは8項目（ホーム・身体管理・事業管理・人生設計・思考・自己成長・お金・資産管理・時間管理・設定）。
 // 身体管理（group: 'body'）の画面は、身体管理を開いている間だけ左メニューに小項目として表示する。
@@ -87,7 +87,7 @@ async function render() {
   tabbar.querySelectorAll('a').forEach((a) => a.classList.toggle('active', a.dataset.tab === tab));
   document.body.classList.remove('rm-theme');
   document.getElementById('topTitle').textContent = r.label;
-  document.title = `${r.label}｜人生再構築`;
+  document.title = `${r.label}｜自己投資`;
   document.body.classList.remove('menu-open');
   const token = ++renderToken;
   const container = document.createElement('div');

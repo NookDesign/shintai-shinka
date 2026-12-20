@@ -115,7 +115,7 @@ export function daySchedule(d, plan, date) {
     blocks.push({ t: L.workStart, e: L.workEnd, label: '本業（休憩は食事と休息）', kind: 'work' });
     blocks.push({ t: L.workEnd, e: bed || L.bedTo, label: '事業作業・翌日の準備', kind: 'biz', min: null });
   } else {
-    blocks.push({ t: fromMin(cur), label: `事業作業（目標 ${hm(bizTarget)}・好きな時間に分けてOK）`, kind: 'biz' });
+    blocks.push({ t: fromMin(cur), label: `事業作業（目標 ${hm(bizTarget)}・好きな時間に分けて良い）`, kind: 'biz' });
   }
   for (const m of mts) blocks.push({ t: m.start || '', e: m.end || '', label: `面談：${m.with || ''}${m.title ? `（${m.title}）` : ''}`, kind: 'meet', id: m.id });
   blocks.push({ t: bed || (train || work ? L.bedTo : `${L.bedFrom}〜${L.bedTo}`), label: bed ? '就寝予定' : '就寝目安', kind: 'bed' });
