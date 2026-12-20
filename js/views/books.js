@@ -264,10 +264,19 @@ async function renderReader(c, id) {
     <div class="row" style="margin-top:12px;align-items:center"><div class="seg" data-k="st">${Object.entries(STATUS).map(([k, l]) => `<button data-st="${k}" class="${book.status === k ? 'active' : ''}">${l}</button>`).join('')}</div>
     <select class="inp" data-k="genre" style="flex:1 1 140px;height:40px;padding:4px 10px">${GENRES.map((g) => `<option ${g === book.genre ? 'selected' : ''}>${esc(g)}</option>`).join('')}</select></div>
     <div class="row" style="margin-top:10px"><button class="btn btn-sm" data-a="mark">🔖 しおりを挟む</button><button class="btn btn-sm" data-a="note">✎ メモを書く</button><button class="btn btn-sm" data-a="edit">書名・著者を編集</button><button class="btn btn-sm btn-danger" data-a="del">削除</button>
-    ${book.audible_url ? `<a class="btn btn-sm" href="${esc(book.audible_url)}">Audibleで開く</a>` : ''}</div>
+    ${book.source === 'audible' || book.asin ? '<span data-k="aud"></span>' : ''}</div>
     <details class="bk-det" data-k="marks"><summary></summary><div></div></details>
     <details class="bk-det" data-k="notes"><summary></summary><div></div></details></div>`);
   c.appendChild(top);
+  // Audible 作品：Audible タブと同じ開き方で、聴いた時間の計測を始めてから開く（js/audible.js）
+  const audSlot = top.querySelector('[data-k=aud]');
+  if (audSlot) {
+    const au = await import('../audible.js');
+    const pf = await au.prefs();
+    const a = h(`<a class="btn btn-sm btn-primary" href="${esc(au.launchUrl(book, pf.launch))}" target="_blank" rel="noopener">▶ Audibleで聴く（時間を計測）</a>`);
+    a.onclick = (e) => { if (!au.startTimer(book)) { e.preventDefault(); au.finishDialog(); } };
+    audSlot.replaceWith(a);
+  }
   const persist = async (patch) => { book = await saveBook({ ...(await getBook(id)), ...patch }); return book; };
   top.querySelectorAll('[data-st]').forEach((b) => { b.onclick = async () => {
     const st = b.dataset.st; top.querySelectorAll('[data-st]').forEach((x) => x.classList.toggle('active', x === b));
@@ -289,7 +298,7 @@ async function renderReader(c, id) {
   };
 
   if (!file) {
-    c.appendChild(h(`<div class="card section-gap"><p class="muted" style="margin:0">${book.source === 'audible' ? 'Audible の作品です。聴くときは「Audibleで開く」を押してください。' : 'この本の本文ファイルがこの端末にありません（別の端末で登録したか、バックアップから戻した本です）。同じファイルをもう一度「＋ 本を追加」で選ぶと本文が戻ります。'}</p></div>`));
+    c.appendChild(h(`<div class="card section-gap"><p class="muted" style="margin:0">${book.source === 'audible' ? 'Audible の作品です。「Audibleで聴く」を押すと聴いた時間の計測が始まり、戻ってきたときに記録できます。' : 'この本の本文ファイルがこの端末にありません（別の端末で登録したか、バックアップから戻した本です）。同じファイルをもう一度「＋ 本を追加」で選ぶと本文が戻ります。'}</p></div>`));
     drawMarks(); return;
   }
 
