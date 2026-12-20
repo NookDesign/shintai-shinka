@@ -134,4 +134,4 @@ export async function removeRow(table, row, { hard = false } = {}) {
   return null;
 }
 // deleted_at 列を持つ表（REBUILD のデータベース定義より。新しく作る表もここに追加する）
-const HAS_DELETED_AT = new Set(['learning_logs', 'reviews', 'loan_payments', 'loan_draws', 'fund_transfers', 'report_facts', 'money_tx', 'biz_tx', 'biz_items', 'tasks', 'events', 'goals', 'time_logs', 'focus_sessions', 'body_logs', 'workout_sets', 'body_photos', 'meeting_notes', 'self_analysis', 'growth_issues']);
+const HAS_DELETED_AT = new Set(['books', 'learning_logs', 'reviews', 'loan_payments', 'loan_draws', 'fund_transfers', 'report_facts', 'money_tx', 'biz_tx', 'biz_items', 'tasks', 'events', 'goals', 'time_logs', 'focus_sessions', 'body_logs', 'workout_sets', 'body_photos', 'meeting_notes', 'self_analysis', 'growth_issues']);
