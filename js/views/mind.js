@@ -8,7 +8,7 @@ import { rows, saveRow, removeRow } from '../rebuild.js';
 import { h, esc, today, jpDate, jpDateFull, addDays, weekStart, parseDate, fmtDate, modal, toast, confirmDialog } from '../util.js';
 import { barChart, lineChart } from '../charts.js';
 
-const TABS = [['summary', '概要'], ['review', '振り返り'], ['learn', '学び・読書'], ['meeting', '面談の気づき'], ['self', '自己分析'], ['issue', '課題と改善'], ['habit', '習慣']];
+const TABS = [['summary', '概要'], ['review', '振り返り'], ['learn', '学び・読書'], ['meeting', '面談の気づき'], ['self', '自己分析'], ['issue', '課題と改善'], ['habit', '習慣'], ['audible', 'Audible']];
 
 // REBUILD の初期の分野（domains 表を取り込んでいればそちらを使う）
 const DEFAULT_DOMAINS = [
@@ -78,7 +78,7 @@ export async function loadAll() {
 const domName = (doms, code) => (doms.find((d) => d.code === code) || {}).name || code || '';
 const domDot = (doms, code) => { const d = doms.find((x) => x.code === code); return d ? `<span class="mind-dot" style="background:${domColor(d)}"></span>${esc(d.name)}` : ''; };
 const periodLabel = (r) => r.period_type === 'week' ? `${jpDate(r.period_start)}〜の週` : r.period_type === 'month' ? `${parseDate(r.period_start).getFullYear()}年${parseDate(r.period_start).getMonth() + 1}月` : jpDate(r.period_start);
-const sourceLabel = (s) => (s === 'report' ? '日報から' : s === 'import' || s === 'json' ? '取り込み' : '');
+const sourceLabel = (s) => (s === 'report' ? '日報から' : s === 'import' || s === 'json' ? '取り込み' : s === 'audible' ? 'Audible（推定を含む）' : '');
 const minutesLabel = (m) => (m >= 60 ? `${Math.floor(m / 60)}時間${m % 60 ? (m % 60) + '分' : ''}` : `${m}分`);
 const txt = (s) => `<div class="mind-txt">${esc(s)}</div>`;
 
@@ -96,8 +96,9 @@ export async function renderMind(c, params = {}) {
 }
 async function drawTab(body, tab, params = {}) {
   body.innerHTML = '';
-  const d = await loadAll();
   const re = () => drawTab(body, tab, params);
+  if (tab === 'audible') return (await import('./audible.js')).renderAudibleTab(body, re);
+  const d = await loadAll();
   ({ summary: summaryTab, review: reviewTab, learn: learnTab, meeting: meetingTab, self: selfTab, issue: issueTab, habit: habitTab })[tab](body, d, re, params);
 }
 
@@ -311,7 +312,8 @@ async function learnForm(d, existing = null, defKind = 'book') {
         if (!title) return err('タイトルを入力してください');
         const minutes = min === '' ? null : Math.round(Number(min));
         if (minutes !== null && !(minutes >= 1 && minutes <= 1440)) return err('時間は1〜1440分で入力してください');
-        await saveRow('learning_logs', { ...(existing || { source: 'manual' }), date, kind: v('kind'), title, minutes, domain_code: v('domain_code'), takeaway: v('takeaway') || null, next_action: v('next_action') || null });
+        const secFix = existing && existing.seconds && minutes !== existing.minutes ? { seconds: minutes ? minutes * 60 : null, time_basis: 'manual' } : {}; // Audible・読書の記録は秒も合わせる
+        await saveRow('learning_logs', { ...(existing || { source: 'manual' }), ...secFix, date, kind: v('kind'), title, minutes, domain_code: v('domain_code'), takeaway: v('takeaway') || null, next_action: v('next_action') || null });
         toast(existing ? '学びを更新しました' : '学びを記録しました');
       },
     }],

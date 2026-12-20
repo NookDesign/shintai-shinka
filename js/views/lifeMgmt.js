@@ -57,6 +57,9 @@ function dayStatus(d, t, m, L) {
     report,
   };
 }
+// その日の学習時間（learning_logs：学び・読書と Audible。Audible は経過時間からの推定を含む）
+const learnMin = (m, d) => Math.round(m.learns.filter((x) => x.date === d).reduce((a, x) => a + (x.seconds ? x.seconds / 60 : Number(x.minutes) || 0), 0));
+const hmin = (v) => (v >= 60 ? `${Math.floor(v / 60)}時間${v % 60 ? `${v % 60}分` : ''}` : `${v}分`);
 const frac = (x) => (x ? `<span class="${x.done >= x.total ? 'full' : x.done ? 'part' : 'none'}">${x.done}/${x.total}</span>` : '<span class="none">—</span>');
 
 export async function renderLifeMgmt(c) {
@@ -71,7 +74,8 @@ export async function renderLifeMgmt(c) {
   const top = h(`<div class="card full"><h2><span>今日の達成状況</span><span class="small muted">${jpDate(t0)}</span></h2>
     <div class="lm-stats">${stat('今日が期限のタスク', st.tasks)}${stat('今日の習慣', st.habits)}${stat('毎日の目標', st.goals, '項目')}
     <div class="lm-stat ${st.report ? 'ok' : ''}"><span>日報</span><b style="font-size:16px">${st.report ? '記入済み' : '未記入'}</b></div></div>
-    <p class="small muted" style="margin:8px 0 0">記録された内容だけで数えています。登録がない項目は「対象なし」と表示し、未達成には数えません。</p></div>`);
+    <div class="kv" style="margin-top:10px"><span>今日の学習時間</span><span>${learnMin(m, t0) ? `${hmin(learnMin(m, t0))}${m.learns.some((x) => x.date === t0 && x.time_basis === 'elapsed') ? ' <span class="badge badge-est">推定を含む</span>' : ''}` : '<span class="muted">記録なし</span>'} <a class="small" href="#mind?tab=audible" style="margin-left:6px">Audible ›</a></span></div>
+    <p class="small muted" style="margin:8px 0 0">記録された内容だけで数えています。登録がない項目は「対象なし」と表示し、未達成には数えません。学習時間は「学び・読書」とAudibleの記録の合計です。</p></div>`);
 
   const g = h('<div class="grid g2"></div>');
   g.appendChild(top);
@@ -145,8 +149,8 @@ export async function renderLifeMgmt(c) {
 
   // 達成・未達成の記録（直近14日）
   const days = Array.from({ length: 14 }, (_, i) => addDays(t0, -i));
-  const hist = h(`<div class="card full"><h2><span>達成の記録（直近14日）</span></h2><div class="tbl-wrap"><table class="lm-hist"><thead><tr><th>日付</th><th>タスク</th><th>習慣</th><th>毎日の目標</th><th>日報</th></tr></thead><tbody>
-    ${days.map((d) => { const s = dayStatus(d, t, m, L); return `<tr><td>${dayLabel(d)}</td><td>${frac(s.tasks)}</td><td>${frac(s.habits)}</td><td>${frac(s.goals)}</td><td>${s.report ? '<span class="full">✓</span>' : '<span class="none">—</span>'}</td></tr>`; }).join('')}
+  const hist = h(`<div class="card full"><h2><span>達成の記録（直近14日）</span></h2><div class="tbl-wrap"><table class="lm-hist"><thead><tr><th>日付</th><th>タスク</th><th>習慣</th><th>毎日の目標</th><th>日報</th><th>学習</th></tr></thead><tbody>
+    ${days.map((d) => { const s = dayStatus(d, t, m, L); return `<tr><td>${dayLabel(d)}</td><td>${frac(s.tasks)}</td><td>${frac(s.habits)}</td><td>${frac(s.goals)}</td><td>${s.report ? '<span class="full">✓</span>' : '<span class="none">—</span>'}</td><td>${learnMin(m, d) ? hmin(learnMin(m, d)) : '<span class="none">—</span>'}</td></tr>`; }).join('')}
     </tbody></table></div><p class="small muted" style="margin:8px 0 0">分母は「その日が期限のタスク」「その曜日に予定の習慣」「毎日の目標のチェック項目」です。— は対象または記録がない日です。</p></div>`);
   g.appendChild(hist);
 

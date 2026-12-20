@@ -312,7 +312,7 @@ async function logTab(body, params) {
   const { DOMAINS } = await import('../lifeDesign.js');
   const db = await import('../db.js');
   const { weekStart } = await import('../util.js');
-  const [logs, cats, bizLogs, sessions] = await Promise.all([rows('time_logs'), rows('categories'), db.getSetting('bizLogs', []), db.getAll('sessions')]);
+  const [logs, cats, bizLogs, sessions, learns] = await Promise.all([rows('time_logs'), rows('categories'), db.getSetting('bizLogs', []), db.getAll('sessions'), rows('learning_logs')]);
   const tcats = cats.filter((x) => x.kind === 'time');
   const catName = Object.fromEntries(cats.map((x) => [x.id, x.name]));
   const ws = /^\d{4}-\d{2}-\d{2}$/.test(params.w || '') ? params.w : weekStart(today());
@@ -323,6 +323,8 @@ async function logTab(body, params) {
   for (const l of logs) if (inW(l.date)) add(l.domain_code, Number(l.minutes) || 0, '時間の記録');
   for (const l of bizLogs) if (inW(l.date)) add('BUSINESS', Number(l.min) || 0, '事業作業');
   for (const x of sessions) if (inW(x.date) && x.durationMin) add('BODY', Number(x.durationMin) || 0, '筋トレ');
+  // 学習時間（思考・自己成長の「学び・読書」と Audible・読書の記録。learning_logs にだけ保存されている）
+  for (const x of learns) if (inW(x.date) && Number(x.minutes) > 0) add(x.domain_code || 'MIND', x.seconds ? Math.round(x.seconds / 60) : Number(x.minutes), x.source === 'audible' ? 'Audible（推定を含む）' : '学び・読書');
   const all = Object.values(tot).reduce((a, x) => a + x.min, 0);
 
   const nav = h(`<div class="row" style="margin-bottom:12px;gap:8px;align-items:center;flex-wrap:wrap;row-gap:8px"><button class="btn btn-sm" data-k="-7" aria-label="前の週">←</button><b style="white-space:nowrap">${jpDate(ws)}〜${jpDate(we)}</b><button class="btn btn-sm" data-k="7" aria-label="次の週">→</button><span style="flex:1"></span><button class="btn btn-sm btn-primary" data-a="add">＋ 記録</button></div>`);
@@ -334,7 +336,7 @@ async function logTab(body, params) {
   g.appendChild(h(`<div class="card"><h2><span>この週の時間（分野別）</span><span class="small muted">合計 ${all ? hm(all) : '—'}</span></h2>
     ${all ? DOMAINS.filter(([c]) => tot[c]).map(([c, n, col]) => `<div class="kv"><span><span style="color:${col}">●</span> ${esc(n)}<br><span class="small muted">${[...tot[c].src].join('・')}</span></span><span>${hm(tot[c].min)}</span></div>`).join('')
       : '<p class="muted small">この週の記録はありません。</p>'}
-    <p class="small muted" style="margin:8px 0 0">事業の作業時間は「生活スケジュール」の事業作業、筋トレは筋トレの記録（所要時間）から合計しています。ここで同じ時間を重ねて入れないでください。</p></div>`));
+    <p class="small muted" style="margin:8px 0 0">事業の作業時間は「生活スケジュール」の事業作業、筋トレは筋トレの記録（所要時間）、学習は「学び・読書」とAudibleの記録から合計しています。ここで同じ時間を重ねて入れないでください。</p></div>`));
   const list = logs.slice().sort((a, b) => b.date.localeCompare(a.date) || String(b.created_at).localeCompare(String(a.created_at)));
   const card = h(`<div class="card"><h2><span>記録の一覧</span><span class="small muted">${list.length}件</span></h2><div class="list"></div></div>`);
   const ul = card.querySelector('.list');
