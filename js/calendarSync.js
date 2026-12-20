@@ -267,3 +267,47 @@ export const periodOf = (kind, base = today()) => {
   return { from: `${base.slice(0, 4)}-01-01`, to: `${base.slice(0, 4)}-12-31` };
 };
 export const isStale = (prefs) => !prefs.lastSyncAt || Date.now() - new Date(prefs.lastSyncAt).getTime() > 24 * 3600 * 1000;
+
+// ---------- 受信API（Cloudflare Workers 無料枠、server/calendar-inbox/worker.js）からの自動受信 ----------
+// 設定は settings calSync.inbox { url, token }。合言葉（token）はこの端末とショートカット・受信APIにだけ置く。
+export const newToken = () => Array.from(crypto.getRandomValues(new Uint8Array(24)), (b) => b.toString(16).padStart(2, '0')).join('');
+const apiBase = (u) => String(u || '').trim().replace(/\/+$/, '');
+async function api(inbox, method, path, body) {
+  const r = await fetch(apiBase(inbox.url) + path, { method, cache: 'no-store', headers: { Authorization: `Bearer ${inbox.token}`, ...(body ? { 'Content-Type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined });
+  let j = null; try { j = await r.json(); } catch (_) { /* 応答が JSON でない */ }
+  if (!r.ok || !j?.ok) throw new Error(r.status === 401 ? '合言葉が一致しません' : r.status === 500 && j?.error === 'not_configured' ? '受信APIの設定（KV・合言葉）が終わっていません' : `受信APIに接続できません（${r.status}）`);
+  return j;
+}
+export async function testInbox(inbox) { await api(inbox, 'GET', '/ping'); return true; }
+
+let pulling = null;
+// 受信APIに届いている予定を取り込み、取り込めた分を受信API から消す。戻り値 { batches, saved, removed } または null（未設定）
+export function pullInbox({ force = false } = {}) {
+  if (pulling) return pulling;
+  pulling = (async () => {
+    const p = await getPrefs();
+    const inbox = p.inbox;
+    if (!inbox?.url || !inbox?.token) return null;
+    if (!force && p.inboxStatus?.at && Date.now() - new Date(p.inboxStatus.at).getTime() < 60 * 1000) return null; // 1分以内の連続確認はしない
+    const st = { at: new Date().toISOString(), ok: true, message: '', batches: 0, saved: 0, removed: 0 };
+    try {
+      for (let round = 0; round < 5; round++) {
+        const j = await api(inbox, 'GET', '/pull');
+        if (!j.batches.length) break;
+        const done = [];
+        for (const b of j.batches) {
+          const parsed = parseInput(b.text);
+          if (parsed.items.length) { const r = await importParsed(parsed, 'api'); st.saved += r.saved; st.removed += r.removed; }
+          st.batches++; done.push(b.id);
+        }
+        await api(inbox, 'POST', '/ack', { ids: done });
+        if (!j.more) break;
+      }
+      st.message = st.batches ? `${st.batches}回分を受信して取り込みました${st.removed ? `（削除の反映 ${st.removed}件）` : ''}` : '新しいデータはありません';
+    } catch (e) { st.ok = false; st.message = e.message || '受信に失敗しました'; }
+    const q = await getPrefs(); q.inboxStatus = st; if (st.ok) q.lastCheckAt = st.at; await savePrefs(q);
+    if (st.batches) window.dispatchEvent(new CustomEvent('db-change', { detail: { store: 'rebuild', table: TABLE } }));
+    return st;
+  })().finally(() => { pulling = null; });
+  return pulling;
+}

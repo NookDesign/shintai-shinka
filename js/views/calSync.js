@@ -2,7 +2,7 @@
 // 時間管理の「カレンダー連携」タブ（#schedule?tab=cal）と、ホーム・生活管理・事業・学習・筋トレに出す参考カード。
 // カレンダーの記録は「参考」として別に表示し、各画面の実績の合計には足さない（二重計上しない）。
 import { h, esc, today, addDays, jpDate, toast, modal } from '../util.js';
-import { CATS, CAL_TYPES, STATUS_LABEL, catOf, getPrefs, savePrefs, parseInput, preview, importParsed, loadEvents, summarize, periodOf, isStale, setManual } from '../calendarSync.js';
+import { CATS, CAL_TYPES, STATUS_LABEL, catOf, getPrefs, savePrefs, parseInput, preview, importParsed, loadEvents, summarize, periodOf, isStale, setManual, newToken, testInbox, pullInbox } from '../calendarSync.js';
 
 const hm = (min) => (min >= 60 ? `${Math.floor(min / 60)}時間${min % 60 ? `${min % 60}分` : ''}` : `${min}分`);
 const rerender = () => window.dispatchEvent(new HashChangeEvent('hashchange'));
@@ -87,6 +87,7 @@ export async function calTab(body, params = {}) {
   // 同期
   const stale = isStale(prefs);
   const sync = h(`<div class="card full ${stale && prefs.lastSyncAt ? 'cal-banner' : ''}"><h2><span>Appleカレンダーから同期</span><span class="small muted">最終同期 ${esc(syncLabel(prefs.lastSyncAt))}</span></h2>
+    ${prefs.inbox?.url ? `<p class="small" style="margin:0 0 8px">自動同期：${prefs.inboxStatus ? `${prefs.inboxStatus.ok ? '<span style="color:var(--green)">●</span>' : '<span style="color:var(--warn)">●</span>'} ${esc(syncLabel(prefs.inboxStatus.at))} ${esc(prefs.inboxStatus.message)}` : 'まだ確認していません'}</p>` : ''}
     <p class="small muted" style="margin:0 0 10px">Taska → Appleカレンダー → 自己投資 の片方向です。iPhoneのショートカットでカレンダーの内容をコピーしてから、下のボタンを押してください。${stale && prefs.lastSyncAt ? '<br><b style="color:var(--warn)">前回の同期から24時間以上たっています。</b>' : ''}</p>
     <div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn btn-primary" data-a="clip">コピーした内容を取り込む</button><button class="btn" data-a="paste">貼り付けて取り込む</button><button class="btn" data-a="file">ファイル（.ics）</button></div></div>`);
   sync.querySelector('[data-a=clip]').onclick = syncFromClipboard;
@@ -189,12 +190,56 @@ export async function calTab(body, params = {}) {
   rc.querySelector('[data-a=marks]').onchange = async (e) => { const p = await getPrefs(); p.doneMarks = e.target.value.split(/[、,]/).map((s) => s.trim()).filter(Boolean); await savePrefs(p); toast('保存しました'); rerender(); };
   g.appendChild(rc);
 
+  // 自動同期（受信API）
+  g.appendChild(inboxCard(prefs));
   // ショートカットの作り方
   g.appendChild(guideCard());
 
   // 同期の履歴
   if ((prefs.history || []).length) g.appendChild(h(`<div class="card full"><h2><span>同期の履歴</span></h2>${prefs.history.slice(0, 8).map((x) => `<div class="kv"><span>${esc(syncLabel(x.at))}<br><span class="small muted">${jpDate(x.from)}〜${jpDate(x.to)}</span></span><span>${x.total}件${x.removed ? `<br><span class="small muted">削除の反映 ${x.removed}件</span>` : ''}</span></div>`).join('')}
     ${removedCount ? `<p class="small muted" style="margin:8px 0 0">カレンダーから消えた予定 ${removedCount}件は、集計・一覧から外しています（記録は端末に残しています）。</p>` : ''}</div>`));
+}
+
+const WORKER_URL = 'https://nookdesign.github.io/shintai-shinka/server/calendar-inbox/worker.js';
+function inboxCard(prefs) {
+  const ib = prefs.inbox || {};
+  const card = h(`<div class="card full"><h2><span>自動同期（受信API）</span><span class="small muted">${ib.url ? '設定済み' : '未設定'}</span></h2>
+    <p class="small muted" style="margin:0 0 10px">Cloudflare Workers の無料枠に自分専用の受信口を作ると、ショートカットが予定を送り、自己投資を開くだけで自動で取り込みます（ボタン不要）。届いたデータは取り込んだら受信口から消え、取り込まれなくても30日で自動削除されます。</p>
+    <div class="field"><label>受信APIのURL（例：https://jiko-calendar.◯◯.workers.dev）</label><input name="url" inputmode="url" autocapitalize="off" spellcheck="false" value="${esc(ib.url || '')}"></div>
+    <div class="field"><label>合言葉（この端末・ショートカット・Cloudflareの3か所にだけ入れる）</label><div class="row" style="gap:8px;flex-wrap:nowrap"><input name="token" class="inp" autocapitalize="off" spellcheck="false" value="${esc(ib.token || '')}" style="flex:1"><button class="btn btn-sm" data-a="gen">作る</button><button class="btn btn-sm" data-a="copy">コピー</button></div></div>
+    <div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn btn-primary" data-a="save">保存して接続テスト</button><button class="btn" data-a="pull" ${ib.url ? '' : 'disabled'}>今すぐ受信</button>${ib.url ? '<button class="btn btn-ghost" data-a="off">自動同期をやめる</button>' : ''}</div>
+    <details class="cal-guide" style="margin-top:12px"><summary style="cursor:pointer;font-weight:700" class="small">受信APIの作り方（無料・最初に1回だけ・約10分）</summary>
+    <ol class="small">
+      <li>上の「<b>作る</b>」で合言葉を作り、「保存して接続テスト」の前に「<b>コピー</b>」しておく。</li>
+      <li>Cloudflare（REBUILDで使ったアカウントで可）にログイン →「<b>Workers & Pages</b>」→「作成」→「Worker」→ 名前を <code>jiko-calendar</code> にして「デプロイ」。</li>
+      <li>「<b>コードを編集</b>」→ 中身を全部消して、受信APIのコードを貼り付け →「デプロイ」。<button class="btn btn-sm" data-a="code" style="margin-left:4px">コードをコピー</button></li>
+      <li>左のメニュー「ストレージとデータベース」→「<b>KV</b>」→「作成」→ 名前 <code>calendar-inbox</code>。</li>
+      <li>作ったWorkerの「設定」→「<b>バインディング</b>」→「追加」→「KV名前空間」→ 変数名 <code>INBOX</code>、名前空間は <code>calendar-inbox</code>。</li>
+      <li>同じ「設定」→「<b>変数とシークレット</b>」→「追加」→ 種類「シークレット」、名前 <code>TOKEN</code>、値に合言葉を貼り付け →「デプロイ」。</li>
+      <li>Workerの画面に出ているURL（…workers.dev）を上の欄に入れて「<b>保存して接続テスト</b>」。</li>
+      <li>ショートカット「自己投資に同期」の最後の「クリップボードにコピー」を消して、代わりに：検索「<b>テキスト</b>」→ 中に「繰り返しの結果」を入れる。続けて検索「<b>URLの内容を取得</b>」→ URL に <code>受信APIのURL/push</code>、「方法」を <b>POST</b>、「ヘッダ」を追加してキー <code>Authorization</code>・値 <code>Bearer 合言葉</code>（Bearerの後に半角スペース）、「本文を要求」を <b>ファイル</b> にして「テキスト」を選ぶ。</li>
+      <li>自動実行：ショートカットの「オートメーション」→「＋」→「<b>App</b>」→ Taska・「<b>閉じている</b>」→「すぐに実行」→ このショートカット。毎日決まった時刻にも送るなら「<b>時刻</b>」でもう1つ作る。</li>
+    </ol>
+    <p class="small muted">※ ホーム画面のWebアプリ（自己投資）はオートメーションの「App」に出てこないため、「Taskaを閉じた時」などに送信し、自己投資は開いた時に自動で受け取ります。合言葉が漏れた時は「作る」で作り直し、Cloudflareとショートカットの値も変えてください。</p></details></div>`);
+  const v = (n) => card.querySelector(`[name=${n}]`).value.trim();
+  card.querySelector('[data-a=gen]').onclick = () => { card.querySelector('[name=token]').value = newToken(); toast('合言葉を作りました。保存前にコピーしてください'); };
+  const copy = async (text, msg) => { try { await navigator.clipboard.writeText(text); toast(msg); } catch (_) { toast('コピーできませんでした。長押しで選んでコピーしてください', 'err'); } };
+  card.querySelector('[data-a=copy]').onclick = () => (v('token') ? copy(v('token'), '合言葉をコピーしました') : toast('先に「作る」を押してください', 'err'));
+  card.querySelector('[data-a=code]').onclick = async (e) => { e.preventDefault(); try { const t = await (await fetch(WORKER_URL, { cache: 'no-store' })).text(); await copy(t, '受信APIのコードをコピーしました'); } catch (_) { toast('コードを読み込めませんでした', 'err'); } };
+  card.querySelector('[data-a=save]').onclick = async () => {
+    const url = v('url'), token = v('token');
+    if (!/^https:\/\/[^/\s]+/.test(url)) return toast('https:// から始まるURLを入れてください', 'err');
+    if (token.length < 24) return toast('合言葉は「作る」で作ってください（24文字以上）', 'err');
+    try { await testInbox({ url, token }); } catch (e) { return toast(`接続できません：${e.message}`, 'err'); }
+    const p = await getPrefs(); p.inbox = { url: url.replace(/\/+$/, ''), token }; await savePrefs(p);
+    toast('接続できました。自動同期を始めます'); await pullInbox({ force: true }); rerender();
+  };
+  card.querySelector('[data-a=pull]').onclick = async () => { const st = await pullInbox({ force: true }); if (st) toast(st.message, st.ok ? 'ok' : 'err'); rerender(); };
+  card.querySelector('[data-a=off]')?.addEventListener('click', async () => {
+    if (!(await modal({ title: '自動同期をやめる', body: '<p class="muted">この端末から受信APIのURLと合言葉を消します。取り込み済みの記録は残ります。</p>', actions: [{ label: 'キャンセル', value: false }, { label: 'やめる', cls: 'btn-danger', value: true }] }))) return;
+    const p = await getPrefs(); delete p.inbox; delete p.inboxStatus; await savePrefs(p); rerender();
+  });
+  return card;
 }
 
 function guideCard() {

@@ -4,7 +4,7 @@ import { initDefaults, seedPhotos, migrateShoulderWidth } from './data.js';
 import { getPlan } from './plan.js';
 import { h, esc } from './util.js';
 
-export const APP_VERSION = '0.16.1';
+export const APP_VERSION = '0.17.0';
 
 // 左メニュー（ホーム・身体管理・事業管理・生活管理・人生設計・思考・自己成長・お金・資産管理・時間管理・設定）。
 // 身体管理（group: 'body'）の画面は、身体管理を開いている間だけ左メニューに小項目として表示する。
@@ -173,6 +173,9 @@ window.addEventListener('hashchange', render);
   seedPhotos().catch(() => {}); // オフライン時は次回起動で再試行
   checkUpdate();
   import('./audible.js').then((m) => m.initReturnCheck()).catch(() => {}); // Audible から戻ったら聴いた時間を確認
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkUpdate(); });
+  // カレンダー受信API（設定した場合だけ）：起動時と、アプリに戻った時に自動で受け取る
+  const calPull = () => import('./calendarSync.js').then((m) => m.pullInbox()).then((st) => { if (st?.batches && ['home', 'schedule', 'daily', 'biz', 'mind', 'training'].includes(parseHash().id)) render(); }).catch(() => {});
+  calPull();
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { checkUpdate(); calPull(); } });
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('./sw.js').catch(() => {});
 })();
