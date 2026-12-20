@@ -1,0 +1,269 @@
+// 自己投資 — Appleカレンダー（Taska の実行記録）の取り込み
+// 流れ：Taska → Appleカレンダー → （iPhone のショートカット「カレンダーの予定を検索」でコピー、または .ics ファイル）→ 自己投資
+// ・Webアプリ（PWA）からは EventKit を直接使えないため、Apple 標準のショートカットで読み取った内容を貼り付けて取り込む。
+// ・片方向。カレンダーや Taska の元データは一切変更しない（このファイルに書き込み処理はない）。
+// ・保存先は rebuild ストアの表 cal_events（新しいストア・DB変更なし）。1つの予定＝1行。同じ予定は何度取り込んでも1行。
+// ・取得できない項目（識別子・終了時刻など）は推測で埋めない。所要時間は終了が開始より後の時だけ計算する。
+// ・カレンダーの記録は「参考」。事業作業・筋トレ・学習など各画面の実績の合計には足さない（二重計上しない）。
+import * as db from './db.js';
+import { rows, saveRow } from './rebuild.js';
+import { today, addDays, weekStart } from './util.js';
+
+export const TABLE = 'cal_events';
+export const CATS = [
+  ['work', '本業', '#5F7590'], ['biz', '事業作業', '#62A8DC'], ['train', '筋トレ', '#78BDE8'], ['learn', '読書・学習', '#A855F7'],
+  ['meet', '面談', '#F3B95F'], ['move', '移動', '#94A3B8'], ['other', 'その他', '#A6B3C5'], ['none', '未分類', '#475569'],
+];
+export const catOf = (id) => CATS.find((c) => c[0] === id) || CATS[CATS.length - 1];
+// 初期の分類ルール（キーワードがタスク名に含まれていたら分類。本人が画面で自由に変更・削除できる）
+const DEFAULT_RULES = [
+  { kw: '本業', cat: 'work' }, { kw: '出勤', cat: 'work' }, { kw: 'シフト', cat: 'work' },
+  { kw: '事業', cat: 'biz' }, { kw: 'メルカリ', cat: 'biz' }, { kw: '出品', cat: 'biz' }, { kw: '仕入', cat: 'biz' },
+  { kw: '筋トレ', cat: 'train' }, { kw: 'ジム', cat: 'train' }, { kw: 'トレーニング', cat: 'train' },
+  { kw: '読書', cat: 'learn' }, { kw: '勉強', cat: 'learn' }, { kw: '学習', cat: 'learn' }, { kw: 'Audible', cat: 'learn' },
+  { kw: '面談', cat: 'meet' }, { kw: '打合', cat: 'meet' }, { kw: '打ち合', cat: 'meet' }, { kw: 'ミーティング', cat: 'meet' },
+  { kw: '移動', cat: 'move' }, { kw: '通勤', cat: 'move' },
+];
+// カレンダーの種類：done＝完了タスクの記録（Taska）、plan＝予定、skip＝取り込まない
+export const CAL_TYPES = [['done', '完了タスク（実績）'], ['plan', '予定'], ['skip', '取り込まない']];
+// タスク名にこの印が入っていれば、どのカレンダーでも「実績」として扱う（印は設定で追加・変更できる）
+const DEFAULT_MARKS = ['✓', '✔', '☑', '✅', '[x]', '【完了】'];
+
+export async function getPrefs() {
+  const p = await db.getSetting('calSync', null);
+  return { lastSyncAt: null, lastSource: null, calendars: {}, rules: DEFAULT_RULES, doneMarks: DEFAULT_MARKS, history: [], ...(p || {}) };
+}
+export const savePrefs = (p) => db.setSetting('calSync', p);
+
+// ---------- 日付の読み取り ----------
+const pad = (n) => String(n).padStart(2, '0');
+const localStr = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+// 戻り値 { at: 'YYYY-MM-DDTHH:MM'（端末の時刻）| 'YYYY-MM-DD'（日付だけ）, dateOnly }
+export function parseWhen(v) {
+  if (v === null || v === undefined || v === '') return null;
+  const s = String(v).trim().replace(/\u202f|\u00a0/g, ' ');
+  let m = s.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (m) return { at: s, dateOnly: true };
+  // ISO 8601（タイムゾーン付きは端末の時刻に直す）
+  if (/^\d{4}-\d{2}-\d{2}[T ]\d{1,2}:\d{2}/.test(s)) {
+    if (/(Z|[+-]\d{2}:?\d{2})$/.test(s)) { const d = new Date(s.replace(' ', 'T')); if (!isNaN(d)) return { at: localStr(d), dateOnly: false }; }
+    m = s.match(/^(\d{4})-(\d{2})-(\d{2})[T ](\d{1,2}):(\d{2})/);
+    return { at: `${m[1]}-${m[2]}-${m[3]}T${pad(m[4])}:${m[5]}`, dateOnly: false };
+  }
+  // 2026/12/21 7:05、2026年12月21日 7:05、2026年12月21日 午後7:05
+  m = s.match(/^(\d{4})[/年.-]\s*(\d{1,2})[/月.-]\s*(\d{1,2})日?(?:\s*\(.\))?(?:\s*(?:(午前|午後)\s*)?(\d{1,2}):(\d{2})(?::\d{2})?\s*(AM|PM)?)?/i);
+  if (m) {
+    const date = `${m[1]}-${pad(m[2])}-${pad(m[3])}`;
+    if (m[5] === undefined) return { at: date, dateOnly: true };
+    let hh = Number(m[5]);
+    const ap = (m[4] || m[7] || '').toUpperCase();
+    if ((ap === '午後' || ap === 'PM') && hh < 12) hh += 12;
+    if ((ap === '午前' || ap === 'AM') && hh === 12) hh = 0;
+    return { at: `${date}T${pad(hh)}:${m[6]}`, dateOnly: false };
+  }
+  // 英語表記など（Dec 21, 2026 at 7:05 AM）
+  const d = new Date(s.replace(/\bat\b/, ''));
+  if (!isNaN(d)) return { at: localStr(d), dateOnly: false };
+  return null;
+}
+const toDate = (at) => (at.length === 10 ? new Date(`${at}T00:00`) : new Date(at));
+const truthy = (v) => v === true || v === 1 || /^(true|yes|はい|1|オン)$/i.test(String(v ?? '').trim());
+
+// ---------- 取り込み内容の読み取り ----------
+// ショートカットの出力：辞書のJSON（配列、1行に1つ、または続けて並んだもの）。キーは英語・日本語どちらでも可
+const KEYS = {
+  title: ['title', 'タイトル', 'name', 'タスク名', 'summary'], start: ['start', '開始日', '開始', 'startDate', '開始日時'],
+  end: ['end', '終了日', '終了', 'endDate', '終了日時'], allDay: ['allDay', '終日', 'isAllDay'], calendar: ['calendar', 'カレンダー'],
+  location: ['location', '場所'], notes: ['notes', 'メモ', 'note', 'description'], uid: ['uid', 'id', 'identifier', '識別子'], url: ['url', 'URL'],
+};
+const pick = (o, k) => { for (const n of KEYS[k]) if (o[n] !== undefined && o[n] !== null && String(o[n]).trim() !== '') return o[n]; return null; };
+
+function jsonObjects(text) {
+  const t = text.trim();
+  try { const j = JSON.parse(t); return Array.isArray(j) ? j.flat(2) : (Array.isArray(j?.events) ? j.events : [j]); } catch (_) { /* 続けて並んだ形を1つずつ読む */ }
+  const out = []; let depth = 0, start = -1, inStr = false, escp = false;
+  for (let i = 0; i < t.length; i++) {
+    const ch = t[i];
+    if (inStr) { if (escp) escp = false; else if (ch === '\\') escp = true; else if (ch === '"') inStr = false; continue; }
+    if (ch === '"') inStr = true;
+    else if (ch === '{') { if (depth++ === 0) start = i; }
+    else if (ch === '}' && depth > 0 && --depth === 0) { try { out.push(JSON.parse(t.slice(start, i + 1))); } catch (_) { /* 壊れた1件は飛ばす */ } }
+  }
+  return out;
+}
+
+// .ics（iCalendar）。繰り返し予定（RRULE）は展開せず、最初の回だけを取り込む
+function icsEvents(text) {
+  const lines = text.replace(/\r?\n[ \t]/g, '').split(/\r?\n/);
+  const out = []; let cur = null, calName = null;
+  const unesc = (s) => s.replace(/\\n/gi, '\n').replace(/\\([,;\\])/g, '$1');
+  const icsTime = (params, v) => {
+    if (/VALUE=DATE(?!-)/.test(params) || /^\d{8}$/.test(v)) return `${v.slice(0, 4)}-${v.slice(4, 6)}-${v.slice(6, 8)}`;
+    const m = v.match(/^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})?(Z)?$/);
+    if (!m) return v;
+    return m[7] ? `${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:00Z` : `${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}`;
+  };
+  for (const ln of lines) {
+    const i = ln.indexOf(':'); if (i < 0) continue;
+    const [name, ...ps] = ln.slice(0, i).split(';'); const params = ps.join(';'); const v = ln.slice(i + 1);
+    const N = name.toUpperCase();
+    if (N === 'X-WR-CALNAME') calName = unesc(v);
+    else if (N === 'BEGIN' && v === 'VEVENT') cur = { _ics: true };
+    else if (N === 'END' && v === 'VEVENT' && cur) { out.push(cur); cur = null; }
+    else if (cur) {
+      if (N === 'SUMMARY') cur.title = unesc(v);
+      else if (N === 'DTSTART') { cur.start = icsTime(params, v); if (/VALUE=DATE(?!-)/.test(params) || /^\d{8}$/.test(v)) cur.allDay = true; }
+      else if (N === 'DTEND') cur.end = icsTime(params, v);
+      else if (N === 'LOCATION') cur.location = unesc(v);
+      else if (N === 'DESCRIPTION') cur.notes = unesc(v);
+      else if (N === 'UID') cur.uid = v;
+      else if (N === 'RECURRENCE-ID') cur.rid = v;
+      else if (N === 'STATUS' && v === 'CANCELLED') cur.cancelled = true;
+      else if (N === 'URL') cur.url = v;
+    }
+  }
+  return out.filter((e) => !e.cancelled).map((e) => ({ ...e, calendar: e.calendar || calName, uid: e.uid ? `${e.uid}${e.rid ? `@${e.rid}` : ''}` : null }));
+}
+
+// テキスト（またはファイルの中身）→ 正規化した予定の配列。読めなかった件数も返す
+export function parseInput(text, fallbackCalendar = null) {
+  const isIcs = /BEGIN:VCALENDAR|BEGIN:VEVENT/.test(text);
+  const raw = isIcs ? icsEvents(text) : jsonObjects(text);
+  const items = []; let skipped = 0;
+  for (const o of raw) {
+    if (!o || typeof o !== 'object') { skipped++; continue; }
+    const title = pick(o, 'title'); const s = parseWhen(pick(o, 'start'));
+    if (!title || !s) { skipped++; continue; }
+    const allDay = truthy(pick(o, 'allDay')) || s.dateOnly;
+    let e = parseWhen(pick(o, 'end'));
+    if (e && allDay && e.at.length > 10) e = { at: e.at.slice(0, 10), dateOnly: true };
+    const startAt = allDay ? s.at.slice(0, 10) : s.at;
+    // 所要時間：終日でなく、終了が開始より後の時だけ（同じ時刻＝実行時刻だけの記録は時間を出さない）
+    let minutes = null;
+    if (!allDay && e && e.at.length > 10) { const diff = Math.round((toDate(e.at) - toDate(startAt)) / 60000); if (diff > 0 && diff <= 24 * 60) minutes = diff; }
+    const calendar = String(pick(o, 'calendar') || fallbackCalendar || '（カレンダー名なし）').trim();
+    const uid = pick(o, 'uid');
+    items.push({
+      uid: uid ? String(uid) : null, title: String(title).trim(), calendar, all_day: allDay,
+      start: startAt, end: e ? e.at : null, date: startAt.slice(0, 10), time: allDay ? null : startAt.slice(11, 16), minutes,
+      location: pick(o, 'location') ? String(pick(o, 'location')).trim() : null, notes: pick(o, 'notes') ? String(pick(o, 'notes')).trim() : null,
+      url: pick(o, 'url') ? String(pick(o, 'url')) : null,
+    });
+  }
+  return { items, skipped, format: isIcs ? 'ics' : 'shortcut' };
+}
+
+// 重複を防ぐキー：識別子があればそれ、なければ「カレンダー＋開始日時＋タスク名」
+const keyOf = (x) => (x.uid ? `u:${x.uid}` : `k:${x.calendar}|${x.start}|${x.title}`);
+const FIELDS = ['title', 'calendar', 'all_day', 'start', 'end', 'date', 'time', 'minutes', 'location', 'notes', 'url'];
+
+// 取り込みの下見（まだ保存しない）
+export async function preview(parsed) {
+  const cur = await rows(TABLE, { includeDeleted: true });
+  const byId = new Map(cur.map((r) => [r.id, r]));
+  const seen = new Set(); let add = 0, upd = 0, same = 0, dup = 0;
+  for (const x of parsed.items) {
+    const id = keyOf(x);
+    if (seen.has(id)) { dup++; continue; }
+    seen.add(id);
+    const old = byId.get(id);
+    if (!old || old.removed_at) add++; else if (FIELDS.some((f) => (old[f] ?? null) !== (x[f] ?? null))) upd++; else same++;
+  }
+  const { from, to } = rangeOf(parsed.items);
+  const cals = [...new Set(parsed.items.map((x) => x.calendar))];
+  const removed = from ? cur.filter((r) => !r.removed_at && cals.includes(r.calendar) && r.date >= from && r.date <= to && !seen.has(r.id)).length : 0;
+  return { add, upd, same, dup, removed, from, to, calendars: cals, total: parsed.items.length };
+}
+const rangeOf = (items) => (items.length ? { from: items.reduce((a, x) => (x.date < a ? x.date : a), items[0].date), to: items.reduce((a, x) => (x.date > a ? x.date : a), items[0].date) } : { from: null, to: null });
+
+// 保存。取り込んだ期間（最初〜最後の日）で、同じカレンダーにあったのに今回見つからない予定は「カレンダーから削除」の印を付ける（消さない）
+export async function importParsed(parsed, source) {
+  const now = new Date().toISOString();
+  const cur = await rows(TABLE, { includeDeleted: true });
+  const byId = new Map(cur.map((r) => [r.id, r]));
+  const put = new Map();
+  for (const x of parsed.items) {
+    const id = keyOf(x);
+    if (put.has(id)) continue;
+    const old = byId.get(id);
+    const row = { ...(old || { id, first_seen_at: now, cat_manual: null, created_at: now }), ...x, id, src: source, last_seen_at: now, removed_at: null, deleted_at: null };
+    if (!old || old.removed_at || FIELDS.some((f) => (old[f] ?? null) !== (x[f] ?? null))) row.updated_at = now;
+    put.set(id, row);
+  }
+  const { from, to } = rangeOf(parsed.items);
+  const cals = new Set(parsed.items.map((x) => x.calendar));
+  let removed = 0;
+  if (from) for (const r of cur) if (!r.removed_at && cals.has(r.calendar) && r.date >= from && r.date <= to && !put.has(r.id)) { put.set(r.id, { ...r, removed_at: now, updated_at: now }); removed++; }
+  const idb = await db.openDB();
+  await new Promise((resolve, reject) => {
+    const tr = idb.transaction('rebuild', 'readwrite'); const st = tr.objectStore('rebuild');
+    for (const r of put.values()) st.put({ key: `${TABLE}:${r.id}`, table: TABLE, row: r });
+    tr.oncomplete = resolve; tr.onerror = () => reject(tr.error); tr.onabort = () => reject(tr.error);
+  });
+  const p = await getPrefs();
+  // 新しく見つかったカレンダー：名前に Taska があれば「完了タスク」、それ以外は「予定」。終了時刻は初期設定では作業時間に使わない
+  for (const c of cals) if (!p.calendars[c]) p.calendars[c] = { type: /taska/i.test(c) ? 'done' : 'plan', useDuration: false, cat: null, added_at: now };
+  p.lastSyncAt = now; p.lastSource = source;
+  p.history = [{ at: now, source, total: parsed.items.length, from, to, removed }, ...(p.history || [])].slice(0, 30);
+  await savePrefs(p);
+  window.dispatchEvent(new CustomEvent('db-change', { detail: { store: 'rebuild', table: TABLE } }));
+  return { saved: put.size - removed, removed, from, to };
+}
+
+// 本人が1件ずつ直した分類・状態（再取り込みでも消えない）
+export async function setManual(row, patch) {
+  const keep = Object.fromEntries(Object.entries(row).filter(([k]) => !['cat', 'by', 'status', 'effMin'].includes(k)));
+  return saveRow(TABLE, { ...keep, ...patch });
+}
+
+// ---------- 分類と状態 ----------
+export function classify(row, prefs) {
+  if (row.cat_manual) return { cat: row.cat_manual, by: '手動' };
+  const cal = prefs.calendars[row.calendar];
+  for (const r of prefs.rules || []) if (r.kw && row.title.toLowerCase().includes(String(r.kw).toLowerCase())) return { cat: r.cat, by: `「${r.kw}」` };
+  if (cal?.cat) return { cat: cal.cat, by: 'カレンダー' };
+  return { cat: 'none', by: '' };
+}
+// 実績（完了したタスク）か予定か。未来の予定は必ず「予定」。完了記録のカレンダー（または ✓ の印）の過去分だけ「実績」
+export function statusOf(row, prefs, now = new Date()) {
+  const startT = toDate(row.start);
+  if (startT > now) return 'plan';
+  if (row.status_manual) return row.status_manual;
+  const type = prefs.calendars[row.calendar]?.type || 'plan';
+  const marked = (prefs.doneMarks || []).some((m) => m && row.title.includes(m));
+  if (type === 'done' || marked) return 'done';
+  return 'past'; // 予定のまま時刻が過ぎたもの（実行したかはカレンダーからは分からない）
+}
+// 作業時間として使う分数：そのカレンダーで「終了時刻を作業時間に使う」をオンにした時だけ（Taska の終了時刻は実際の作業時間とは限らない）
+export const effMinutes = (row, prefs) => (prefs.calendars[row.calendar]?.useDuration && row.minutes ? row.minutes : null);
+export const STATUS_LABEL = { done: '実績', plan: '予定', past: '予定（時刻経過）' };
+
+// 画面で使う一覧（取り込まないカレンダー・カレンダーから削除済みを除く）
+export async function loadEvents() {
+  const [all, prefs] = await Promise.all([rows(TABLE), getPrefs()]);
+  const now = new Date();
+  const list = all.filter((r) => !r.removed_at && prefs.calendars[r.calendar]?.type !== 'skip')
+    .map((r) => ({ ...r, ...classify(r, prefs), status: statusOf(r, prefs, now), effMin: effMinutes(r, prefs) }))
+    .sort((a, b) => b.start.localeCompare(a.start));
+  return { list, prefs, removedCount: all.filter((r) => r.removed_at).length };
+}
+
+// 期間の集計（件数・時間はカテゴリ別、実績と予定を分ける。時間は所要時間が分かるものだけ）
+export function summarize(list, from, to) {
+  const xs = list.filter((x) => x.date >= from && x.date <= to);
+  const z = () => ({ n: 0, min: 0, timed: 0 });
+  const out = { done: z(), plan: z(), byCat: {} };
+  for (const x of xs) {
+    const k = x.status === 'done' ? 'done' : 'plan';
+    const c = (out.byCat[x.cat] ||= { done: z(), plan: z() });
+    for (const o of [out[k], c[k]]) { o.n++; if (x.effMin) { o.min += x.effMin; o.timed++; } }
+  }
+  return { ...out, items: xs };
+}
+export const periodOf = (kind, base = today()) => {
+  if (kind === 'day') return { from: base, to: base };
+  if (kind === 'week') { const f = weekStart(base); return { from: f, to: addDays(f, 6) }; }
+  if (kind === 'month') { const [y, m] = base.split('-').map(Number); return { from: `${base.slice(0, 7)}-01`, to: `${base.slice(0, 7)}-${pad(new Date(y, m, 0).getDate())}` }; }
+  return { from: `${base.slice(0, 4)}-01-01`, to: `${base.slice(0, 4)}-12-31` };
+};
+export const isStale = (prefs) => !prefs.lastSyncAt || Date.now() - new Date(prefs.lastSyncAt).getTime() > 24 * 3600 * 1000;

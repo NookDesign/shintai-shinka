@@ -163,6 +163,8 @@ function summaryTab(c, d, re) {
   d.learns.slice(0, 5).forEach((x) => list.appendChild(h(`<div class="li"><div class="grow"><div class="t">${esc(x.title)}</div><div class="s">${jpDate(x.date)}・${esc(KIND[x.kind] || x.kind)}${x.minutes ? '・' + minutesLabel(x.minutes) : ''}</div></div></div>`)));
   g3.appendChild(ll);
   c.appendChild(g3);
+  { const slot = h('<div class="section-gap"></div>'); c.appendChild(slot);
+    import('./calSync.js').then(async (m) => { const card = await m.calRefCard({ cats: ['learn'], kind: 'month', title: '今月のカレンダー記録（読書・学習）', overlapDates: new Set(d.learns.map((x) => x.date)) }); if (card) slot.appendChild(card); else slot.remove(); }).catch(() => slot.remove()); }
   if (openIssues.length) {
     const ic = h('<div class="card section-gap"><h2><span>取り組み中の課題</span><a class="small" href="#mind?tab=issue">すべて見る</a></h2><div class="list"></div></div>');
     openIssues.slice(0, 4).forEach((x) => ic.querySelector('.list').appendChild(h(`<div class="li"><div class="grow"><div class="t">${esc(x.title)}</div><div class="s">${x.improvement ? '改善策：' + esc(x.improvement) : '改善策は未記入'}</div></div><span class="badge ${x.status === 'doing' ? 'badge-init' : 'badge-todo'}">${ISSUE_STATUS[x.status] || ''}</span></div>`)));

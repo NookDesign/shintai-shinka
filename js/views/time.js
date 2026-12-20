@@ -4,7 +4,7 @@
 import { rows, saveRow, removeRow } from '../rebuild.js';
 import { h, esc, today, addDays, jpDate, toast, modal, confirmDialog, parseDate } from '../util.js';
 
-const TABS = [['life', '生活スケジュール'], ['today', '今日'], ['tasks', 'タスク'], ['events', '予定'], ['habits', '習慣'], ['log', '時間の記録']];
+const TABS = [['life', '生活スケジュール'], ['today', '今日'], ['tasks', 'タスク'], ['events', '予定'], ['habits', '習慣'], ['log', '時間の記録'], ['cal', 'カレンダー連携']];
 const PRIORITY = { 1: '高', 2: '中', 3: '低' };
 const REPEAT_LABEL = { daily: '毎日', weekdays: '平日', weekly: '毎週', biweekly: '隔週', monthly: '毎月', days: 'N日ごと', weeks: 'N週ごと' };
 const DOW = ['月', '火', '水', '木', '金', '土', '日'];
@@ -75,6 +75,7 @@ export async function renderTime(c, params = {}) {
   else if (tab === 'events') eventsTab(body, d);
   else if (tab === 'habits') habitsTab(body, d);
   else if (tab === 'log') await logTab(body, params);
+  else if (tab === 'cal') { const { calTab } = await import('./calSync.js'); await calTab(body, params); }
 }
 
 // ---------- 今日 ----------
@@ -350,6 +351,17 @@ async function logTab(body, params) {
   if (list.length > 50) card.appendChild(h('<p class="small muted" style="margin:8px 0 0">新しい順に50件を表示しています。</p>'));
   g.appendChild(card);
   body.appendChild(g);
+  // カレンダー（Taska）の記録は参考として別に表示（上の合計には足さない）
+  const { loadEvents, summarize, catOf } = await import('../calendarSync.js');
+  const ce = await loadEvents();
+  if (ce.prefs.lastSyncAt) {
+    const s = summarize(ce.list, ws, we);
+    const cats = Object.keys(s.byCat).filter((k) => s.byCat[k].done.n);
+    body.appendChild(h(`<div class="card section-gap"><h2><span>この週のカレンダー記録（参考）</span><a class="small" href="#schedule?tab=cal&k=week&d=${ws}">詳しく ›</a></h2>
+      <div class="kv"><span>実績（完了タスク）</span><span>${s.done.n}件${s.done.timed ? `・${hm(s.done.min)}` : ''}</span></div>
+      ${cats.map((k) => `<div class="kv"><span><span style="color:${catOf(k)[2]}">●</span> ${esc(catOf(k)[1])}</span><span>${s.byCat[k].done.n}件${s.byCat[k].done.timed ? `・${hm(s.byCat[k].done.min)}` : ''}</span></div>`).join('')}
+      <p class="small muted" style="margin:8px 0 0">Appleカレンダー（Taska）から取り込んだ記録です。上の「分野別」の合計には含めていません（事業作業・筋トレ・学習の記録と同じ活動を二重に数えないため）。</p></div>`));
+  }
 }
 
 async function logForm(l, tcats, DOMAINS) {

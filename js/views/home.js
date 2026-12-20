@@ -54,6 +54,8 @@ export async function renderHome(c) {
   const tc = await todayCards({ compact: true, summary: true, embed: true });
   const sc = await homeScheduleCard(rerender, tc.menu);
   c.appendChild(sc.card);
+  // ②' カレンダー（Taska）の予定と実績（アプリの実績とは別に表示）
+  try { const { homeCalCard } = await import('./calSync.js'); c.appendChild(await homeCalCard()); } catch (_) { /* 表示できなくてもホームは出す */ }
 
   // ③ ワンタップ入力（5つ）
   const quick = h(`<div class="quick home-quick">

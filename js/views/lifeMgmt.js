@@ -113,6 +113,8 @@ export async function renderLifeMgmt(c) {
     <a class="small" href="#mind?tab=review&p=day">過去の日報 ›</a></div>`);
   rc.querySelector('[data-a=rep]').onclick = async () => { if (await reviewForm(m, rep, 'day')) rerender(); };
   g.appendChild(rc);
+  { const slot = h('<div class="cal-slot"></div>'); g.appendChild(slot);
+    import('./calSync.js').then(async (m) => { const card = await m.calRefCard({ cats: null, kind: 'day', title: '今日の活動履歴（カレンダー）' }); if (card) slot.appendChild(card); else slot.remove(); }).catch(() => slot.remove()); }
 
   // 目標（人生設計の毎日・毎週・毎月の目標＝チェック項目、と進行中の短期目標）
   const recur = L.goals.filter((x) => x.recur && x.status === 'active' && Array.isArray(x.checklist) && x.checklist.length)

@@ -38,6 +38,8 @@ async function overview(c, params) {
   const partsHtml = BODY_PARTS.filter((p) => p !== '全身').map((p) => { const d = lastPart[p] ? daysBetween(lastPart[p], today()) : null; return `<div class="kv"><span>${p}</span><span class="${d === null ? 'muted' : d <= 1 ? 'purple' : d <= 3 ? '' : 'green'}">${d === null ? '記録なし' : d === 0 ? '今日' : `${d}日前`}</span></div>`; }).join('');
   g.appendChild(h(`<div class="card g3-last-full"><h2><span>部位別 最終トレーニング</span></h2><div class="parts-cols">${partsHtml}</div><p class="small muted" style="margin:6px 0 0">目安：同じ部位は48〜72時間空けると回復しやすい</p></div>`));
   c.appendChild(g);
+  { const slot = h('<div class="section-gap"></div>'); c.appendChild(slot);
+    import('./calSync.js').then(async (m) => { const card = await m.calRefCard({ cats: ['train'], kind: 'month', title: '今月のカレンダー記録（筋トレ）', overlapDates: new Set(sessions.map((s) => s.date)) }); if (card) slot.appendChild(card); else slot.remove(); }).catch(() => slot.remove()); }
 
   // 種目別グラフ
   const usedIds = [...new Set(sessions.flatMap((s) => (s.entries || []).map((e) => e.exerciseId)))].filter((id) => exMap[id]);

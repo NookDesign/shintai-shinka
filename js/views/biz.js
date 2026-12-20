@@ -112,6 +112,8 @@ async function summary(c, ctx) {
   // 未実装の項目
   g2.appendChild(h(`<div class="card todo-box"><h3>外注化・業務管理 <span class="badge badge-todo">未実装</span></h3><p class="muted small" style="margin:0">何を管理したいか（外注先・依頼内容・費用・マニュアル化した業務など）を決めてから作ります。</p></div>`));
   c.appendChild(g2);
+  { const slot = h('<div class="section-gap"></div>'); c.appendChild(slot);
+    import('./calSync.js').then(async (m) => { const overlapDates = new Set(((await (await import('../db.js')).getSetting('bizLogs', [])) || []).map((x) => x.date)); const card = await m.calRefCard({ cats: ['biz', 'meet'], kind: 'month', title: '今月のカレンダー記録（事業作業・面談）', overlapDates }); if (card) slot.appendChild(card); else slot.remove(); }).catch(() => slot.remove()); }
 
   if (ctx.cur) {
     const bc = h(`<div class="card section-gap"><h2><span>事業の情報</span><span class="row" style="gap:6px"><button class="btn btn-sm" data-a="ed">編集</button><button class="btn btn-sm" data-a="add">＋ 事業を追加</button></span></h2>
