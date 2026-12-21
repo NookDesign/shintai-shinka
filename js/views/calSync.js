@@ -132,7 +132,7 @@ export async function calTab(body, params = {}) {
     let day = null, box = null;
     for (const x of xs.slice(0, 300)) {
       if (x.date !== day) { day = x.date; L.appendChild(h(`<div class="cs-day">${esc(jpDate(day))}${day.slice(0, 4) !== today().slice(0, 4) ? ` ${day.slice(0, 4)}年` : ''}</div>`)); box = h('<div class="list"></div>'); L.appendChild(box); }
-      const li = h(`<div class="li" style="cursor:pointer"><div class="grow"><div class="t">${esc(x.title)}</div><div class="s">${esc(whenLabel(x))}・${catDot(x.cat)}・${esc(x.calendar)}${x.notes ? '・メモあり' : ''}</div></div><div class="v">${badge(x.status)}${x.effMin ? `<div class="small muted">${hm(x.effMin)}</div>` : ''}</div></div>`);
+      const li = h(`<div class="li" style="cursor:pointer"><div class="grow"><div class="t">${esc(x.title)}</div><div class="s">${esc(whenLabel(x))}・${catDot(x.cat)}・${x.kind === 'reminder' ? 'リスト' : 'カレンダー'}「${esc(x.calendar)}」${x.notes ? '・メモあり' : ''}</div></div><div class="v">${badge(x.status)}${x.effMin ? `<div class="small muted">${hm(x.effMin)}</div>` : ''}</div></div>`);
       li.onclick = () => detail(x, prefs);
       box.appendChild(li);
     }

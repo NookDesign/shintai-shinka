@@ -319,9 +319,11 @@ function mergeTaskaLogs(list, now = new Date()) {
   const logs = list.filter(isTaskaDoneLog);
   if (!logs.length) return list;
   const used = new Set(), T = (x) => toDate(x).getTime(), DAY = 86400000;
+  // Taska の完了記録はタイトルの頭に「🎯 」が付くので、記号・絵文字・空白を除いて比べる
+  const norm = (t) => String(t || '').replace(/^[\s\p{Extended_Pictographic}\uFE0F\u200D✓✔☑]+/u, '').trim();
   const pickLog = (r, ok) => {
     let best = null, bd = Infinity;
-    for (const l of logs) { if (used.has(l.id) || l.title !== r.title || !ok(l)) continue; const d = Math.abs(T(l.start) - T(r.completed_at || r.due || r.start)); if (d < bd) { best = l; bd = d; } }
+    for (const l of logs) { if (used.has(l.id) || norm(l.title) !== norm(r.title) || !ok(l)) continue; const d = Math.abs(T(l.start) - T(r.completed_at || r.due || r.start)); if (d < bd) { best = l; bd = d; } }
     if (best) used.add(best.id);
     return best;
   };
