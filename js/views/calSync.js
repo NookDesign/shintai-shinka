@@ -2,7 +2,7 @@
 // 時間管理の「カレンダー連携」タブ（#schedule?tab=cal）と、ホーム・生活管理・事業・学習・筋トレに出す参考カード。
 // カレンダーの記録は「参考」として別に表示し、各画面の実績の合計には足さない（二重計上しない）。
 import { h, esc, today, addDays, jpDate, toast, modal } from '../util.js';
-import { CATS, CAL_TYPES, STATUS_LABEL, catOf, getPrefs, savePrefs, parseInput, preview, importParsed, loadEvents, summarize, periodOf, isStale, setManual, newToken, testInbox, pullInbox } from '../calendarSync.js';
+import { CATS, CAL_TYPES, STATUS_LABEL, catOf, getPrefs, savePrefs, parseInput, preview, importParsed, loadEvents, summarize, periodOf, isStale, setManual, newToken, testInbox, pullInbox, isTaskaDoneLog } from '../calendarSync.js';
 
 const hm = (min) => (min >= 60 ? `${Math.floor(min / 60)}時間${min % 60 ? `${min % 60}分` : ''}` : `${min}分`);
 const rerender = () => window.dispatchEvent(new HashChangeEvent('hashchange'));
@@ -132,7 +132,7 @@ export async function calTab(body, params = {}) {
     let day = null, box = null;
     for (const x of xs.slice(0, 300)) {
       if (x.date !== day) { day = x.date; L.appendChild(h(`<div class="cs-day">${esc(jpDate(day))}${day.slice(0, 4) !== today().slice(0, 4) ? ` ${day.slice(0, 4)}年` : ''}</div>`)); box = h('<div class="list"></div>'); L.appendChild(box); }
-      const li = h(`<div class="li" style="cursor:pointer"><div class="grow"><div class="t">${esc(x.title)}</div><div class="s">${esc(whenLabel(x))}・${catDot(x.cat)}・${x.kind === 'reminder' ? 'リスト' : 'カレンダー'}「${esc(x.calendar)}」${x.notes ? '・メモあり' : ''}</div></div><div class="v">${badge(x.status)}${x.effMin ? `<div class="small muted">${hm(x.effMin)}</div>` : ''}</div></div>`);
+      const li = h(`<div class="li" style="cursor:pointer"><div class="grow"><div class="t">${esc(x.title)}</div><div class="s">${esc(whenLabel(x))}・${catDot(x.cat)}・${isTaskaDoneLog(x) ? 'Taskaの完了記録' : `${x.kind === 'reminder' ? 'Taskaのタスク' : `カレンダー「${esc(x.calendar)}」`}${x.notes ? '・メモあり' : ''}`}</div></div><div class="v">${badge(x.status)}${x.effMin ? `<div class="small muted">${hm(x.effMin)}</div>` : ''}</div></div>`);
       li.onclick = () => detail(x, prefs);
       box.appendChild(li);
     }
@@ -273,7 +273,7 @@ function detail(x, prefs) {
     <div class="kv"><span>タスク名</span><span>${esc(x.title)}</span></div>
     <div class="kv"><span>日付</span><span>${esc(jpDate(x.date))} ${esc(whenLabel(x))}</span></div>
     ${x.kind === 'reminder' ? `<div class="kv"><span>種類</span><span>リマインダー（${x.done ? '完了' : '未完了'}）</span></div><div class="kv"><span>期限</span><span>${x.due ? esc(x.due.replace('T', ' ')) : '<span class="muted">なし</span>'}</span></div><div class="kv"><span>完了日時</span><span>${x.completed_at ? esc(x.completed_at.replace('T', ' ')) : '<span class="muted">—</span>'}</span></div>` : ''}
-    ${x.by_log ? '<div class="kv"><span>完了の確認</span><span>リマインダーは未完了ですが、Taskaの完了記録（カレンダー）があるため実績にしています</span></div>' : x.log_id ? '<div class="kv"><span>完了の確認</span><span>Taskaの完了記録（カレンダー）と同じタスクとして1件にまとめています</span></div>' : ''}
+    ${x.by_log ? '<div class="kv"><span>完了の確認</span><span>リマインダーは未完了ですが、Taskaの完了記録（カレンダー）があるため実績にしています</span></div>' : x.log_id ? '<div class="kv"><span>完了の確認</span><span>Taskaの完了記録（カレンダー）と同じタスクとして1件にまとめています</span></div>' : x.kind === 'reminder' && x.status === 'past' ? `<div class="kv"><span>完了の確認</span><span>${x.log_candidates?.length ? `同じ名前の完了記録（${x.log_candidates.slice(0, 3).map((s) => esc(s.replace('T', ' '))).join('、')}）はありますが、期限の前日〜7日後ではないため当てていません` : 'この期限の前後に、Taskaの完了記録（カレンダー）が届いていません'}</span></div>` : ''}
     <div class="kv"><span>所要時間</span><span>${x.minutes ? `${hm(x.minutes)}${x.effMin ? '' : '<br><span class="small muted">作業時間には使っていません</span>'}` : '<span class="muted">取得できません</span>'}</span></div>
     <div class="kv"><span>カレンダー</span><span>${esc(x.calendar)}</span></div>
     <div class="kv"><span>場所</span><span>${x.location ? esc(x.location) : '<span class="muted">なし</span>'}</span></div>

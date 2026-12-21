@@ -228,7 +228,10 @@ function isGone(r, parsed, seen, base) {
   const last = mine.reduce((a, x) => (x.date > a ? x.date : a), mine[0].date);
   const bd = `${base.getFullYear()}-${pad(base.getMonth() + 1)}-${pad(base.getDate())}`;
   const to = last > bd ? last : bd;
-  return r.date >= from && r.date <= to && (r.date < bd || r.start <= localStr(base));
+  if (r.date < from || r.date > to) return false;
+  // 送られてきた中に送信時刻より後の予定があれば、ショートカットは未来も検索している → 最後の日までの未来の予定も削除判定の対象
+  const coversFuture = mine.some((x) => x.start > localStr(base));
+  return coversFuture || r.date < bd || r.start <= localStr(base);
 }
 const rangeOf = (items) => (items.length ? { from: items.reduce((a, x) => (x.date < a ? x.date : a), items[0].date), to: items.reduce((a, x) => (x.date > a ? x.date : a), items[0].date) } : { from: null, to: null });
 
@@ -298,6 +301,8 @@ export function statusOf(row, prefs, now = new Date()) {
 // 作業時間として使う分数：そのカレンダーで「終了時刻を作業時間に使う」をオンにした時だけ（Taska の終了時刻は実際の作業時間とは限らない）
 // Taska はタスクを完了すると、カレンダーに「メモ：Taska タスク完了」の1分間の予定を作る（完了の記録）
 const TASKA_DONE_NOTE = /Taska\s*タスク完了/;
+const LOG_DAYS = 7; // 期限切れの未完了リマインダーに当てる完了記録：期限の何日後まで
+export const normTitle = (t) => String(t || '').normalize('NFKC').replace(/^[\s\p{Extended_Pictographic}\uFE0F\u200D✓✔☑]+/u, '').replace(/\s+/g, '');
 export const isTaskaDoneLog = (row) => row.kind !== 'reminder' && TASKA_DONE_NOTE.test(row.notes || '');
 export const effMinutes = (row, prefs) => (prefs.calendars[row.calendar]?.useDuration && row.minutes ? row.minutes : null);
 export const STATUS_LABEL = { done: '実績', plan: '予定', past: '予定（時刻経過）' };
@@ -319,8 +324,8 @@ function mergeTaskaLogs(list, now = new Date()) {
   const logs = list.filter(isTaskaDoneLog);
   if (!logs.length) return list;
   const used = new Set(), T = (x) => toDate(x).getTime(), DAY = 86400000;
-  // Taska の完了記録はタイトルの頭に「🎯 」が付くので、記号・絵文字・空白を除いて比べる
-  const norm = (t) => String(t || '').replace(/^[\s\p{Extended_Pictographic}\uFE0F\u200D✓✔☑]+/u, '').trim();
+  // Taska の完了記録はタイトルの頭に「🎯 」が付くので、記号・絵文字・空白を除き、全角・半角の違い（（）と()など）もそろえて比べる
+  const norm = normTitle;
   const pickLog = (r, ok) => {
     let best = null, bd = Infinity;
     for (const l of logs) { if (used.has(l.id) || norm(l.title) !== norm(r.title) || !ok(l)) continue; const d = Math.abs(T(l.start) - T(r.completed_at || r.due || r.start)); if (d < bd) { best = l; bd = d; } }
@@ -331,11 +336,15 @@ function mergeTaskaLogs(list, now = new Date()) {
   const res = new Map();
   // ① 完了済みのリマインダー：完了日時の前後15分以内の完了記録を同じものとして1件に
   for (const r of rems.filter((x) => x.done && x.completed_at)) { const l = pickLog(r, (l) => Math.abs(T(l.start) - T(r.completed_at)) <= 15 * 60000); if (l) res.set(r.id, { ...r, log_id: l.id }); }
-  // ② 期限を過ぎた未完了のリマインダー：期限の前日〜3日後の完了記録があれば実績に（期限前の未完了・これからの予定には使わない）
-  for (const r of rems.filter((x) => !x.done && x.due && T(x.due) <= now.getTime()).sort((a, b) => T(a.due) - T(b.due))) {
-    const l = pickLog(r, (l) => T(l.start) >= T(r.due) - DAY && T(l.start) <= T(r.due) + 3 * DAY);
+  // ② 期限を過ぎた未完了のリマインダー：期限の前日〜7日後の完了記録があれば実績に（期限前の未完了・これからの予定には使わない）。
+  //    同じ名前の次のリマインダー（繰り返しタスクなど）の期限より後の記録は、そちらの分なので使わない
+  const open = rems.filter((x) => !x.done && x.due && T(x.due) <= now.getTime()).sort((a, b) => T(a.due) - T(b.due));
+  for (const r of open) {
+    const next = rems.filter((x) => x !== r && x.due && norm(x.title) === norm(r.title) && T(x.due) > T(r.due)).reduce((a, x) => Math.min(a, T(x.due)), Infinity);
+    const l = pickLog(r, (l) => T(l.start) >= T(r.due) - DAY && T(l.start) <= Math.min(T(r.due) + LOG_DAYS * DAY, next));
     if (l) res.set(r.id, { ...r, status: 'done', start: l.start, date: l.date, time: l.time, completed_at: l.start, by_log: true, log_id: l.id });
   }
+  for (const r of open) if (!res.has(r.id)) { const c = logs.filter((l) => norm(l.title) === norm(r.title)).map((l) => l.start); if (c.length) res.set(r.id, { ...r, log_candidates: c }); }
   const out = list.filter((x) => !isTaskaDoneLog(x)).map((r) => res.get(r.id) || r);
   return [...out, ...logs.filter((l) => !used.has(l.id)).map((l) => ({ ...l, status: 'done' }))];
 }
