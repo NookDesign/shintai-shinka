@@ -200,7 +200,7 @@ const keyOf = (x) => (x.uid ? `u:${x.uid}` : x.kind === 'reminder' ? `r:${x.cale
 const FIELDS = ['title', 'calendar', 'all_day', 'start', 'end', 'date', 'time', 'minutes', 'location', 'notes', 'url', 'kind', 'done', 'due', 'completed_at'];
 
 // 取り込みの下見（まだ保存しない）
-export async function preview(parsed) {
+export async function preview(parsed, base = new Date()) {
   const cur = await rows(TABLE, { includeDeleted: true });
   const byId = new Map(cur.map((r) => [r.id, r]));
   const seen = new Set(); let add = 0, upd = 0, same = 0, dup = 0;
@@ -213,13 +213,27 @@ export async function preview(parsed) {
   }
   const { from, to } = rangeOf(parsed.items);
   const cals = [...new Set(parsed.items.map((x) => x.calendar))];
-  const removed = from ? cur.filter((r) => !r.removed_at && cals.includes(r.calendar) && r.date >= from && r.date <= to && !seen.has(r.id)).length : 0;
+  const removed = cur.filter((r) => isGone(r, parsed, seen, base)).length;
   return { add, upd, same, dup, removed, from, to, calendars: cals, total: parsed.items.length };
+}
+// 削除の判定：今回送られてきた範囲で、前回あったのに今回無いものを「削除済み」にする（記録は消さない）
+// ・リマインダー：ショートカットはリスト全体を送るので、そのリストにあって今回無いものはすべて対象
+// ・カレンダー：カレンダーごとに、今回の最初の日〜送った日（base）まで（「過去◯日」の検索で、その日以降の予定は来ないため）
+function isGone(r, parsed, seen, base) {
+  if (r.removed_at || seen.has(r.id)) return false;
+  const mine = parsed.items.filter((x) => x.calendar === r.calendar && (x.kind === 'reminder') === (r.kind === 'reminder'));
+  if (!mine.length) return false;
+  if (r.kind === 'reminder') return true;
+  const from = mine.reduce((a, x) => (x.date < a ? x.date : a), mine[0].date);
+  const last = mine.reduce((a, x) => (x.date > a ? x.date : a), mine[0].date);
+  const bd = `${base.getFullYear()}-${pad(base.getMonth() + 1)}-${pad(base.getDate())}`;
+  const to = last > bd ? last : bd;
+  return r.date >= from && r.date <= to && (r.date < bd || r.start <= localStr(base));
 }
 const rangeOf = (items) => (items.length ? { from: items.reduce((a, x) => (x.date < a ? x.date : a), items[0].date), to: items.reduce((a, x) => (x.date > a ? x.date : a), items[0].date) } : { from: null, to: null });
 
 // 保存。取り込んだ期間（最初〜最後の日）で、同じカレンダーにあったのに今回見つからない予定は「カレンダーから削除」の印を付ける（消さない）
-export async function importParsed(parsed, source) {
+export async function importParsed(parsed, source, base = new Date()) {
   const now = new Date().toISOString();
   const cur = await rows(TABLE, { includeDeleted: true });
   const byId = new Map(cur.map((r) => [r.id, r]));
@@ -235,7 +249,8 @@ export async function importParsed(parsed, source) {
   const { from, to } = rangeOf(parsed.items);
   const cals = new Set(parsed.items.map((x) => x.calendar));
   let removed = 0;
-  if (from) for (const r of cur) if (!r.removed_at && cals.has(r.calendar) && r.date >= from && r.date <= to && !put.has(r.id)) { put.set(r.id, { ...r, removed_at: now, updated_at: now }); removed++; }
+  const seenIds = new Set(put.keys());
+  for (const r of cur) if (isGone(r, parsed, seenIds, base)) { put.set(r.id, { ...r, removed_at: now, updated_at: now }); removed++; }
   const idb = await db.openDB();
   await new Promise((resolve, reject) => {
     const tr = idb.transaction('rebuild', 'readwrite'); const st = tr.objectStore('rebuild');
@@ -270,8 +285,9 @@ export function classify(row, prefs) {
 // 実績（完了したタスク）か予定か。未来の予定は必ず「予定」。完了記録のカレンダー（または ✓ の印）の過去分だけ「実績」
 export function statusOf(row, prefs, now = new Date()) {
   // リマインダーは「完了したか」がそのまま分かる（完了＝実績、未完了＝予定。期限を過ぎた未完了は「予定・時刻経過」）
-  if (row.kind === 'reminder') return row.status_manual || (row.done ? 'done' : toDate(row.start) > now ? 'plan' : 'past');
-  const startT = toDate(row.start);
+  const dueT = row.all_day ? new Date(toDate(row.start).getTime() + 86400000) : toDate(row.start); // 終日は、その日が終わるまで「予定」
+  if (row.kind === 'reminder') return row.status_manual || (row.done ? 'done' : dueT > now ? 'plan' : 'past');
+  const startT = row.all_day ? dueT : toDate(row.start);
   if (startT > now) return 'plan';
   if (row.status_manual) return row.status_manual;
   const type = prefs.calendars[row.calendar]?.type || 'plan';
@@ -366,7 +382,7 @@ export function pullInbox({ force = false } = {}) {
           const parsed = parseInput(b.text, null, b.at ? new Date(b.at) : new Date());
           st.skipped = (st.skipped || 0) + parsed.skipped;
           if (parsed.samples?.length && !st.skipSample) st.skipSample = parsed.samples[0];
-          if (parsed.items.length) { const r = await importParsed(parsed, 'api'); st.saved += r.saved; st.removed += r.removed; }
+          if (parsed.items.length) { const r = await importParsed(parsed, 'api', b.at ? new Date(b.at) : new Date()); st.saved += r.saved; st.removed += r.removed; }
           st.items = (st.items || 0) + parsed.items.length;
           if (!parsed.items.length) st.sample = String(b.text).slice(0, 300); // 読み取れなかった時の確認用（先頭だけ）
           st.batches++; done.push(b.id);
