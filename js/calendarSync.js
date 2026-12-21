@@ -179,15 +179,18 @@ export function parseInput(text, fallbackCalendar = null, base = new Date()) {
     // リマインダー：完了したものは完了日時を実行日時に、未完了は期限日を予定日に。期限も完了日も無いものは日付が無いので取り込まない
     if (String(pick(o, 'kind') || '').toLowerCase() === 'reminder' || pick(o, 'completed') !== null || pick(o, 'due') !== null || pick(o, 'list') !== null) {
       const title = pick(o, 'title'); const done = truthy(pick(o, 'completed'));
-      const due = parseWhen(pick(o, 'due'), base, done ? -1 : 1), cAt = done ? parseWhen(pick(o, 'completedAt'), base, -1) : null;
+      let due = parseWhen(pick(o, 'due'), base, done ? -1 : 1); const cAt = done ? parseWhen(pick(o, 'completedAt'), base, -1) : null;
+      // 本人ルール（2026-12-22）：期限が書いていない未完了タスクは「受け取った日（当日）まで」として扱う
+      let assumed = false;
+      if (!done && !due && title) { due = { at: localStr(base).slice(0, 10), dateOnly: true }; assumed = true; if (undated.length < 12) undated.push(String(title).trim()); }
       const w = cAt || due;
-      if (!title || !w) { skipped++; if (samples.length < 2) samples.push(JSON.stringify(o).slice(0, 200)); if (title && !done && undated.length < 12) undated.push(String(title).trim()); continue; }
+      if (!title || !w) { skipped++; if (samples.length < 2) samples.push(JSON.stringify(o).slice(0, 200)); continue; }
       if (!done) remOpen++;
       const allDay = w.dateOnly;
       items.push({
         uid: null, kind: 'reminder', title: String(title).trim(), calendar: String(pick(o, 'list') || fallbackCalendar || 'リマインダー').trim(), all_day: allDay,
         start: w.at, end: null, date: w.at.slice(0, 10), time: allDay ? null : w.at.slice(11, 16), minutes: null,
-        done, due: due ? due.at : null, completed_at: cAt ? cAt.at : null,
+        done, due: due ? due.at : null, completed_at: cAt ? cAt.at : null, due_assumed: assumed || undefined,
         location: null, notes: pick(o, 'notes') ? String(pick(o, 'notes')).trim() : null, url: pick(o, 'url') ? String(pick(o, 'url')) : null,
       });
       continue;
@@ -357,7 +360,9 @@ function mergeTaskaLogs(list, now = new Date()) {
   for (const r of rems.filter((x) => x.done && x.completed_at)) { const l = pickLog(r, (l) => Math.abs(T(l.start) - T(r.completed_at)) <= 15 * 60000); if (l) res.set(r.id, { ...r, log_id: l.id }); }
   // ② 期限を過ぎた未完了のリマインダー：期限の前日〜7日後の完了記録があれば実績に（期限前の未完了・これからの予定には使わない）。
   //    同じ名前の次のリマインダー（繰り返しタスクなど）の期限より後の記録は、そちらの分なので使わない
-  const open = rems.filter((x) => !x.done && x.due && T(x.due) <= now.getTime()).sort((a, b) => T(a.due) - T(b.due));
+  // ②' 期限なし（当日扱い）の未完了タスク：同じ日の完了記録だけを当てる（前日の記録は前日の分）
+  for (const r of rems.filter((x) => !x.done && x.due_assumed)) { const l = pickLog(r, (l) => l.date === r.due.slice(0, 10)); if (l) res.set(r.id, { ...r, status: 'done', start: l.start, date: l.date, time: l.time, completed_at: l.start, by_log: true, log_id: l.id }); }
+  const open = rems.filter((x) => !x.done && !x.due_assumed && x.due && T(x.due) <= now.getTime()).sort((a, b) => T(a.due) - T(b.due));
   for (const r of open) {
     const next = rems.filter((x) => x !== r && x.due && norm(x.title) === norm(r.title) && T(x.due) > T(r.due)).reduce((a, x) => Math.min(a, T(x.due)), Infinity);
     const l = pickLog(r, (l) => T(l.start) >= T(r.due) - DAY && T(l.start) <= Math.min(T(r.due) + LOG_DAYS * DAY, next));
@@ -409,7 +414,8 @@ function diagOf(b, parsed) {
     at: b.at, bytes: String(b.text).length, lines: lines.length, reminders: rem.length, events: ev.length, skipped: parsed.skipped,
     lists: [...new Set(rem.map((x) => x.calendar))], cals: [...new Set(ev.map((x) => x.calendar))],
     remFuture: rem.filter((x) => x.date >= t).map((x) => `${x.date} ${x.time || '終日'} ${x.title}${x.done ? '（完了）' : ''}`).slice(0, 5),
-    remLatest: rem.slice().sort((a, c) => c.start.localeCompare(a.start)).slice(0, 2).map((x) => `${x.date} ${x.title}`),
+    remLatest: rem.filter((x) => !x.due_assumed).sort((a, c) => c.start.localeCompare(a.start)).slice(0, 2).map((x) => `${x.date} ${x.title}`),
+    latestDate: rem.filter((x) => !x.due_assumed).map((x) => x.date).sort().pop() || null,
     skipSample: parsed.samples?.[0] || null, head: lines[0] ? lines[0].slice(0, 160) : '',
     total: parsed.total, empty: parsed.empty, remLike: parsed.remLike, remOpen: parsed.remOpen, undated: parsed.undated, sigs: parsed.sigs,
   };
@@ -427,7 +433,9 @@ export function diagVerdict(d) {
     if (d.remOpen > 0) return { ok: false, text: `リマインダー${d.reminders}件は届きましたが、未完了の${d.remOpen}件はどれも期限が今日より前です。` };
     return { ok: false, text: `リマインダー${d.reminders}件は届きましたが、今日以降のタスクが0件です。` };
   }
-  return { ok: true, text: `リマインダー${d.reminders}件（今日以降${d.remFuture.length}件以上）とカレンダー${d.events}件を受け取りました。` };
+  const gap = d.latestDate ? Math.round((new Date(String(d.at || '').slice(0, 10) || Date.now()) - new Date(d.latestDate)) / 86400000) : null;
+  const old = gap !== null && gap > 7 ? `ただし、期限・完了日のあるタスクは${d.latestDate.slice(5).replace('-', '/')}が最後です。それより後に作ったタスクは、リマインダーに入っていません（Taska側の書き出しが止まっている可能性）。` : '';
+  return { ok: !old, text: `リマインダー${d.reminders}件（今日以降${d.remFuture.length}件以上${d.undated?.length ? `、うち期限なし${d.undated.length}件は当日扱い` : ''}）とカレンダー${d.events}件を受け取りました。${old}` };
 }
 export async function saveDiag(d) { const old = (await db.getSetting('calSyncDiag', [])) || []; await db.setSetting('calSyncDiag', [d, ...old].slice(0, 12)); }
 export { diagOf };
