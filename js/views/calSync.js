@@ -56,7 +56,7 @@ async function runImport(text, source, fileCal = null) {
   if (!text || !text.trim()) { toast('内容が空です。ショートカットを実行してから取り込んでください', 'err'); return false; }
   const parsed = parseInput(text, source === 'ics' ? fileCal : null);
   if (!parsed.items.length) {
-    await modal({ title: '取り込める予定がありません', body: `<p class="muted">タスク名と開始日時が読み取れる予定が見つかりませんでした${parsed.skipped ? `（読み取れなかった項目 ${parsed.skipped}件）` : ''}。ショートカットの「辞書」のキー（title・start など）と、日付の書式（ISO 8601）を確認してください。</p>`, actions: [{ label: '閉じる', value: true }] });
+    await modal({ title: '取り込める予定がありません', body: `<p class="muted">タスク名と開始日時が読み取れる予定が見つかりませんでした${parsed.skipped ? `（読み取れなかった項目 ${parsed.skipped}件）` : ''}。ショートカットの「辞書」のキー（title・start など）、値が「繰り返し項目」のままになっていないかを確認してください。</p>`, actions: [{ label: '閉じる', value: true }] });
     return false;
   }
   const pv = await preview(parsed);
@@ -253,7 +253,7 @@ function guideCard() {
       <li>検索「<b>各項目を繰り返す</b>」→ 追加（入力が「カレンダーの予定」になっていればOK）。</li>
       <li>検索「<b>辞書</b>」→ 追加し、「繰り返す」と「繰り返しの終了」の<b>間</b>に入れる。「新規項目を追加」→「テキスト」で次の7つを作る（値は「繰り返し項目」をタップして項目名を選ぶ）：<br>
         <code>title</code> = タイトル／<code>start</code> = 開始日／<code>end</code> = 終了日／<code>allDay</code> = 終日／<code>calendar</code> = カレンダー／<code>location</code> = 場所／<code>notes</code> = メモ<br>
-        ※ 開始日・終了日は、入れた変数をタップ →「日付のフォーマット」を <b>ISO 8601</b>、「時刻を含める」をオン。</li>
+        ※ 値は「繰り返し項目」をタップして項目（タイトル・開始日など）を選ぶ。日付の書式はそのままで大丈夫です。</li>
       <li>検索「<b>クリップボードにコピー</b>」→「繰り返しの終了」の<b>下</b>に追加（入力は「繰り返しの結果」）。</li>
       <li>▶で実行 → 自己投資の「時間管理 → カレンダー連携」で「<b>コピーした内容を取り込む</b>」。</li>
     </ol>
