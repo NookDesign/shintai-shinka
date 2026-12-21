@@ -70,6 +70,10 @@ export async function renderTime(c, params = {}) {
     return;
   }
   const d = await load();
+  // Taska（リマインダー・カレンダー連携で取り込んだ項目）。表示だけで、このアプリのタスク・予定には保存しない（二重管理しない）
+  if (['today', 'tasks', 'events'].includes(tab)) {
+    try { const [{ loadEvents }, cs] = await Promise.all([import('../calendarSync.js'), import('./calSync.js')]); d.cal = (await loadEvents()).list; d.taskaRow = cs.taskaRow; } catch (_) { d.cal = []; }
+  }
   if (tab === 'today') todayTab(body, d);
   else if (tab === 'tasks') tasksTab(body, d, params);
   else if (tab === 'events') eventsTab(body, d);
@@ -85,13 +89,18 @@ function todayTab(body, d) {
   const ev = eventsBetween(d.events, t, t);
   const evCard = h(`<div class="card"><h2><span>今日の予定</span><button class="btn btn-sm" data-a="ev">＋ 予定</button></h2>${ev.length ? ev.map((e) => `<div class="kv"><span>${esc(e.title)}</span><span>${e.start_time ? `${timeLabel(e.start_time)}${e.end_time ? `〜${timeLabel(e.end_time)}` : ''}` : '終日'}</span></div>`).join('') : '<p class="muted small">今日の予定はありません。</p>'}</div>`);
   evCard.querySelector('[data-a=ev]').onclick = () => eventForm(null, t);
+  const tk = (d.cal || []).filter((x) => x.date === t).sort((a, b) => String(a.time || '').localeCompare(String(b.time || '')));
+  if (tk.length) { evCard.appendChild(h(`<div class="small muted" style="margin-top:10px">Taska（${tk.filter((x) => x.status === 'done').length}/${tk.length} 完了）</div>`)); tk.forEach((x) => evCard.appendChild(d.taskaRow(x))); if (!ev.length) evCard.querySelector('p.muted')?.remove(); }
   g.appendChild(evCard);
   const due = d.tasks.filter((x) => x.status !== 'done' && x.due_date && x.due_date <= t).sort((a, b) => a.due_date.localeCompare(b.due_date) || a.priority - b.priority);
   const top = d.tasks.filter((x) => x.status !== 'done' && !x.due_date && x.priority === 1);
   const tkCard = h(`<div class="card"><h2><span>今日やること</span><button class="btn btn-sm" data-a="tk">＋ タスク</button></h2><div class="list"></div></div>`);
   const list = tkCard.querySelector('.list');
   [...due, ...top].forEach((x) => list.appendChild(taskRow(x, t)));
-  if (!due.length && !top.length) list.innerHTML = '<p class="muted small">期限が今日まで、または優先度「高」のタスクはありません。</p>';
+  // Taska の未完了で、期限が今日まで（期限切れを含む直近14日）
+  const tkDue = (d.cal || []).filter((x) => x.kind === 'reminder' && x.status !== 'done' && x.date <= t && x.date >= addDays(t, -14)).sort((a, b) => a.start.localeCompare(b.start));
+  tkDue.forEach((x) => list.appendChild(d.taskaRow(x, { showDate: x.date !== t })));
+  if (!due.length && !top.length && !tkDue.length) list.innerHTML = '<p class="muted small">期限が今日まで、または優先度「高」のタスクはありません。</p>';
   tkCard.querySelector('[data-a=tk]').onclick = () => taskForm(null);
   g.appendChild(tkCard);
   const sched = d.habits.filter((hb) => habitScheduled(hb, t));
@@ -159,6 +168,15 @@ function tasksTab(body, d, params) {
   items.slice(0, 200).forEach((x) => list.appendChild(taskRow(x)));
   if (!items.length) list.innerHTML = `<p class="muted small">${show === 'done' ? '完了したタスクはありません。' : '未完了のタスクはありません。'}</p>`;
   body.appendChild(card);
+  // Taska のタスク（リマインダー）。未完了＝期限の早い順、完了済み＝完了日時の新しい順
+  const rem = (d.cal || []).filter((x) => x.kind === 'reminder' && (show === 'done' ? x.status === 'done' : x.status !== 'done'));
+  if (rem.length) {
+    rem.sort(show === 'done' ? (a, b) => b.start.localeCompare(a.start) : (a, b) => a.start.localeCompare(b.start));
+    const tc = h(`<div class="card section-gap"><h2><span>Taskaのタスク（${show === 'done' ? '完了済み' : '未完了'}）</span><span class="small muted">${rem.length}件</span></h2><div class="list"></div>
+      <p class="small muted" style="margin:8px 0 0">リマインダー経由で取り込んだ表示です。完了・編集はTaskaで行うと、次の同期で反映されます。</p></div>`);
+    rem.slice(0, 200).forEach((x) => tc.querySelector('.list').appendChild(d.taskaRow(x, { showDate: true })));
+    body.appendChild(tc);
+  }
 }
 
 function repeatFields(rep) {
@@ -211,6 +229,14 @@ function eventsTab(body, d) {
   if (!ev.length) list.innerHTML = '<p class="muted small">これから4週間の予定はありません。</p>';
   card.querySelector('[data-a=new]').onclick = () => eventForm(null, t);
   body.appendChild(card);
+  // Taska のこれからの予定（未完了・今日〜4週間）
+  const fut = (d.cal || []).filter((x) => x.status !== 'done' && x.date >= t && x.date <= to).sort((a, b) => a.start.localeCompare(b.start));
+  if (fut.length) {
+    const tc = h(`<div class="card section-gap"><h2><span>Taskaのこれからの予定</span><span class="small muted">${fut.length}件</span></h2><div class="list"></div></div>`);
+    let ld = '';
+    for (const x of fut) { if (x.date !== ld) { tc.querySelector('.list').appendChild(h(`<div class="small muted" style="margin:10px 0 2px">${jpDate(x.date)}${x.date === t ? '・今日' : ''}</div>`)); ld = x.date; } tc.querySelector('.list').appendChild(d.taskaRow(x)); }
+    body.appendChild(tc);
+  }
   body.appendChild(h('<p class="small muted">面談は「生活スケジュール」で記録すると、睡眠・筋トレの予定と自動で連携します。</p>'));
 }
 

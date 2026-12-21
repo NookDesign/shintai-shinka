@@ -254,8 +254,9 @@ export async function importParsed(parsed, source) {
 
 // 本人が1件ずつ直した分類・状態（再取り込みでも消えない）
 export async function setManual(row, patch) {
-  const keep = Object.fromEntries(Object.entries(row).filter(([k]) => !['cat', 'by', 'status', 'effMin'].includes(k)));
-  return saveRow(TABLE, { ...keep, ...patch });
+  const cur = (await rows(TABLE, { includeDeleted: true })).find((r) => r.id === row.id); // 画面用に合成した値は保存しない
+  if (!cur) return null;
+  return saveRow(TABLE, { ...cur, ...patch });
 }
 
 // ---------- 分類と状態 ----------
@@ -274,11 +275,14 @@ export function statusOf(row, prefs, now = new Date()) {
   if (startT > now) return 'plan';
   if (row.status_manual) return row.status_manual;
   const type = prefs.calendars[row.calendar]?.type || 'plan';
-  const marked = (prefs.doneMarks || []).some((m) => m && row.title.includes(m));
+  const marked = (prefs.doneMarks || []).some((m) => m && row.title.includes(m)) || TASKA_DONE_NOTE.test(row.notes || '');
   if (type === 'done' || marked) return 'done';
   return 'past'; // 予定のまま時刻が過ぎたもの（実行したかはカレンダーからは分からない）
 }
 // 作業時間として使う分数：そのカレンダーで「終了時刻を作業時間に使う」をオンにした時だけ（Taska の終了時刻は実際の作業時間とは限らない）
+// Taska はタスクを完了すると、カレンダーに「メモ：Taska タスク完了」の1分間の予定を作る（完了の記録）
+const TASKA_DONE_NOTE = /Taska\s*タスク完了/;
+export const isTaskaDoneLog = (row) => row.kind !== 'reminder' && TASKA_DONE_NOTE.test(row.notes || '');
 export const effMinutes = (row, prefs) => (prefs.calendars[row.calendar]?.useDuration && row.minutes ? row.minutes : null);
 export const STATUS_LABEL = { done: '実績', plan: '予定', past: '予定（時刻経過）' };
 
@@ -286,10 +290,29 @@ export const STATUS_LABEL = { done: '実績', plan: '予定', past: '予定（�
 export async function loadEvents() {
   const [all, prefs] = await Promise.all([rows(TABLE), getPrefs()]);
   const now = new Date();
-  const list = all.filter((r) => !r.removed_at && prefs.calendars[r.calendar]?.type !== 'skip')
-    .map((r) => ({ ...r, ...classify(r, prefs), status: statusOf(r, prefs, now), effMin: effMinutes(r, prefs) }))
-    .sort((a, b) => b.start.localeCompare(a.start));
+  let list = all.filter((r) => !r.removed_at && prefs.calendars[r.calendar]?.type !== 'skip')
+    .map((r) => ({ ...r, ...classify(r, prefs), status: statusOf(r, prefs, now), effMin: effMinutes(r, prefs) }));
+  list = mergeTaskaLogs(list).sort((a, b) => b.start.localeCompare(a.start));
   return { list, prefs, removedCount: all.filter((r) => r.removed_at).length };
+}
+
+// 同じタスクの「リマインダー」と「カレンダーの完了記録」を1件にまとめる（二重に数えない）。
+// 同じタスク名で、完了記録の日時がリマインダーの完了日時（未完了なら期限）の前後3日以内なら同じタスクとみなし、
+// リマインダー側を実績（完了日時＝完了記録の時刻）にして、完了記録の方は一覧から外す。
+function mergeTaskaLogs(list) {
+  const logs = list.filter(isTaskaDoneLog);
+  if (!logs.length) return list;
+  const used = new Set();
+  const out = list.filter((x) => !isTaskaDoneLog(x)).map((r) => {
+    if (r.kind !== 'reminder' || r.status_manual) return r;
+    const ref = toDate(r.completed_at || r.due || r.start).getTime();
+    let best = null, bd = Infinity;
+    for (const l of logs) { if (used.has(l.id) || l.title !== r.title) continue; const d = Math.abs(toDate(l.start).getTime() - ref); if (d < bd && d <= 3 * 86400000) { best = l; bd = d; } }
+    if (!best) return r;
+    used.add(best.id);
+    return r.status === 'done' ? { ...r, log_id: best.id } : { ...r, status: 'done', start: best.start, date: best.date, time: best.time, completed_at: best.start, by_log: true, log_id: best.id };
+  });
+  return [...out, ...logs.filter((l) => !used.has(l.id)).map((l) => ({ ...l, status: 'done' }))];
 }
 
 // 期間の集計（件数・時間はカテゴリ別、実績と予定を分ける。時間は所要時間が分かるものだけ）

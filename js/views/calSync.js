@@ -260,11 +260,20 @@ function guideCard() {
     <p class="small muted">取得できない情報：Taskaの「完了したかどうか」がカレンダーに入らない場合は、カレンダーの種類（完了タスク／予定）とタスク名の印で判定します。カレンダーの予定IDはショートカットから取得できないため、重複は「カレンダー＋開始日時＋タスク名」で防いでいます（タスク名や時刻を変えると、古い方は削除済み・新しい方が追加になります）。</p></details>`);
 }
 
+export const calDetail = (x) => detail(x);
+// 時間管理の「今日・タスク・予定」に出す1行（Taskaの項目。完了・編集はTaska側で行う）
+export function taskaRow(x, { showDate = false } = {}) {
+  style();
+  const el = h(`<div class="kv" style="cursor:pointer;align-items:center"><span>${x.status === 'done' ? '✅' : '◯'} ${esc(x.title)}<br><span class="small ${x.status === 'past' ? 'red' : 'muted'}">Taska・${showDate ? `${esc(jpDate(x.date))} ` : ''}${esc(whenLabel(x))}${x.status === 'past' ? '・期限切れ' : ''}・${catDot(x.cat)}</span></span><span>${badge(x.status)}</span></div>`);
+  el.onclick = () => detail(x);
+  return el;
+}
 function detail(x, prefs) {
   const body = h(`<div>
     <div class="kv"><span>タスク名</span><span>${esc(x.title)}</span></div>
     <div class="kv"><span>日付</span><span>${esc(jpDate(x.date))} ${esc(whenLabel(x))}</span></div>
     ${x.kind === 'reminder' ? `<div class="kv"><span>種類</span><span>リマインダー（${x.done ? '完了' : '未完了'}）</span></div><div class="kv"><span>期限</span><span>${x.due ? esc(x.due.replace('T', ' ')) : '<span class="muted">なし</span>'}</span></div><div class="kv"><span>完了日時</span><span>${x.completed_at ? esc(x.completed_at.replace('T', ' ')) : '<span class="muted">—</span>'}</span></div>` : ''}
+    ${x.by_log ? '<div class="kv"><span>完了の確認</span><span>リマインダーは未完了ですが、Taskaの完了記録（カレンダー）があるため実績にしています</span></div>' : x.log_id ? '<div class="kv"><span>完了の確認</span><span>Taskaの完了記録（カレンダー）と同じタスクとして1件にまとめています</span></div>' : ''}
     <div class="kv"><span>所要時間</span><span>${x.minutes ? `${hm(x.minutes)}${x.effMin ? '' : '<br><span class="small muted">作業時間には使っていません</span>'}` : '<span class="muted">取得できません</span>'}</span></div>
     <div class="kv"><span>カレンダー</span><span>${esc(x.calendar)}</span></div>
     <div class="kv"><span>場所</span><span>${x.location ? esc(x.location) : '<span class="muted">なし</span>'}</span></div>

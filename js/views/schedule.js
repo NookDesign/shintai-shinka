@@ -119,7 +119,7 @@ function sleepLine(rec) {
 
 // ホーム用「今日の予定」：時間順のタイムラインに、記録から分かる完了状態を重ねる（記録が無いものは完了にしない）。
 // menuEl を渡すと、筋トレの行の下に今日のメニュー（簡潔版）を入れる。
-export async function homeScheduleCard(onChange, menuEl = null) {
+export async function homeScheduleCard(onChange, menuEl = null, taska = []) {
   const t = today();
   const [d, plan] = [await loadLifeData(), await getPlan()];
   const s = daySchedule(d, plan, t);
@@ -135,13 +135,20 @@ export async function homeScheduleCard(onChange, menuEl = null) {
     return {};
   };
   const href = { wake: '#recovery', gym: '#training', biz: '#schedule', prep: '#schedule', work: '#schedule', bed: '#recovery' };
-  const rows = s.blocks.map((b, i) => {
+  // 1日は5時から（0:00〜4:59 は前日の続き）として並べる
+  const toMin = (x) => { const m = String(x || '').match(/(\d{1,2}):(\d{2})/); if (!m) return 99 * 60; const v = Number(m[1]) * 60 + Number(m[2]); return v < 300 ? v + 1440 : v; };
+  const blockRows = s.blocks.map((b, i) => {
     const st = rowState(b);
-    return `<button type="button" class="hs-row k-${b.kind} ${st.done ? 'done' : ''}" data-i="${i}">
+    return { m: toMin(b.t), i, html: `<button type="button" class="hs-row k-${b.kind} ${st.done ? 'done' : ''}" data-i="${i}">
       <span class="hs-t">${esc(b.t)}${b.e ? `<small>〜${esc(b.e)}</small>` : ''}</span>
       <span class="hs-ic">${st.done ? '✓' : KIND_IC[b.kind] || '・'}</span>
-      <span class="hs-l">${esc(b.label)}${st.note ? `<small>${st.note}</small>` : ''}</span><span class="hs-go">›</span></button>`;
-  }).join('');
+      <span class="hs-l">${esc(b.label)}${st.note ? `<small>${st.note}</small>` : ''}</span><span class="hs-go">›</span></button>` };
+  });
+  // Taska（リマインダー・カレンダーから取り込んだ今日の項目）。アプリの記録とは別物として「Taska」と表示
+  const taskaRows = taska.map((x, j) => ({ m: x.all_day ? -1 : toMin(x.time), html: `<button type="button" class="hs-row k-taska ${x.status === 'done' ? 'done' : ''}" data-x="${j}">
+      <span class="hs-t">${x.all_day ? '終日' : esc(x.time)}</span><span class="hs-ic">${x.status === 'done' ? '✓' : '◯'}</span>
+      <span class="hs-l">${esc(x.title)}<small>Taska・${x.status === 'done' ? '完了' : x.status === 'past' ? '未完了（時刻経過）' : '予定'}</small></span><span class="hs-go">›</span></button>` }));
+  const rows = [...blockRows, ...taskaRows].sort((a, b) => a.m - b.m).map((r) => r.html).join('');
   const card = h(`<div class="card full home-sched"><h2><span>今日の予定｜${DOW_JP[s.dow]}</span><a href="#schedule" class="small">週間 ›</a></h2>
     <div class="hs-list">${rows}</div>
     ${s.notes.length ? `<div class="life-note">${s.notes.map(esc).join('<br>')}</div>` : ''}
@@ -149,7 +156,8 @@ export async function homeScheduleCard(onChange, menuEl = null) {
     <div class="row life-acts"><button class="btn btn-sm" data-a="day">予定を変更</button><button class="btn btn-sm" data-a="meet">＋面談</button>
       <button class="btn btn-sm ${running ? 'btn-danger' : 'btn-primary'}" data-a="timer">${running ? `■ 事業作業を終了（${esc(new Date(running.startedAt).toTimeString().slice(0, 5))}開始）` : '▶ 事業作業を開始'}</button></div>
     ${left >= 0 ? `<div class="small muted" style="margin-top:6px">4/30まで残り${left}日</div>` : ''}</div>`);
-  card.querySelectorAll('.hs-row').forEach((el) => { el.onclick = async () => {
+  card.querySelectorAll('.hs-row[data-x]').forEach((el) => { el.onclick = async () => { const { calDetail } = await import('./calSync.js'); calDetail(taska[Number(el.dataset.x)]); }; });
+  card.querySelectorAll('.hs-row[data-i]').forEach((el) => { el.onclick = async () => {
     const b = s.blocks[Number(el.dataset.i)];
     if (b.kind === 'meet') { const m = d.meetings.find((x) => x.id === b.id); if (await meetingForm(t, m || null)) onChange(); return; }
     if (b.kind === 'wake' || (b.kind === 'bed' && !rec)) { if (await recoveryForm(rec || null)) onChange(); return; }
