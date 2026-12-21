@@ -417,6 +417,7 @@ function diagOf(b, parsed) {
     remLatest: rem.filter((x) => !x.due_assumed).sort((a, c) => c.start.localeCompare(a.start)).slice(0, 2).map((x) => `${x.date} ${x.title}`),
     latestDate: rem.filter((x) => !x.due_assumed).map((x) => x.date).sort().pop() || null,
     skipSample: parsed.samples?.[0] || null, head: lines[0] ? lines[0].slice(0, 160) : '',
+    tail: lines.slice(-4).map((l) => l.slice(0, 160)), // 届いた最後の4行（検索結果の並びの終わり＝新しいタスクの確認用）
     total: parsed.total, empty: parsed.empty, remLike: parsed.remLike, remOpen: parsed.remOpen, undated: parsed.undated, sigs: parsed.sigs,
   };
 }

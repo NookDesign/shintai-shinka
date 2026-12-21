@@ -98,6 +98,7 @@ export async function calTab(body, params = {}) {
     <b>前回の受信${diag[0] ? `（${esc(syncLabel(diag[0].at))}）` : ''}：</b>${esc(vd.text)}
     ${diag[0] ? `<br><span class="muted">${diag[0].lines}行・読めた項目${diag[0].total ?? '?'}件・リマインダー${diag[0].reminders}件${diag[0].lists?.length ? `（${diag[0].lists.map(esc).join('、')}）` : ''}・カレンダー${diag[0].events}件${diag[0].cals?.length ? `（${diag[0].cals.map(esc).join('、')}）` : ''}${diag[0].skipped ? `・読めず${diag[0].skipped}件` : ''}</span>` : ''}
     ${diag[0]?.remLatest?.length ? `<br><span class="muted">いちばん新しいタスク：</span>${diag[0].remLatest.map(esc).join('／')}` : ''}
+    ${diag[0]?.tail?.length && diag[0].reminders ? `<br><span class="muted">届いた最後の${diag[0].tail.length}行：</span>${diag[0].tail.map((l) => `<br><code style="word-break:break-all">${esc(l)}</code>`).join('')}` : ''}
     ${diag[0]?.sigs?.length ? `<br><span class="muted">届いた辞書のキー：</span><code style="word-break:break-all">${diag[0].sigs.map(esc).join(' ／ ')}</code>` : ''}
     ${!vd.ok && diag[0]?.skipSample ? `<br><span class="muted">読めなかった例：</span><code style="word-break:break-all">${esc(diag[0].skipSample)}</code>` : ''}</div>`);
   sync.querySelector('[data-a=clip]').onclick = syncFromClipboard;
