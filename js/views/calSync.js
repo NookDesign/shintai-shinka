@@ -97,6 +97,7 @@ export async function calTab(body, params = {}) {
   sync.querySelector('h2').insertAdjacentHTML('afterend', `<div class="small" style="margin:0 0 10px;padding:10px 12px;border-radius:12px;border:1px solid ${vd.ok ? 'rgba(74,222,128,.45)' : 'rgba(251,191,36,.55)'};background:${vd.ok ? 'rgba(74,222,128,.08)' : 'rgba(251,191,36,.08)'}">
     <b>前回の受信${diag[0] ? `（${esc(syncLabel(diag[0].at))}）` : ''}：</b>${esc(vd.text)}
     ${diag[0] ? `<br><span class="muted">${diag[0].lines}行・読めた項目${diag[0].total ?? '?'}件・リマインダー${diag[0].reminders}件${diag[0].lists?.length ? `（${diag[0].lists.map(esc).join('、')}）` : ''}・カレンダー${diag[0].events}件${diag[0].cals?.length ? `（${diag[0].cals.map(esc).join('、')}）` : ''}${diag[0].skipped ? `・読めず${diag[0].skipped}件` : ''}</span>` : ''}
+    ${diag[0]?.remLatest?.length ? `<br><span class="muted">いちばん新しいタスク：</span>${diag[0].remLatest.map(esc).join('／')}` : ''}
     ${diag[0]?.sigs?.length ? `<br><span class="muted">届いた辞書のキー：</span><code style="word-break:break-all">${diag[0].sigs.map(esc).join(' ／ ')}</code>` : ''}
     ${!vd.ok && diag[0]?.skipSample ? `<br><span class="muted">読めなかった例：</span><code style="word-break:break-all">${esc(diag[0].skipSample)}</code>` : ''}</div>`);
   sync.querySelector('[data-a=clip]').onclick = syncFromClipboard;

@@ -85,6 +85,20 @@ export function parseWhen(v, base = new Date(), dir = 0) {
     if ((ap === '午前' || ap === 'AM') && hh === 12) hh = 0;
     return { at: `${date}T${pad(hh)}:${m[6]}`, dateOnly: false };
   }
+  // 年なし：12月22日 23:59、12/22 23:59（年は基準日にいちばん近いものを使う）
+  m = s.replace(/[（(][日月火水木金土][)）]/g, ' ').replace(/(\d{1,2})時(\d{1,2})分?/, '$1:$2').replace(/(\d{1,2})時/, '$1:00')
+    .match(/^(\d{1,2})[/月]\s*(\d{1,2})日?(?:\s*(?:(午前|午後)\s*)?(\d{1,2}):(\d{2})(?::\d{2})?\s*(AM|PM)?)?$/i);
+  if (m && Number(m[1]) >= 1 && Number(m[1]) <= 12) {
+    const by = base.getFullYear();
+    const cand = [by - 1, by, by + 1].map((y) => new Date(y, Number(m[1]) - 1, Number(m[2])));
+    const best = cand.reduce((a, c) => (Math.abs(c - base) < Math.abs(a - base) ? c : a));
+    const date = `${best.getFullYear()}-${pad(m[1])}-${pad(m[2])}`;
+    if (m[4] === undefined) return { at: date, dateOnly: true };
+    let hh = Number(m[4]); const ap = (m[3] || m[6] || '').toUpperCase();
+    if ((ap === '午後' || ap === 'PM') && hh < 12) hh += 12;
+    if ((ap === '午前' || ap === 'AM') && hh === 12) hh = 0;
+    return { at: `${date}T${pad(hh)}:${m[5]}`, dateOnly: false };
+  }
   // 英語表記など（Dec 21, 2026 at 7:05 AM）
   const d = new Date(s.replace(/\bat\b/, ''));
   if (!isNaN(d)) return { at: localStr(d), dateOnly: false };
@@ -155,7 +169,7 @@ function icsEvents(text) {
 export function parseInput(text, fallbackCalendar = null, base = new Date()) {
   const isIcs = /BEGIN:VCALENDAR|BEGIN:VEVENT/.test(text);
   const raw = isIcs ? icsEvents(text) : jsonObjects(text);
-  const items = [], samples = []; let skipped = 0, empty = 0, remLike = 0;
+  const items = [], samples = []; let skipped = 0, empty = 0, remLike = 0, remOpen = 0; const undated = [];
   const sigs = new Map(); // 届いた辞書のキーの組み合わせ（診断用）
   for (const o of raw) {
     if (!o || typeof o !== 'object') { skipped++; continue; }
@@ -167,7 +181,8 @@ export function parseInput(text, fallbackCalendar = null, base = new Date()) {
       const title = pick(o, 'title'); const done = truthy(pick(o, 'completed'));
       const due = parseWhen(pick(o, 'due'), base, done ? -1 : 1), cAt = done ? parseWhen(pick(o, 'completedAt'), base, -1) : null;
       const w = cAt || due;
-      if (!title || !w) { skipped++; if (samples.length < 2) samples.push(JSON.stringify(o).slice(0, 200)); continue; }
+      if (!title || !w) { skipped++; if (samples.length < 2) samples.push(JSON.stringify(o).slice(0, 200)); if (title && !done && undated.length < 12) undated.push(String(title).trim()); continue; }
+      if (!done) remOpen++;
       const allDay = w.dateOnly;
       items.push({
         uid: null, kind: 'reminder', title: String(title).trim(), calendar: String(pick(o, 'list') || fallbackCalendar || 'リマインダー').trim(), all_day: allDay,
@@ -195,7 +210,7 @@ export function parseInput(text, fallbackCalendar = null, base = new Date()) {
       url: pick(o, 'url') ? String(pick(o, 'url')) : null,
     });
   }
-  return { items, skipped, samples, format: isIcs ? 'ics' : 'shortcut', total: raw.length, empty, remLike, sigs: [...sigs].slice(0, 4).map(([k, n]) => `${n}件：${k}`) };
+  return { items, skipped, samples, format: isIcs ? 'ics' : 'shortcut', total: raw.length, empty, remLike, remOpen, undated, sigs: [...sigs].slice(0, 4).map(([k, n]) => `${n}件：${k}`) };
 }
 
 // 重複を防ぐキー：識別子があればそれ、なければ「カレンダー＋開始日時＋タスク名」
@@ -396,7 +411,7 @@ function diagOf(b, parsed) {
     remFuture: rem.filter((x) => x.date >= t).map((x) => `${x.date} ${x.time || '終日'} ${x.title}${x.done ? '（完了）' : ''}`).slice(0, 5),
     remLatest: rem.slice().sort((a, c) => c.start.localeCompare(a.start)).slice(0, 2).map((x) => `${x.date} ${x.title}`),
     skipSample: parsed.samples?.[0] || null, head: lines[0] ? lines[0].slice(0, 160) : '',
-    total: parsed.total, empty: parsed.empty, remLike: parsed.remLike, sigs: parsed.sigs,
+    total: parsed.total, empty: parsed.empty, remLike: parsed.remLike, remOpen: parsed.remOpen, undated: parsed.undated, sigs: parsed.sigs,
   };
 }
 // 診断から「何が原因か」を1文で出す（推測ではなく、届いた中身だけで判定）
@@ -406,7 +421,12 @@ export function diagVerdict(d) {
   if (d.empty) return { ok: false, text: `届いた${d.total}件のうち${d.empty}件は中身が空の辞書でした。辞書の値（タイトル・期限など）に、繰り返しの中の「繰り返し項目」が入っていません。` };
   if (!d.reminders && !d.remLike) return { ok: false, text: `届いたのはカレンダー${d.events}件だけで、リマインダー（Taskaのタスク）は1件も入っていません。ショートカットの送信内容に、リマインダー側の結果が含まれていません。` };
   if (!d.reminders && d.remLike) return { ok: false, text: `リマインダーらしい項目は${d.remLike}件届きましたが、タイトルか期限が空で読めませんでした。` };
-  if (!d.remFuture?.length) return { ok: false, text: `リマインダー${d.reminders}件は届きましたが、今日以降のタスクが0件です。「リマインダーを検索」の条件が完了済みだけになっている可能性があります。` };
+  if (!d.remFuture?.length) {
+    if (d.undated?.length) return { ok: false, text: `リマインダー${d.reminders}件は届きましたが、未完了のタスク（${d.undated.slice(0, 6).join('、')}${d.undated.length > 6 ? ' など' : ''}）は期限日が空で届いています。Taskaがリマインダーに期限日を入れていないため、日付が分かりません。` };
+    if (d.remOpen === 0) return { ok: false, text: `リマインダー${d.reminders}件は届きましたが、すべて完了済みです。未完了のタスクが1件も含まれていません。` };
+    if (d.remOpen > 0) return { ok: false, text: `リマインダー${d.reminders}件は届きましたが、未完了の${d.remOpen}件はどれも期限が今日より前です。` };
+    return { ok: false, text: `リマインダー${d.reminders}件は届きましたが、今日以降のタスクが0件です。` };
+  }
   return { ok: true, text: `リマインダー${d.reminders}件（今日以降${d.remFuture.length}件以上）とカレンダー${d.events}件を受け取りました。` };
 }
 export async function saveDiag(d) { const old = (await db.getSetting('calSyncDiag', [])) || []; await db.setSetting('calSyncDiag', [d, ...old].slice(0, 12)); }
