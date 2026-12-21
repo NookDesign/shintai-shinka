@@ -155,9 +155,13 @@ function icsEvents(text) {
 export function parseInput(text, fallbackCalendar = null, base = new Date()) {
   const isIcs = /BEGIN:VCALENDAR|BEGIN:VEVENT/.test(text);
   const raw = isIcs ? icsEvents(text) : jsonObjects(text);
-  const items = [], samples = []; let skipped = 0;
+  const items = [], samples = []; let skipped = 0, empty = 0, remLike = 0;
+  const sigs = new Map(); // 届いた辞書のキーの組み合わせ（診断用）
   for (const o of raw) {
     if (!o || typeof o !== 'object') { skipped++; continue; }
+    const ks = Object.keys(o); const sig = ks.join(',') || '（キーなし）'; sigs.set(sig, (sigs.get(sig) || 0) + 1);
+    if (!ks.some((k) => o[k] !== null && o[k] !== undefined && String(o[k]).trim() !== '')) empty++;
+    if (ks.some((k) => /^(due|completed|completedAt|list|期限|完了|リスト)$/i.test(k))) remLike++;
     // リマインダー：完了したものは完了日時を実行日時に、未完了は期限日を予定日に。期限も完了日も無いものは日付が無いので取り込まない
     if (String(pick(o, 'kind') || '').toLowerCase() === 'reminder' || pick(o, 'completed') !== null || pick(o, 'due') !== null || pick(o, 'list') !== null) {
       const title = pick(o, 'title'); const done = truthy(pick(o, 'completed'));
@@ -191,7 +195,7 @@ export function parseInput(text, fallbackCalendar = null, base = new Date()) {
       url: pick(o, 'url') ? String(pick(o, 'url')) : null,
     });
   }
-  return { items, skipped, samples, format: isIcs ? 'ics' : 'shortcut' };
+  return { items, skipped, samples, format: isIcs ? 'ics' : 'shortcut', total: raw.length, empty, remLike, sigs: [...sigs].slice(0, 4).map(([k, n]) => `${n}件：${k}`) };
 }
 
 // 重複を防ぐキー：識別子があればそれ、なければ「カレンダー＋開始日時＋タスク名」
@@ -392,8 +396,21 @@ function diagOf(b, parsed) {
     remFuture: rem.filter((x) => x.date >= t).map((x) => `${x.date} ${x.time || '終日'} ${x.title}${x.done ? '（完了）' : ''}`).slice(0, 5),
     remLatest: rem.slice().sort((a, c) => c.start.localeCompare(a.start)).slice(0, 2).map((x) => `${x.date} ${x.title}`),
     skipSample: parsed.samples?.[0] || null, head: lines[0] ? lines[0].slice(0, 160) : '',
+    total: parsed.total, empty: parsed.empty, remLike: parsed.remLike, sigs: parsed.sigs,
   };
 }
+// 診断から「何が原因か」を1文で出す（推測ではなく、届いた中身だけで判定）
+export function diagVerdict(d) {
+  if (!d) return { ok: false, text: 'まだ受信していません。ショートカットを1回実行してから、このアプリを開いてください。' };
+  if (!d.total && !d.reminders && !d.events) return { ok: false, text: `届いた内容から項目を1件も読めませんでした（${d.lines || 0}行）。送信の「本文」に「テキスト」が入っているか確認が必要です。` };
+  if (d.empty) return { ok: false, text: `届いた${d.total}件のうち${d.empty}件は中身が空の辞書でした。辞書の値（タイトル・期限など）に、繰り返しの中の「繰り返し項目」が入っていません。` };
+  if (!d.reminders && !d.remLike) return { ok: false, text: `届いたのはカレンダー${d.events}件だけで、リマインダー（Taskaのタスク）は1件も入っていません。ショートカットの送信内容に、リマインダー側の結果が含まれていません。` };
+  if (!d.reminders && d.remLike) return { ok: false, text: `リマインダーらしい項目は${d.remLike}件届きましたが、タイトルか期限が空で読めませんでした。` };
+  if (!d.remFuture?.length) return { ok: false, text: `リマインダー${d.reminders}件は届きましたが、今日以降のタスクが0件です。「リマインダーを検索」の条件が完了済みだけになっている可能性があります。` };
+  return { ok: true, text: `リマインダー${d.reminders}件（今日以降${d.remFuture.length}件以上）とカレンダー${d.events}件を受け取りました。` };
+}
+export async function saveDiag(d) { const old = (await db.getSetting('calSyncDiag', [])) || []; await db.setSetting('calSyncDiag', [d, ...old].slice(0, 12)); }
+export { diagOf };
 let pulling = null;
 // 受信APIに届いている予定を取り込み、取り込めた分を受信API から消す。戻り値 { batches, saved, removed } または null（未設定）
 export function pullInbox({ force = false } = {}) {

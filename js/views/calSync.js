@@ -2,7 +2,7 @@
 // 時間管理の「カレンダー連携」タブ（#schedule?tab=cal）と、ホーム・生活管理・事業・学習・筋トレに出す参考カード。
 // カレンダーの記録は「参考」として別に表示し、各画面の実績の合計には足さない（二重計上しない）。
 import { h, esc, today, addDays, jpDate, toast, modal } from '../util.js';
-import { CATS, CAL_TYPES, STATUS_LABEL, catOf, getPrefs, savePrefs, parseInput, preview, importParsed, loadEvents, summarize, periodOf, isStale, setManual, newToken, testInbox, pullInbox, isTaskaDoneLog } from '../calendarSync.js';
+import { CATS, CAL_TYPES, STATUS_LABEL, catOf, getPrefs, savePrefs, parseInput, preview, importParsed, loadEvents, summarize, periodOf, isStale, setManual, newToken, testInbox, pullInbox, isTaskaDoneLog, diagVerdict, diagOf, saveDiag } from '../calendarSync.js';
 
 const hm = (min) => (min >= 60 ? `${Math.floor(min / 60)}時間${min % 60 ? `${min % 60}分` : ''}` : `${min}分`);
 const rerender = () => window.dispatchEvent(new HashChangeEvent('hashchange'));
@@ -55,6 +55,7 @@ async function fileDialog() {
 async function runImport(text, source, fileCal = null) {
   if (!text || !text.trim()) { toast('内容が空です。ショートカットを実行してから取り込んでください', 'err'); return false; }
   const parsed = parseInput(text, source === 'ics' ? fileCal : null);
+  try { await saveDiag(diagOf({ at: new Date().toISOString(), text }, parsed)); } catch (_) { /* 診断は保存できなくても取り込みは続ける */ }
   if (!parsed.items.length) {
     await modal({ title: '取り込める予定がありません', body: `<p class="muted">タスク名と開始日時が読み取れる予定が見つかりませんでした${parsed.skipped ? `（読み取れなかった項目 ${parsed.skipped}件）` : ''}。ショートカットの「辞書」のキー（title・start など）、値が「繰り返し項目」のままになっていないかを確認してください。</p>`, actions: [{ label: '閉じる', value: true }] });
     return false;
@@ -90,6 +91,14 @@ export async function calTab(body, params = {}) {
     ${prefs.inbox?.url ? `<p class="small" style="margin:0 0 8px">自動同期：${prefs.inboxStatus ? `${prefs.inboxStatus.ok ? '<span style="color:var(--green)">●</span>' : '<span style="color:var(--warn)">●</span>'} ${esc(syncLabel(prefs.inboxStatus.at))} ${esc(prefs.inboxStatus.message)}${prefs.inboxStatus.skipSample ? `<br><span class="muted">除外した例：</span><code style="word-break:break-all">${esc(prefs.inboxStatus.skipSample)}</code>` : ''}${prefs.inboxStatus.sample ? `<br><span class="muted">届いた内容の先頭：</span><code style="word-break:break-all">${esc(prefs.inboxStatus.sample)}</code>` : ''}` : 'まだ確認していません'}</p>` : ''}
     <p class="small muted" style="margin:0 0 10px">Taska → Appleカレンダー → 自己投資 の片方向です。iPhoneのショートカットでカレンダーの内容をコピーしてから、下のボタンを押してください。${stale && prefs.lastSyncAt ? '<br><b style="color:var(--warn)">前回の同期から24時間以上たっています。</b>' : ''}</p>
     <div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn btn-primary" data-a="clip">コピーした内容を取り込む</button><button class="btn" data-a="paste">貼り付けて取り込む</button><button class="btn" data-a="file">ファイル（.ics）</button></div></div>`);
+  // いちばん新しい受信の判定（原因の1文）を同期カードの一番上に常に出す
+  const diag = (await (await import('../db.js')).getSetting('calSyncDiag', [])) || [];
+  const vd = diagVerdict(diag[0]);
+  sync.querySelector('h2').insertAdjacentHTML('afterend', `<div class="small" style="margin:0 0 10px;padding:10px 12px;border-radius:12px;border:1px solid ${vd.ok ? 'rgba(74,222,128,.45)' : 'rgba(251,191,36,.55)'};background:${vd.ok ? 'rgba(74,222,128,.08)' : 'rgba(251,191,36,.08)'}">
+    <b>前回の受信${diag[0] ? `（${esc(syncLabel(diag[0].at))}）` : ''}：</b>${esc(vd.text)}
+    ${diag[0] ? `<br><span class="muted">${diag[0].lines}行・読めた項目${diag[0].total ?? '?'}件・リマインダー${diag[0].reminders}件${diag[0].lists?.length ? `（${diag[0].lists.map(esc).join('、')}）` : ''}・カレンダー${diag[0].events}件${diag[0].cals?.length ? `（${diag[0].cals.map(esc).join('、')}）` : ''}${diag[0].skipped ? `・読めず${diag[0].skipped}件` : ''}</span>` : ''}
+    ${diag[0]?.sigs?.length ? `<br><span class="muted">届いた辞書のキー：</span><code style="word-break:break-all">${diag[0].sigs.map(esc).join(' ／ ')}</code>` : ''}
+    ${!vd.ok && diag[0]?.skipSample ? `<br><span class="muted">読めなかった例：</span><code style="word-break:break-all">${esc(diag[0].skipSample)}</code>` : ''}</div>`);
   sync.querySelector('[data-a=clip]').onclick = syncFromClipboard;
   sync.querySelector('[data-a=paste]').onclick = () => pasteDialog();
   sync.querySelector('[data-a=file]').onclick = fileDialog;
@@ -98,7 +107,6 @@ export async function calTab(body, params = {}) {
   const g = h('<div class="grid g2" style="margin-top:14px"></div>');
   body.appendChild(g);
   // 受信の記録（診断）：何が何件届いて読めたか。うまく入らない時はこのカードを見れば原因が分かる
-  const diag = (await (await import('../db.js')).getSetting('calSyncDiag', [])) || [];
   if (diag.length) g.appendChild(h(`<details class="card full" ${params.diag ? 'open' : ''}><summary style="cursor:pointer;font-weight:700">受信の記録（直近${Math.min(diag.length, 6)}回・確認用）</summary>
     ${diag.slice(0, 6).map((d) => `<div style="padding:8px 0;border-bottom:1px solid rgba(120,189,232,.15)" class="small">
       <b>${esc(syncLabel(d.at))}</b>　${d.lines}行・リマインダー ${d.reminders}件${d.lists.length ? `（${d.lists.map(esc).join('、')}）` : ''}・カレンダー ${d.events}件${d.cals.length ? `（${d.cals.map(esc).join('、')}）` : ''}${d.skipped ? `・<span style="color:var(--warn)">読めず除外 ${d.skipped}件</span>` : ''}
