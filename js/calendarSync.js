@@ -381,6 +381,19 @@ async function api(inbox, method, path, body) {
 }
 export async function testInbox(inbox) { await api(inbox, 'GET', '/ping'); return true; }
 
+// 受信1回ごとの診断（何が何件届いて、何件読めたか）。設定 calSyncDiag に直近12回分を残す（中身はタイトルと日付の例だけ）
+function diagOf(b, parsed) {
+  const rem = parsed.items.filter((x) => x.kind === 'reminder'), ev = parsed.items.filter((x) => x.kind !== 'reminder');
+  const t = today();
+  const lines = String(b.text).split('\n').filter((l) => l.trim());
+  return {
+    at: b.at, bytes: String(b.text).length, lines: lines.length, reminders: rem.length, events: ev.length, skipped: parsed.skipped,
+    lists: [...new Set(rem.map((x) => x.calendar))], cals: [...new Set(ev.map((x) => x.calendar))],
+    remFuture: rem.filter((x) => x.date >= t).map((x) => `${x.date} ${x.time || '終日'} ${x.title}${x.done ? '（完了）' : ''}`).slice(0, 5),
+    remLatest: rem.slice().sort((a, c) => c.start.localeCompare(a.start)).slice(0, 2).map((x) => `${x.date} ${x.title}`),
+    skipSample: parsed.samples?.[0] || null, head: lines[0] ? lines[0].slice(0, 160) : '',
+  };
+}
 let pulling = null;
 // 受信APIに届いている予定を取り込み、取り込めた分を受信API から消す。戻り値 { batches, saved, removed } または null（未設定）
 export function pullInbox({ force = false } = {}) {
@@ -391,6 +404,7 @@ export function pullInbox({ force = false } = {}) {
     if (!inbox?.url || !inbox?.token) return null;
     if (!force && p.inboxStatus?.at && Date.now() - new Date(p.inboxStatus.at).getTime() < 60 * 1000) return null; // 1分以内の連続確認はしない
     const st = { at: new Date().toISOString(), ok: true, message: '', batches: 0, saved: 0, removed: 0 };
+    const diag = [];
     try {
       for (let round = 0; round < 5; round++) {
         const j = await api(inbox, 'GET', '/pull');
@@ -398,6 +412,7 @@ export function pullInbox({ force = false } = {}) {
         const done = [];
         for (const b of j.batches) {
           const parsed = parseInput(b.text, null, b.at ? new Date(b.at) : new Date());
+          diag.push(diagOf(b, parsed));
           st.skipped = (st.skipped || 0) + parsed.skipped;
           if (parsed.samples?.length && !st.skipSample) st.skipSample = parsed.samples[0];
           if (parsed.items.length) { const r = await importParsed(parsed, 'api', b.at ? new Date(b.at) : new Date()); st.saved += r.saved; st.removed += r.removed; }
@@ -413,6 +428,7 @@ export function pullInbox({ force = false } = {}) {
         : `${st.batches}回分を受信しましたが、読み取れる予定がありませんでした`;
       if (st.batches && !st.items) st.ok = false;
     } catch (e) { st.ok = false; st.message = e.message || '受信に失敗しました'; }
+    if (diag.length) { const old = (await db.getSetting('calSyncDiag', [])) || []; await db.setSetting('calSyncDiag', [...diag.reverse(), ...old].slice(0, 12)); }
     const q = await getPrefs(); q.inboxStatus = st; if (st.ok) q.lastCheckAt = st.at; await savePrefs(q);
     if (st.batches) window.dispatchEvent(new CustomEvent('db-change', { detail: { store: 'rebuild', table: TABLE } }));
     return st;

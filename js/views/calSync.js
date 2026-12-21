@@ -97,6 +97,15 @@ export async function calTab(body, params = {}) {
 
   const g = h('<div class="grid g2" style="margin-top:14px"></div>');
   body.appendChild(g);
+  // 受信の記録（診断）：何が何件届いて読めたか。うまく入らない時はこのカードを見れば原因が分かる
+  const diag = (await (await import('../db.js')).getSetting('calSyncDiag', [])) || [];
+  if (diag.length) g.appendChild(h(`<details class="card full" ${params.diag ? 'open' : ''}><summary style="cursor:pointer;font-weight:700">受信の記録（直近${Math.min(diag.length, 6)}回・確認用）</summary>
+    ${diag.slice(0, 6).map((d) => `<div style="padding:8px 0;border-bottom:1px solid rgba(120,189,232,.15)" class="small">
+      <b>${esc(syncLabel(d.at))}</b>　${d.lines}行・リマインダー ${d.reminders}件${d.lists.length ? `（${d.lists.map(esc).join('、')}）` : ''}・カレンダー ${d.events}件${d.cals.length ? `（${d.cals.map(esc).join('、')}）` : ''}${d.skipped ? `・<span style="color:var(--warn)">読めず除外 ${d.skipped}件</span>` : ''}
+      ${d.remFuture.length ? `<br>今日以降のタスク：${d.remFuture.map(esc).join('／')}` : d.reminders ? '<br><span style="color:var(--warn)">今日以降のタスクは0件</span>' : ''}
+      ${d.remLatest?.length && !d.remFuture.length ? `<br>いちばん新しいタスク：${d.remLatest.map(esc).join('／')}` : ''}
+      ${d.skipSample ? `<br>除外した例：<code style="word-break:break-all">${esc(d.skipSample)}</code>` : ''}
+      ${!d.reminders && !d.events ? `<br>先頭：<code style="word-break:break-all">${esc(d.head)}</code>` : ''}</div>`).join('')}</details>`));
   if (!list.length) {
     g.appendChild(h(`<div class="card full"><h2><span>まだ取り込んだ記録はありません</span></h2><p class="muted small" style="margin:0">下の「ショートカットの作り方」で一度だけ準備すると、以後はショートカットを実行して「コピーした内容を取り込む」を押すだけで同期できます。</p></div>`));
   }
