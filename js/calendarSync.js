@@ -308,26 +308,33 @@ export async function loadEvents() {
   const now = new Date();
   let list = all.filter((r) => !r.removed_at && prefs.calendars[r.calendar]?.type !== 'skip')
     .map((r) => ({ ...r, ...classify(r, prefs), status: statusOf(r, prefs, now), effMin: effMinutes(r, prefs) }));
-  list = mergeTaskaLogs(list).sort((a, b) => b.start.localeCompare(a.start));
+  list = mergeTaskaLogs(list, now).sort((a, b) => b.start.localeCompare(a.start));
   return { list, prefs, removedCount: all.filter((r) => r.removed_at).length };
 }
 
 // 同じタスクの「リマインダー」と「カレンダーの完了記録」を1件にまとめる（二重に数えない）。
 // 同じタスク名で、完了記録の日時がリマインダーの完了日時（未完了なら期限）の前後3日以内なら同じタスクとみなし、
 // リマインダー側を実績（完了日時＝完了記録の時刻）にして、完了記録の方は一覧から外す。
-function mergeTaskaLogs(list) {
+function mergeTaskaLogs(list, now = new Date()) {
   const logs = list.filter(isTaskaDoneLog);
   if (!logs.length) return list;
-  const used = new Set();
-  const out = list.filter((x) => !isTaskaDoneLog(x)).map((r) => {
-    if (r.kind !== 'reminder' || r.status_manual) return r;
-    const ref = toDate(r.completed_at || r.due || r.start).getTime();
+  const used = new Set(), T = (x) => toDate(x).getTime(), DAY = 86400000;
+  const pickLog = (r, ok) => {
     let best = null, bd = Infinity;
-    for (const l of logs) { if (used.has(l.id) || l.title !== r.title) continue; const d = Math.abs(toDate(l.start).getTime() - ref); if (d < bd && d <= 3 * 86400000) { best = l; bd = d; } }
-    if (!best) return r;
-    used.add(best.id);
-    return r.status === 'done' ? { ...r, log_id: best.id } : { ...r, status: 'done', start: best.start, date: best.date, time: best.time, completed_at: best.start, by_log: true, log_id: best.id };
-  });
+    for (const l of logs) { if (used.has(l.id) || l.title !== r.title || !ok(l)) continue; const d = Math.abs(T(l.start) - T(r.completed_at || r.due || r.start)); if (d < bd) { best = l; bd = d; } }
+    if (best) used.add(best.id);
+    return best;
+  };
+  const rems = list.filter((x) => x.kind === 'reminder' && !x.status_manual);
+  const res = new Map();
+  // ① 完了済みのリマインダー：完了日時の前後15分以内の完了記録を同じものとして1件に
+  for (const r of rems.filter((x) => x.done && x.completed_at)) { const l = pickLog(r, (l) => Math.abs(T(l.start) - T(r.completed_at)) <= 15 * 60000); if (l) res.set(r.id, { ...r, log_id: l.id }); }
+  // ② 期限を過ぎた未完了のリマインダー：期限の前日〜3日後の完了記録があれば実績に（期限前の未完了・これからの予定には使わない）
+  for (const r of rems.filter((x) => !x.done && x.due && T(x.due) <= now.getTime()).sort((a, b) => T(a.due) - T(b.due))) {
+    const l = pickLog(r, (l) => T(l.start) >= T(r.due) - DAY && T(l.start) <= T(r.due) + 3 * DAY);
+    if (l) res.set(r.id, { ...r, status: 'done', start: l.start, date: l.date, time: l.time, completed_at: l.start, by_log: true, log_id: l.id });
+  }
+  const out = list.filter((x) => !isTaskaDoneLog(x)).map((r) => res.get(r.id) || r);
   return [...out, ...logs.filter((l) => !used.has(l.id)).map((l) => ({ ...l, status: 'done' }))];
 }
 
