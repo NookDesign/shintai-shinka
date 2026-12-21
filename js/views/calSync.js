@@ -246,16 +246,15 @@ function guideCard() {
   return h(`<details class="card full cal-guide"><summary style="cursor:pointer;font-weight:700">ショートカットの作り方（最初に1回だけ）</summary>
     <p class="small muted">WebアプリからはAppleカレンダー（EventKit）を直接読めないため、iPhone標準の「ショートカット」アプリで読み取ってコピーします。無料・外部サーバーなし・カレンダーへの書き込みなしです。</p>
     <ol class="small">
-      <li>「ショートカット」アプリ → 右上の「＋」→ 上の名前を <code>自己投資に同期</code> に変更。下の検索欄（「アクションを検索」）に、以下の<b>太字の言葉</b>を打って追加していきます。</li>
-      <li>検索「<b>日付を調整</b>」→ 追加。「日付」をタップ →「<b>現在の日付</b>」を選ぶ。「0 秒」を <code>30</code> <code>日</code> に、「加算」を「<b>減算</b>」に（初回だけ <code>365</code> にすると過去1年分）。</li>
-      <li>もう一度「<b>日付を調整</b>」→ 追加。「日付」→「<b>現在の日付</b>」、<code>14</code> <code>日</code> を「<b>加算</b>」。</li>
-      <li>検索「<b>カレンダーの予定を検索</b>」→ 追加。「フィルタを追加」で <code>開始日</code> が「次より後」→ 1つ目の「調整済みの日付」。もう1つ <code>開始日</code> が「次より前」→ 2つ目の「調整済みの日付」。Taskaだけにするなら <code>カレンダー</code> が「Taskaのカレンダー」も追加。「すべて」に一致・制限はオフ。</li>
-      <li>検索「<b>各項目を繰り返す</b>」→ 追加（入力が「カレンダーの予定」になっていればOK）。</li>
-      <li>検索「<b>辞書</b>」→ 追加し、「繰り返す」と「繰り返しの終了」の<b>間</b>に入れる。「新規項目を追加」→「テキスト」で次の7つを作る（値は「繰り返し項目」をタップして項目名を選ぶ）：<br>
-        <code>title</code> = タイトル／<code>start</code> = 開始日／<code>end</code> = 終了日／<code>allDay</code> = 終日／<code>calendar</code> = カレンダー／<code>location</code> = 場所／<code>notes</code> = メモ<br>
-        ※ 値は「繰り返し項目」をタップして項目（タイトル・開始日など）を選ぶ。日付の書式はそのままで大丈夫です。</li>
-      <li>検索「<b>クリップボードにコピー</b>」→「繰り返しの終了」の<b>下</b>に追加（入力は「繰り返しの結果」）。</li>
-      <li>▶で実行 → 自己投資の「時間管理 → カレンダー連携」で「<b>コピーした内容を取り込む</b>」。</li>
+      <li>Taskaのタスクは<b>リマインダー</b>（リスト「Taska」）に保存されています。「ショートカット」アプリ → 右上の「＋」→ 名前を <code>自己投資に同期</code> に。下の検索欄に、<b>太字の言葉</b>を打って追加していきます。</li>
+      <li>検索「<b>リマインダーを検索</b>」→ 追加。「フィルタを追加」→ <code>リスト</code> が「<b>Taska</b>」。並び順はなし、制限はオフ。</li>
+      <li>検索「<b>各項目を繰り返す</b>」→ 追加（入力が「リマインダー」ならOK）。</li>
+      <li>検索「<b>辞書</b>」→「繰り返す」と「繰り返しの終了」の<b>間</b>へ。「新規項目を追加」→「テキスト」で次の6つ（値は青い「繰り返し項目」をタップして項目を選ぶ）：<br>
+        <code>title</code> = タイトル／<code>due</code> = 期限日／<code>completed</code> = 完了しています（完了）／<code>completedAt</code> = 完了日／<code>list</code> = リスト／<code>notes</code> = メモ<br>
+        ※ 日付の書式はそのままで大丈夫です。</li>
+      <li>検索「<b>テキスト</b>」→「繰り返しの終了」の<b>下</b>へ。中に「<b>繰り返しの結果</b>」を入れる（これを入れないと1件しか送られません）。</li>
+      <li>送信：自動同期を使う場合は下の「受信APIの作り方」の手順8（URLの内容を取得、ファイル＝テキスト）。使わない場合は検索「<b>クリップボードにコピー</b>」（入力はテキスト）→ 実行後に「<b>コピーした内容を取り込む</b>」。</li>
+      <li>カレンダーの予定も取り込みたい時は、「<b>カレンダーの予定を検索</b>」で同じ形（キー title・start・end・allDay・calendar・location・notes）の別ショートカットを作れます。</li>
     </ol>
     <p class="small muted">毎日自動でコピーまで済ませたい場合：ショートカットの「オートメーション」→「時刻」（例：毎日23:30）→「すぐに実行」でこのショートカットを選びます。iPhoneの仕様でWebアプリは裏で動けないため、取り込み（ボタン1回）はアプリを開いた時に行います。</p>
     <p class="small muted">取得できない情報：Taskaの「完了したかどうか」がカレンダーに入らない場合は、カレンダーの種類（完了タスク／予定）とタスク名の印で判定します。カレンダーの予定IDはショートカットから取得できないため、重複は「カレンダー＋開始日時＋タスク名」で防いでいます（タスク名や時刻を変えると、古い方は削除済み・新しい方が追加になります）。</p></details>`);
@@ -265,6 +264,7 @@ function detail(x, prefs) {
   const body = h(`<div>
     <div class="kv"><span>タスク名</span><span>${esc(x.title)}</span></div>
     <div class="kv"><span>日付</span><span>${esc(jpDate(x.date))} ${esc(whenLabel(x))}</span></div>
+    ${x.kind === 'reminder' ? `<div class="kv"><span>種類</span><span>リマインダー（${x.done ? '完了' : '未完了'}）</span></div><div class="kv"><span>期限</span><span>${x.due ? esc(x.due.replace('T', ' ')) : '<span class="muted">なし</span>'}</span></div><div class="kv"><span>完了日時</span><span>${x.completed_at ? esc(x.completed_at.replace('T', ' ')) : '<span class="muted">—</span>'}</span></div>` : ''}
     <div class="kv"><span>所要時間</span><span>${x.minutes ? `${hm(x.minutes)}${x.effMin ? '' : '<br><span class="small muted">作業時間には使っていません</span>'}` : '<span class="muted">取得できません</span>'}</span></div>
     <div class="kv"><span>カレンダー</span><span>${esc(x.calendar)}</span></div>
     <div class="kv"><span>場所</span><span>${x.location ? esc(x.location) : '<span class="muted">なし</span>'}</span></div>

@@ -76,6 +76,8 @@ const KEYS = {
   title: ['title', 'タイトル', 'name', 'タスク名', 'summary'], start: ['start', '開始日', '開始', 'startDate', '開始日時'],
   end: ['end', '終了日', '終了', 'endDate', '終了日時'], allDay: ['allDay', '終日', 'isAllDay'], calendar: ['calendar', 'カレンダー'],
   location: ['location', '場所'], notes: ['notes', 'メモ', 'note', 'description'], uid: ['uid', 'id', 'identifier', '識別子'], url: ['url', 'URL'],
+  // リマインダー（Taska はリマインダーに保存する）：期限・完了したか・完了日時・リスト名
+  due: ['due', '期限日', '期限', 'dueDate'], completed: ['completed', '完了', 'isCompleted', '完了しています', '完了済み'], completedAt: ['completedAt', '完了日', 'completionDate', '完了日時'], list: ['list', 'リスト'], kind: ['kind', '種類'],
 };
 const pick = (o, k) => { for (const n of KEYS[k]) if (o[n] !== undefined && o[n] !== null && String(o[n]).trim() !== '') return o[n]; return null; };
 
@@ -133,6 +135,21 @@ export function parseInput(text, fallbackCalendar = null) {
   const items = []; let skipped = 0;
   for (const o of raw) {
     if (!o || typeof o !== 'object') { skipped++; continue; }
+    // リマインダー：完了したものは完了日時を実行日時に、未完了は期限日を予定日に。期限も完了日も無いものは日付が無いので取り込まない
+    if (String(pick(o, 'kind') || '').toLowerCase() === 'reminder' || pick(o, 'completed') !== null || pick(o, 'due') !== null || pick(o, 'list') !== null) {
+      const title = pick(o, 'title'); const done = truthy(pick(o, 'completed'));
+      const due = parseWhen(pick(o, 'due')), cAt = done ? parseWhen(pick(o, 'completedAt')) : null;
+      const w = cAt || due;
+      if (!title || !w) { skipped++; continue; }
+      const allDay = w.dateOnly;
+      items.push({
+        uid: null, kind: 'reminder', title: String(title).trim(), calendar: String(pick(o, 'list') || fallbackCalendar || 'リマインダー').trim(), all_day: allDay,
+        start: w.at, end: null, date: w.at.slice(0, 10), time: allDay ? null : w.at.slice(11, 16), minutes: null,
+        done, due: due ? due.at : null, completed_at: cAt ? cAt.at : null,
+        location: null, notes: pick(o, 'notes') ? String(pick(o, 'notes')).trim() : null, url: pick(o, 'url') ? String(pick(o, 'url')) : null,
+      });
+      continue;
+    }
     const title = pick(o, 'title'); const s = parseWhen(pick(o, 'start'));
     if (!title || !s) { skipped++; continue; }
     const allDay = truthy(pick(o, 'allDay')) || s.dateOnly;
@@ -155,8 +172,9 @@ export function parseInput(text, fallbackCalendar = null) {
 }
 
 // 重複を防ぐキー：識別子があればそれ、なければ「カレンダー＋開始日時＋タスク名」
-const keyOf = (x) => (x.uid ? `u:${x.uid}` : `k:${x.calendar}|${x.start}|${x.title}`);
-const FIELDS = ['title', 'calendar', 'all_day', 'start', 'end', 'date', 'time', 'minutes', 'location', 'notes', 'url'];
+// リマインダーは「リスト＋タスク名＋期限」（完了しても同じ1件のまま、予定→実績に変わる）
+const keyOf = (x) => (x.uid ? `u:${x.uid}` : x.kind === 'reminder' ? `r:${x.calendar}|${x.title}|${x.due || x.completed_at}` : `k:${x.calendar}|${x.start}|${x.title}`);
+const FIELDS = ['title', 'calendar', 'all_day', 'start', 'end', 'date', 'time', 'minutes', 'location', 'notes', 'url', 'kind', 'done', 'due', 'completed_at'];
 
 // 取り込みの下見（まだ保存しない）
 export async function preview(parsed) {
@@ -227,6 +245,8 @@ export function classify(row, prefs) {
 }
 // 実績（完了したタスク）か予定か。未来の予定は必ず「予定」。完了記録のカレンダー（または ✓ の印）の過去分だけ「実績」
 export function statusOf(row, prefs, now = new Date()) {
+  // リマインダーは「完了したか」がそのまま分かる（完了＝実績、未完了＝予定。期限を過ぎた未完了は「予定・時刻経過」）
+  if (row.kind === 'reminder') return row.status_manual || (row.done ? 'done' : toDate(row.start) > now ? 'plan' : 'past');
   const startT = toDate(row.start);
   if (startT > now) return 'plan';
   if (row.status_manual) return row.status_manual;
