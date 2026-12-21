@@ -87,7 +87,7 @@ export async function calTab(body, params = {}) {
   // 同期
   const stale = isStale(prefs);
   const sync = h(`<div class="card full ${stale && prefs.lastSyncAt ? 'cal-banner' : ''}"><h2><span>Appleカレンダーから同期</span><span class="small muted">最終同期 ${esc(syncLabel(prefs.lastSyncAt))}</span></h2>
-    ${prefs.inbox?.url ? `<p class="small" style="margin:0 0 8px">自動同期：${prefs.inboxStatus ? `${prefs.inboxStatus.ok ? '<span style="color:var(--green)">●</span>' : '<span style="color:var(--warn)">●</span>'} ${esc(syncLabel(prefs.inboxStatus.at))} ${esc(prefs.inboxStatus.message)}` : 'まだ確認していません'}</p>` : ''}
+    ${prefs.inbox?.url ? `<p class="small" style="margin:0 0 8px">自動同期：${prefs.inboxStatus ? `${prefs.inboxStatus.ok ? '<span style="color:var(--green)">●</span>' : '<span style="color:var(--warn)">●</span>'} ${esc(syncLabel(prefs.inboxStatus.at))} ${esc(prefs.inboxStatus.message)}${prefs.inboxStatus.sample ? `<br><span class="muted">届いた内容の先頭：</span><code style="word-break:break-all">${esc(prefs.inboxStatus.sample)}</code>` : ''}` : 'まだ確認していません'}</p>` : ''}
     <p class="small muted" style="margin:0 0 10px">Taska → Appleカレンダー → 自己投資 の片方向です。iPhoneのショートカットでカレンダーの内容をコピーしてから、下のボタンを押してください。${stale && prefs.lastSyncAt ? '<br><b style="color:var(--warn)">前回の同期から24時間以上たっています。</b>' : ''}</p>
     <div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn btn-primary" data-a="clip">コピーした内容を取り込む</button><button class="btn" data-a="paste">貼り付けて取り込む</button><button class="btn" data-a="file">ファイル（.ics）</button></div></div>`);
   sync.querySelector('[data-a=clip]').onclick = syncFromClipboard;

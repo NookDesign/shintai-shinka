@@ -299,12 +299,17 @@ export function pullInbox({ force = false } = {}) {
         for (const b of j.batches) {
           const parsed = parseInput(b.text);
           if (parsed.items.length) { const r = await importParsed(parsed, 'api'); st.saved += r.saved; st.removed += r.removed; }
+          st.items = (st.items || 0) + parsed.items.length;
+          if (!parsed.items.length) st.sample = String(b.text).slice(0, 300); // 読み取れなかった時の確認用（先頭だけ）
           st.batches++; done.push(b.id);
         }
         await api(inbox, 'POST', '/ack', { ids: done });
         if (!j.more) break;
       }
-      st.message = st.batches ? `${st.batches}回分を受信して取り込みました${st.removed ? `（削除の反映 ${st.removed}件）` : ''}` : '新しいデータはありません';
+      st.message = !st.batches ? '新しいデータはありません'
+        : st.items ? `${st.batches}回分を受信し、予定 ${st.items}件を読み取りました${st.removed ? `（削除の反映 ${st.removed}件）` : ''}`
+        : `${st.batches}回分を受信しましたが、読み取れる予定がありませんでした`;
+      if (st.batches && !st.items) st.ok = false;
     } catch (e) { st.ok = false; st.message = e.message || '受信に失敗しました'; }
     const q = await getPrefs(); q.inboxStatus = st; if (st.ok) q.lastCheckAt = st.at; await savePrefs(q);
     if (st.batches) window.dispatchEvent(new CustomEvent('db-change', { detail: { store: 'rebuild', table: TABLE } }));
