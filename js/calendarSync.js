@@ -39,9 +39,32 @@ export const savePrefs = (p) => db.setSetting('calSync', p);
 const pad = (n) => String(n).padStart(2, '0');
 const localStr = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 // 戻り値 { at: 'YYYY-MM-DDTHH:MM'（端末の時刻）| 'YYYY-MM-DD'（日付だけ）, dateOnly }
-export function parseWhen(v) {
+// ショートカットは近い日付を「今日 23:59」「昨日 0:18」「月曜日 20:21」のように相対表記で書き出すため、送った時刻（base）を基準に日付へ直す。
+// dir：曜日だけの時の向き（-1＝過去の直近、1＝今後の直近、0＝近い方）
+const REL = { 今日: 0, 本日: 0, today: 0, 明日: 1, tomorrow: 1, 昨日: -1, yesterday: -1, 明後日: 2, あさって: 2, 一昨日: -2, おととい: -2 };
+const WD = { 日: 0, 月: 1, 火: 2, 水: 3, 木: 4, 金: 5, 土: 6, sunday: 0, monday: 1, tuesday: 2, wednesday: 3, thursday: 4, friday: 5, saturday: 6 };
+function relativeDate(s, base, dir) {
+  const m = s.match(/^(今日|本日|明日|昨日|明後日|あさって|一昨日|おととい|today|tomorrow|yesterday|([日月火水木金土])曜日?|(sunday|monday|tuesday|wednesday|thursday|friday|saturday))(?:\s*(?:at|、|,)?\s*)(.*)$/i);
+  if (!m) return null;
+  const d = new Date(base.getFullYear(), base.getMonth(), base.getDate());
+  const k = m[1].toLowerCase();
+  if (k in REL || m[1] in REL) d.setDate(d.getDate() + (REL[m[1]] ?? REL[k]));
+  else {
+    const w = WD[m[2] || k]; let diff = w - d.getDay();
+    if (dir < 0) { if (diff > 0) diff -= 7; } else if (dir > 0) { if (diff < 0) diff += 7; } else if (diff > 3) diff -= 7; else if (diff < -3) diff += 7;
+    d.setDate(d.getDate() + diff);
+  }
+  const date = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  const rest = m[4].trim();
+  if (!rest) return { at: date, dateOnly: true };
+  const t = parseWhen(`${date.replace(/-/g, '/')} ${rest}`);
+  return t && !t.dateOnly ? t : { at: date, dateOnly: true };
+}
+export function parseWhen(v, base = new Date(), dir = 0) {
   if (v === null || v === undefined || v === '') return null;
   const s = String(v).trim().replace(/\u202f|\u00a0/g, ' ');
+  const rel = relativeDate(s, base, dir);
+  if (rel) return rel;
   let m = s.match(/^(\d{4})-(\d{2})-(\d{2})$/);
   if (m) return { at: s, dateOnly: true };
   // ISO 8601（タイムゾーン付きは端末の時刻に直す）
@@ -129,18 +152,18 @@ function icsEvents(text) {
 }
 
 // テキスト（またはファイルの中身）→ 正規化した予定の配列。読めなかった件数も返す
-export function parseInput(text, fallbackCalendar = null) {
+export function parseInput(text, fallbackCalendar = null, base = new Date()) {
   const isIcs = /BEGIN:VCALENDAR|BEGIN:VEVENT/.test(text);
   const raw = isIcs ? icsEvents(text) : jsonObjects(text);
-  const items = []; let skipped = 0;
+  const items = [], samples = []; let skipped = 0;
   for (const o of raw) {
     if (!o || typeof o !== 'object') { skipped++; continue; }
     // リマインダー：完了したものは完了日時を実行日時に、未完了は期限日を予定日に。期限も完了日も無いものは日付が無いので取り込まない
     if (String(pick(o, 'kind') || '').toLowerCase() === 'reminder' || pick(o, 'completed') !== null || pick(o, 'due') !== null || pick(o, 'list') !== null) {
       const title = pick(o, 'title'); const done = truthy(pick(o, 'completed'));
-      const due = parseWhen(pick(o, 'due')), cAt = done ? parseWhen(pick(o, 'completedAt')) : null;
+      const due = parseWhen(pick(o, 'due'), base, done ? -1 : 1), cAt = done ? parseWhen(pick(o, 'completedAt'), base, -1) : null;
       const w = cAt || due;
-      if (!title || !w) { skipped++; continue; }
+      if (!title || !w) { skipped++; if (samples.length < 2) samples.push(JSON.stringify(o).slice(0, 200)); continue; }
       const allDay = w.dateOnly;
       items.push({
         uid: null, kind: 'reminder', title: String(title).trim(), calendar: String(pick(o, 'list') || fallbackCalendar || 'リマインダー').trim(), all_day: allDay,
@@ -150,10 +173,10 @@ export function parseInput(text, fallbackCalendar = null) {
       });
       continue;
     }
-    const title = pick(o, 'title'); const s = parseWhen(pick(o, 'start'));
-    if (!title || !s) { skipped++; continue; }
+    const title = pick(o, 'title'); const s = parseWhen(pick(o, 'start'), base, 0);
+    if (!title || !s) { skipped++; if (samples.length < 2) samples.push(JSON.stringify(o).slice(0, 200)); continue; }
     const allDay = truthy(pick(o, 'allDay')) || s.dateOnly;
-    let e = parseWhen(pick(o, 'end'));
+    let e = parseWhen(pick(o, 'end'), base, 0);
     if (e && allDay && e.at.length > 10) e = { at: e.at.slice(0, 10), dateOnly: true };
     const startAt = allDay ? s.at.slice(0, 10) : s.at;
     // 所要時間：終日でなく、終了が開始より後の時だけ（同じ時刻＝実行時刻だけの記録は時間を出さない）
@@ -168,7 +191,7 @@ export function parseInput(text, fallbackCalendar = null) {
       url: pick(o, 'url') ? String(pick(o, 'url')) : null,
     });
   }
-  return { items, skipped, format: isIcs ? 'ics' : 'shortcut' };
+  return { items, skipped, samples, format: isIcs ? 'ics' : 'shortcut' };
 }
 
 // 重複を防ぐキー：識別子があればそれ、なければ「カレンダー＋開始日時＋タスク名」
@@ -317,7 +340,9 @@ export function pullInbox({ force = false } = {}) {
         if (!j.batches.length) break;
         const done = [];
         for (const b of j.batches) {
-          const parsed = parseInput(b.text);
+          const parsed = parseInput(b.text, null, b.at ? new Date(b.at) : new Date());
+          st.skipped = (st.skipped || 0) + parsed.skipped;
+          if (parsed.samples?.length && !st.skipSample) st.skipSample = parsed.samples[0];
           if (parsed.items.length) { const r = await importParsed(parsed, 'api'); st.saved += r.saved; st.removed += r.removed; }
           st.items = (st.items || 0) + parsed.items.length;
           if (!parsed.items.length) st.sample = String(b.text).slice(0, 300); // 読み取れなかった時の確認用（先頭だけ）
@@ -327,7 +352,7 @@ export function pullInbox({ force = false } = {}) {
         if (!j.more) break;
       }
       st.message = !st.batches ? '新しいデータはありません'
-        : st.items ? `${st.batches}回分を受信し、予定 ${st.items}件を読み取りました${st.removed ? `（削除の反映 ${st.removed}件）` : ''}`
+        : st.items ? `${st.batches}回分を受信し、予定 ${st.items}件を読み取りました${st.skipped ? `（日付が読めず除外 ${st.skipped}件）` : ''}${st.removed ? `（削除の反映 ${st.removed}件）` : ''}`
         : `${st.batches}回分を受信しましたが、読み取れる予定がありませんでした`;
       if (st.batches && !st.items) st.ok = false;
     } catch (e) { st.ok = false; st.message = e.message || '受信に失敗しました'; }
