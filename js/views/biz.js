@@ -1,7 +1,8 @@
 // 事業管理（#biz）— 事業ごとの目標・売上・利益・経費、商品・仕入・在庫、タスク、面談記録、学び・振り返り、月間・年間分析
-// 記録は REBUILD と同じ表の形で rebuild ストアに保存（js/bizData.js）。事業作業の時間・面談の予定は時間管理（生活スケジュール）が正で、ここでは表示だけ。
-import { h, esc, today, jpDate, toast, modal, confirmDialog } from '../util.js';
+// 記録は REBUILD と同じ表の形で rebuild ストアに保存（js/bizData.js）。事業作業の時間・面談の予定は時間管理が正で、ここでは表示だけ。
+import { h, esc, today, addDays, jpDate, toast, modal, confirmDialog } from '../util.js';
 import { barChart } from '../charts.js';
+import { loadAgenda, agendaBetween, topicOf } from '../agenda.js';
 import { rows as rbRows } from '../rebuild.js';
 import {
   loadBiz, scope, monthSummary, goalFor, inventory, saveRow, removeRow, costOf, itemProfit, inStock, ensureCategory,
@@ -87,7 +88,7 @@ async function summary(c, ctx) {
   g2.appendChild(h(`<div class="card"><h2><span>事業作業の時間</span><a class="small" href="#schedule">時間管理で記録 →</a></h2>
     <div class="kv"><span>今週（月〜日）</span><span>${mins ? hm(mins) : '未記録'}</span></div>
     <div class="kv"><span>今月</span><span>${monthMin ? hm(monthMin) : '未記録'}</span></div>
-    <p class="small muted" style="margin:8px 0 0">作業時間は時間管理（生活スケジュール）の記録をそのまま表示しています。</p></div>`));
+    <p class="small muted" style="margin:8px 0 0">作業時間は時間管理の記録をそのまま表示しています。</p></div>`));
   // タスク
   const open = d.tasks.filter((t) => t.status !== 'done').sort((a, b) => (a.due_date || '9999').localeCompare(b.due_date || '9999') || (a.priority || 2) - (b.priority || 2));
   const done = d.tasks.filter((t) => t.status === 'done' && (t.done_on || '') >= addDaysStr(today(), -7));
@@ -491,13 +492,18 @@ async function taskForm(ctx, t = null) {
 async function meet(c, ctx) {
   const { d } = ctx;
   const live = d.notes.filter((n) => !n.deleted_at);
-  const top = h(`<div class="row" style="margin-bottom:14px;gap:8px"><a class="btn" href="#schedule">面談の予定を追加（時間管理）</a><button class="btn btn-primary">＋ 予定なしで記録</button></div>`);
+  const top = h(`<div class="row" style="margin-bottom:14px;gap:8px"><a class="btn" href="#schedule?tab=plan">面談の予定を追加（時間管理）</a><button class="btn btn-primary">＋ 予定なしで記録</button></div>`);
   top.querySelector('button').onclick = async () => { if (await noteForm(ctx, null, null)) ctx.rerender(); };
   c.appendChild(top);
   c.appendChild(h('<p class="small muted" style="margin:-6px 2px 12px">面談の日時・相手は時間管理の予定をそのまま使い、ここでは内容・気づき・次の行動だけを記録します（同じ面談を二重に登録しません）。</p>'));
   // 予定（時間管理）と記録を1つの一覧に
-  const rows = d.meetings.map((m) => ({ date: m.date, start: m.start, m, n: live.find((x) => x.meeting_id === m.id) }));
-  live.filter((n) => !n.meeting_id || !d.meetings.some((m) => m.id === n.meeting_id)).forEach((n) => rows.push({ date: n.date, start: '', m: null, n }));
+  // Taska から届いた打ち合わせも同じ一覧に出す（時間管理に登録済みの面談と同じものは1件にまとめる）
+  const ag = await loadAgenda();
+  const list = [...d.meetings, ...agendaBetween(ag, addDays(today(), -60), addDays(today(), 60)).plans.filter((p) => p.src === 'taska' && p.meet)
+    .map((p) => ({ id: p.id, date: p.date, start: p.t || '', with: p.with || p.title, title: p.with ? `${topicOf(p)}（Taska）` : 'Taska' }))];
+  const noteOf = (m) => live.find((x) => x.meeting_id === m.id || (m.calId && x.meeting_id === `cal:${m.calId}`));
+  const rows = list.map((m) => ({ date: m.date, start: m.start, m, n: noteOf(m) }));
+  live.filter((n) => !rows.some((r) => r.n === n)).forEach((n) => rows.push({ date: n.date, start: '', m: null, n }));
   rows.sort((a, b) => (b.date + (b.start || '')).localeCompare(a.date + (a.start || '')));
   const card = h(`<div class="card"><h2><span>面談の一覧</span><span class="small muted">記録 ${live.length}件</span></h2><div class="list"></div></div>`);
   const ul = card.querySelector('.list');

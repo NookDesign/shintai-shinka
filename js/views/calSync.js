@@ -1,7 +1,9 @@
 // 自己投資 — カレンダー連携（Taska → Appleカレンダー → 自己投資）の画面
-// 時間管理の「カレンダー連携」タブ（#schedule?tab=cal）と、ホーム・生活管理・事業・学習・筋トレに出す参考カード。
+// 同期ボタン（マイページ）、連携の設定（#calendar、マイページから開く）、活動の集計・履歴（時間管理「記録」）、
+// 生活管理・事業・学習・筋トレに出す参考カード。予定の表示は js/agenda.js と schedule.js。
 // カレンダーの記録は「参考」として別に表示し、各画面の実績の合計には足さない（二重計上しない）。
 import { h, esc, today, addDays, jpDate, toast, modal } from '../util.js';
+import { getSetting } from '../db.js';
 import { CATS, CAL_TYPES, STATUS_LABEL, catOf, getPrefs, savePrefs, parseInput, preview, importParsed, loadEvents, summarize, periodOf, isStale, setManual, newToken, testInbox, pullInbox, isTaskaDoneLog, diagVerdict, diagOf, saveDiag } from '../calendarSync.js';
 
 const hm = (min) => (min >= 60 ? `${Math.floor(min / 60)}時間${min % 60 ? `${min % 60}分` : ''}` : `${min}分`);
@@ -76,57 +78,173 @@ async function runImport(text, source, fileCal = null) {
   return true;
 }
 
-// ---------- 時間管理の「カレンダー連携」タブ ----------
-export async function calTab(body, params = {}) {
+// ---------- 1つのボタンで同期（マイページ・連携の設定で共通） ----------
+// ボタン＝iPhoneのショートカットを開く（Taskaの内容を受信APIへ送る）→ このアプリに戻ると受け取って取り込む。
+// 送信から受け取れるまで少し間があくことがあるため、押してから約2分は数秒おきに受信を確認する。
+export const DEFAULT_SHORTCUT = 'Taska送信';
+const WAIT_KEY = 'calSyncWait', WAIT_MS = 120 * 1000;
+const waitStart = () => { try { return Number(localStorage.getItem(WAIT_KEY)) || 0; } catch (_) { return 0; } };
+const setWait = (v) => { try { if (v) localStorage.setItem(WAIT_KEY, String(v)); else localStorage.removeItem(WAIT_KEY); } catch (_) { /* 保存できなくても続ける */ } };
+const appleDevice = () => /iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent);
+let watching = false;
+const say = (text) => document.querySelectorAll('.sync-msg').forEach((el) => { el.textContent = text; });
+export async function watchSync() {
+  const since = waitStart();
+  if (watching || !since) return;
+  if (Date.now() - since > WAIT_MS) { setWait(0); return; }
+  watching = true;
+  try {
+    while (Date.now() - since < WAIT_MS) {
+      say('Taskaからの受信を待っています…');
+      if (document.visibilityState === 'visible') {
+        const st = await pullInbox({ force: true });
+        const p = await getPrefs();
+        // 起動時・復帰時の自動受信が先に受け取った場合も、同期できたものとして扱う
+        if (p.lastSyncAt && new Date(p.lastSyncAt).getTime() >= since) { toast('Taskaと同期しました'); rerender(); return; }
+        if (st && !st.ok) { toast(st.message, 'err'); rerender(); return; }
+      }
+      await new Promise((r) => setTimeout(r, 4000));
+    }
+    say(`まだ届いていません。ショートカット「${(await getPrefs()).shortcut || DEFAULT_SHORTCUT}」が最後まで動いたか確認して、もう一度押してください。`);
+  } finally { watching = false; setWait(0); }
+}
+export async function syncCard({ link = false } = {}) {
+  const [{ list, prefs }, diag] = await Promise.all([loadEvents(), getSetting('calSyncDiag', [])]);
+  const ready = !!(prefs.inbox?.url && prefs.inbox?.token);
+  const vd = diag?.[0] ? diagVerdict(diag[0]) : null;
+  const n = list.filter((x) => x.status !== 'done' && x.date >= today()).length;
+  const name = prefs.shortcut || DEFAULT_SHORTCUT;
+  const card = h(`<div class="card full sync-card"><h2><span>カレンダー連携（Taska）</span><span class="badge ${ready ? 'badge-real' : 'badge-todo'}">${ready ? '設定済み' : '未設定'}</span></h2>
+    <div class="kv"><span>最終同期</span><span ${isStale(prefs) && prefs.lastSyncAt ? 'style="color:var(--warn)"' : ''}>${esc(syncLabel(prefs.lastSyncAt))}</span></div>
+    ${prefs.lastSyncAt ? `<div class="kv"><span>今日以降の予定・タスク</span><span>${n}件</span></div>` : ''}
+    ${vd && !vd.ok ? `<p class="small" style="margin:8px 0 0;color:var(--warn)">${esc(vd.text)}</p>` : ''}
+    ${ready ? `<a class="btn btn-primary btn-block sync-btn" ${appleDevice() ? `href="shortcuts://run-shortcut?name=${encodeURIComponent(name)}"` : 'role="button" tabindex="0"'}>Taskaと同期する</a>` : '<a class="btn btn-primary btn-block sync-btn" href="#calendar">連携を設定する</a>'}
+    <p class="small muted sync-msg" style="margin:8px 0 0">${ready ? 'ショートカットが開きます。終わったらこのアプリに戻ると、自動で取り込みます。' : 'このアプリに受信APIのURLと合言葉を入れると、ボタン1つで同期できます。'}</p>
+    ${link && ready ? '<a class="small" href="#calendar" style="display:inline-block;margin-top:8px">詳しい設定 ›</a>' : ''}</div>`);
+  if (ready) card.querySelector('.sync-btn').onclick = () => { setWait(Date.now()); watchSync(); };
+  return card;
+}
+
+// ---------- 連携の設定（#calendar） ----------
+export async function renderCalendar(c, params = {}) {
   style();
   const { list, prefs, removedCount } = await loadEvents();
-  const kind = ['day', 'week', 'month', 'year'].includes(params.k) ? params.k : 'week';
-  const base = /^\d{4}-\d{2}-\d{2}$/.test(params.d || '') ? params.d : today();
-  const per = periodOf(kind, base);
-  const go = (p) => { const q = new URLSearchParams({ tab: 'cal', k: kind, d: base, ...p }); location.hash = `#schedule?${q}`; };
-
-  // 同期
-  const stale = isStale(prefs);
-  const sync = h(`<div class="card full ${stale && prefs.lastSyncAt ? 'cal-banner' : ''}"><h2><span>Appleカレンダーから同期</span><span class="small muted">最終同期 ${esc(syncLabel(prefs.lastSyncAt))}</span></h2>
-    ${prefs.inbox?.url ? `<p class="small" style="margin:0 0 8px">自動同期：${prefs.inboxStatus ? `${prefs.inboxStatus.ok ? '<span style="color:var(--green)">●</span>' : '<span style="color:var(--warn)">●</span>'} ${esc(syncLabel(prefs.inboxStatus.at))} ${esc(prefs.inboxStatus.message)}${prefs.inboxStatus.skipSample ? `<br><span class="muted">除外した例：</span><code style="word-break:break-all">${esc(prefs.inboxStatus.skipSample)}</code>` : ''}${prefs.inboxStatus.sample ? `<br><span class="muted">届いた内容の先頭：</span><code style="word-break:break-all">${esc(prefs.inboxStatus.sample)}</code>` : ''}` : 'まだ確認していません'}</p>` : ''}
-    <p class="small muted" style="margin:0 0 10px">Taska → Appleカレンダー → 自己投資 の片方向です。iPhoneのショートカットでカレンダーの内容をコピーしてから、下のボタンを押してください。${stale && prefs.lastSyncAt ? '<br><b style="color:var(--warn)">前回の同期から24時間以上たっています。</b>' : ''}</p>
-    <div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn btn-primary" data-a="clip">コピーした内容を取り込む</button><button class="btn" data-a="paste">貼り付けて取り込む</button><button class="btn" data-a="file">ファイル（.ics）</button></div></div>`);
-  // いちばん新しい受信の判定（原因の1文）を同期カードの一番上に常に出す
-  const diag = (await (await import('../db.js')).getSetting('calSyncDiag', [])) || [];
+  const diag = (await getSetting('calSyncDiag', [])) || [];
   const vd = diagVerdict(diag[0]);
-  sync.querySelector('h2').insertAdjacentHTML('afterend', `<div class="small" style="margin:0 0 10px;padding:10px 12px;border-radius:12px;border:1px solid ${vd.ok ? 'rgba(74,222,128,.45)' : 'rgba(251,191,36,.55)'};background:${vd.ok ? 'rgba(74,222,128,.08)' : 'rgba(251,191,36,.08)'}">
+  const ready = !!(prefs.inbox?.url && prefs.inbox?.token);
+  c.appendChild(h('<div class="page-head"><div><a class="small" href="#settings">‹ マイページ</a><h1>カレンダー連携</h1></div></div>'));
+  const g = h('<div class="sched-stack"></div>');
+  c.appendChild(g);
+  g.appendChild(await syncCard());
+  const fold = (title, open) => { const el = h(`<details class="cal-fold" ${open ? 'open' : ''}><summary>${title}</summary><div class="sched-stack"></div></details>`); g.appendChild(el); return el.lastElementChild; };
+
+  const setup = fold('接続とショートカット', !ready);
+  const sc = h(`<div class="card full"><h2><span>同期ボタンで動かすショートカット</span></h2><div class="field" style="margin:0"><label>ショートカットの名前（iPhoneの「ショートカット」と同じ文字）</label><input data-a="name" value="${esc(prefs.shortcut || DEFAULT_SHORTCUT)}" maxlength="60"></div></div>`);
+  sc.querySelector('[data-a=name]').onchange = async (e) => { const p = await getPrefs(); p.shortcut = e.target.value.trim() || DEFAULT_SHORTCUT; await savePrefs(p); toast('保存しました'); rerender(); };
+  setup.appendChild(sc);
+  setup.appendChild(inboxCard(prefs));
+  setup.appendChild(guideCard());
+  const man = h(`<div class="card full"><h2><span>手動で取り込む</span></h2><p class="small muted" style="margin:0 0 10px">自動同期を使わない時に、コピーした内容やファイルから取り込みます。</p>
+    <div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn" data-a="clip">コピーした内容</button><button class="btn" data-a="paste">貼り付け</button><button class="btn" data-a="file">ファイル（.ics）</button></div></div>`);
+  man.querySelector('[data-a=clip]').onclick = syncFromClipboard;
+  man.querySelector('[data-a=paste]').onclick = () => pasteDialog();
+  man.querySelector('[data-a=file]').onclick = fileDialog;
+  setup.appendChild(man);
+
+  {
+    const g = fold('分類とカレンダーの設定', false);
+    // カレンダーごとの設定
+    const calNames = Object.keys(prefs.calendars);
+    if (calNames.length) {
+      const cc = h(`<div class="card"><h2><span>カレンダーの設定</span></h2><div data-l></div>
+        <p class="small muted" style="margin:8px 0 0">「完了タスク」のカレンダーは、時刻が過ぎた予定を実績として扱います（未来の分は予定のまま）。Taskaの終了時刻は実際の作業時間とは限らないため、作業時間への使用は初期設定でオフです。</p></div>`);
+      const L = cc.querySelector('[data-l]');
+      for (const name of calNames) {
+        const c = prefs.calendars[name];
+        const n = list.filter((x) => x.calendar === name).length;
+        const el = h(`<div style="padding:8px 0;border-bottom:1px solid rgba(120,189,232,.15)"><div class="t" style="font-weight:600;margin-bottom:6px">${esc(name)} <span class="small muted">${n}件</span></div>
+          <div class="row" style="gap:8px"><div class="field" style="margin:0"><label>種類</label><select data-k="type">${CAL_TYPES.map(([v, l]) => `<option value="${v}" ${c.type === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+          <div class="field" style="margin:0"><label>既定の分類</label><select data-k="cat"><option value="">未分類</option>${CATS.filter(([id]) => id !== 'none').map(([id, l]) => `<option value="${id}" ${c.cat === id ? 'selected' : ''}>${l}</option>`).join('')}</select></div></div>
+          <label class="small" style="display:flex;gap:8px;align-items:center;margin-top:8px"><input type="checkbox" data-k="useDuration" ${c.useDuration ? 'checked' : ''}> 終了時刻を作業時間に使う</label></div>`);
+        el.querySelectorAll('[data-k]').forEach((inp) => { inp.onchange = async () => {
+          const p = await getPrefs(); const k = inp.dataset.k;
+          p.calendars[name] = { ...p.calendars[name], [k]: k === 'useDuration' ? inp.checked : (inp.value || null) };
+          await savePrefs(p); toast('保存しました'); rerender();
+        }; });
+        L.appendChild(el);
+      }
+      g.appendChild(cc);
+    }
+
+    // 分類ルール
+    const rc = h(`<div class="card"><h2><span>分類ルール</span><button class="btn btn-sm" data-a="add">＋ ルール</button></h2>
+      <p class="small muted" style="margin:0 0 6px">タスク名にキーワードが含まれていたら、その分類にします（新しく追加したルールが優先）。キーワードをタップすると削除します。どれにも当たらない予定は「未分類」です。1件ずつ手動で変えた分類が最優先です。</p><div class="list" data-l></div>
+      <div class="field" style="margin:12px 0 0"><label>完了の印（タスク名にこの文字があれば、どのカレンダーでも実績。読点区切り）</label><input data-a="marks" value="${esc((prefs.doneMarks || []).join('、'))}"></div></div>`);
+    const RL = rc.querySelector('[data-l]');
+    const rules = prefs.rules || [];
+    // 分類ごとにキーワードをまとめて表示（×で削除）
+    for (const [id] of CATS) {
+      const ks = rules.map((r, i) => ({ ...r, i })).filter((r) => r.cat === id);
+      if (!ks.length) continue;
+      const row = h(`<div class="li" style="align-items:flex-start"><div style="flex:0 0 96px;padding-top:6px" class="small">${catDot(id)}</div><div class="grow" style="display:flex;flex-wrap:wrap;gap:6px">${ks.map((r) => `<button type="button" class="chip" data-i="${r.i}" aria-label="「${esc(r.kw)}」を削除">${esc(r.kw)} ×</button>`).join('')}</div></div>`);
+      row.querySelectorAll('[data-i]').forEach((btn) => { btn.onclick = async () => { const p = await getPrefs(); p.rules = p.rules.filter((_, j) => j !== Number(btn.dataset.i)); await savePrefs(p); toast('削除しました'); rerender(); }; });
+      RL.appendChild(row);
+    }
+    if (!rules.length) RL.innerHTML = '<p class="muted small">ルールはありません。</p>';
+    rc.querySelector('[data-a=add]').onclick = async () => {
+      const b = h(`<div><div class="field"><label>キーワード（タスク名に含まれる文字）</label><input name="kw" maxlength="40" placeholder="例：打合わせ"></div>
+        <div class="field"><label>分類</label><select name="cat">${CATS.filter(([id]) => id !== 'none').map(([id, l]) => `<option value="${id}">${l}</option>`).join('')}</select></div></div>`);
+      const ok = await modal({ title: '分類ルールを追加', body: b, actions: [{ label: 'キャンセル', value: false }, { label: '追加', cls: 'btn-primary', value: true, onClick: () => { if (!b.querySelector('[name=kw]').value.trim()) { toast('キーワードを入力してください', 'err'); return false; } return true; } }] });
+      if (!ok) return;
+      const p = await getPrefs(); p.rules = [{ kw: b.querySelector('[name=kw]').value.trim(), cat: b.querySelector('[name=cat]').value }, ...(p.rules || [])]; await savePrefs(p); toast('追加しました'); rerender();
+    };
+    rc.querySelector('[data-a=marks]').onchange = async (e) => { const p = await getPrefs(); p.doneMarks = e.target.value.split(/[、,]/).map((s) => s.trim()).filter(Boolean); await savePrefs(p); toast('保存しました'); rerender(); };
+    g.appendChild(rc);
+
+  }
+  {
+    const g = fold('受信の詳細・履歴', diag.length > 0 && !vd.ok);
+    g.appendChild(h(`<div class="card full"><h2><span>受信の状態</span></h2>
+      ${prefs.inboxStatus ? `<p class="small" style="margin:0 0 8px">最後の確認：${esc(syncLabel(prefs.inboxStatus.at))} ${esc(prefs.inboxStatus.message)}${prefs.inboxStatus.sample ? `<br><span class="muted">届いた内容の先頭：</span><code style="word-break:break-all">${esc(prefs.inboxStatus.sample)}</code>` : ''}</p>` : ''}
+      <div class="small" style="margin:0 0 10px;padding:10px 12px;border-radius:12px;border:1px solid ${vd.ok ? 'rgba(74,222,128,.45)' : 'rgba(251,191,36,.55)'};background:${vd.ok ? 'rgba(74,222,128,.08)' : 'rgba(251,191,36,.08)'}">
     <b>前回の受信${diag[0] ? `（${esc(syncLabel(diag[0].at))}）` : ''}：</b>${esc(vd.text)}
     ${diag[0] ? `<br><span class="muted">${diag[0].lines}行・読めた項目${diag[0].total ?? '?'}件・リマインダー${diag[0].reminders}件${diag[0].lists?.length ? `（${diag[0].lists.map(esc).join('、')}）` : ''}・カレンダー${diag[0].events}件${diag[0].cals?.length ? `（${diag[0].cals.map(esc).join('、')}）` : ''}${diag[0].skipped ? `・読めず${diag[0].skipped}件` : ''}</span>` : ''}
     ${diag[0]?.listStats?.length > 1 ? `<br><span class="muted">リストごと：</span>${diag[0].listStats.map(esc).join('／')}` : ''}
     ${diag[0]?.remLatest?.length ? `<br><span class="muted">いちばん新しいタスク：</span>${diag[0].remLatest.map(esc).join('／')}` : ''}
     ${diag[0]?.tail?.length && diag[0].reminders ? `<br><span class="muted">届いた最後の${diag[0].tail.length}行：</span>${diag[0].tail.map((l) => `<br><code style="word-break:break-all">${esc(l)}</code>`).join('')}` : ''}
     ${diag[0]?.sigs?.length ? `<br><span class="muted">届いた辞書のキー：</span><code style="word-break:break-all">${diag[0].sigs.map(esc).join(' ／ ')}</code>` : ''}
-    ${!vd.ok && diag[0]?.skipSample ? `<br><span class="muted">読めなかった例：</span><code style="word-break:break-all">${esc(diag[0].skipSample)}</code>` : ''}</div>`);
-  sync.querySelector('[data-a=clip]').onclick = syncFromClipboard;
-  sync.querySelector('[data-a=paste]').onclick = () => pasteDialog();
-  sync.querySelector('[data-a=file]').onclick = fileDialog;
-  body.appendChild(sync);
-
-  const g = h('<div class="grid g2" style="margin-top:14px"></div>');
-  body.appendChild(g);
-  // 受信の記録（診断）：何が何件届いて読めたか。うまく入らない時はこのカードを見れば原因が分かる
-  if (diag.length) g.appendChild(h(`<details class="card full" ${params.diag ? 'open' : ''}><summary style="cursor:pointer;font-weight:700">受信の記録（直近${Math.min(diag.length, 6)}回・確認用）</summary>
-    ${diag.slice(0, 6).map((d) => `<div style="padding:8px 0;border-bottom:1px solid rgba(120,189,232,.15)" class="small">
-      <b>${esc(syncLabel(d.at))}</b>　${d.lines}行・リマインダー ${d.reminders}件${d.lists.length ? `（${d.lists.map(esc).join('、')}）` : ''}・カレンダー ${d.events}件${d.cals.length ? `（${d.cals.map(esc).join('、')}）` : ''}${d.skipped ? `・<span style="color:var(--warn)">読めず除外 ${d.skipped}件</span>` : ''}
-      ${d.remFuture.length ? `<br>今日以降のタスク：${d.remFuture.map(esc).join('／')}` : d.reminders ? '<br><span style="color:var(--warn)">今日以降のタスクは0件</span>' : ''}
-      ${d.remLatest?.length && !d.remFuture.length ? `<br>いちばん新しいタスク：${d.remLatest.map(esc).join('／')}` : ''}
-      ${d.skipSample ? `<br>除外した例：<code style="word-break:break-all">${esc(d.skipSample)}</code>` : ''}
-      ${!d.reminders && !d.events ? `<br>先頭：<code style="word-break:break-all">${esc(d.head)}</code>` : ''}</div>`).join('')}</details>`));
-  if (!list.length) {
-    g.appendChild(h(`<div class="card full"><h2><span>まだ取り込んだ記録はありません</span></h2><p class="muted small" style="margin:0">下の「ショートカットの作り方」で一度だけ準備すると、以後はショートカットを実行して「コピーした内容を取り込む」を押すだけで同期できます。</p></div>`));
+    ${!vd.ok && diag[0]?.skipSample ? `<br><span class="muted">読めなかった例：</span><code style="word-break:break-all">${esc(diag[0].skipSample)}</code>` : ''}</div></div>`));
+    // 受信の記録（診断）：何が何件届いて読めたか。うまく入らない時はこのカードを見れば原因が分かる
+    if (diag.length) g.appendChild(h(`<details class="card full" ${params.diag ? 'open' : ''}><summary style="cursor:pointer;font-weight:700">受信の記録（直近${Math.min(diag.length, 6)}回・確認用）</summary>
+      ${diag.slice(0, 6).map((d) => `<div style="padding:8px 0;border-bottom:1px solid rgba(120,189,232,.15)" class="small">
+        <b>${esc(syncLabel(d.at))}</b>　${d.lines}行・リマインダー ${d.reminders}件${d.lists.length ? `（${d.lists.map(esc).join('、')}）` : ''}・カレンダー ${d.events}件${d.cals.length ? `（${d.cals.map(esc).join('、')}）` : ''}${d.skipped ? `・<span style="color:var(--warn)">読めず除外 ${d.skipped}件</span>` : ''}
+        ${d.remFuture.length ? `<br>今日以降のタスク：${d.remFuture.map(esc).join('／')}` : d.reminders ? '<br><span style="color:var(--warn)">今日以降のタスクは0件</span>' : ''}
+        ${d.remLatest?.length && !d.remFuture.length ? `<br>いちばん新しいタスク：${d.remLatest.map(esc).join('／')}` : ''}
+        ${d.skipSample ? `<br>除外した例：<code style="word-break:break-all">${esc(d.skipSample)}</code>` : ''}
+        ${!d.reminders && !d.events ? `<br>先頭：<code style="word-break:break-all">${esc(d.head)}</code>` : ''}</div>`).join('')}</details>`));
+    // 同期の履歴
+    if ((prefs.history || []).length) g.appendChild(h(`<div class="card full"><h2><span>同期の履歴</span></h2>${prefs.history.slice(0, 8).map((x) => `<div class="kv"><span>${esc(syncLabel(x.at))}<br><span class="small muted">${jpDate(x.from)}〜${jpDate(x.to)}</span></span><span>${x.total}件${x.removed ? `<br><span class="small muted">削除の反映 ${x.removed}件</span>` : ''}</span></div>`).join('')}
+      ${removedCount ? `<p class="small muted" style="margin:8px 0 0">カレンダーから消えた予定 ${removedCount}件は、集計・一覧から外しています（記録は端末に残しています）。</p>` : ''}</div>`));
   }
+}
 
+// ---------- 活動の集計・履歴（時間管理「記録」の下に表示。#schedule?tab=log&k=week&d=日付） ----------
+export async function calActivity(body, params = {}) {
+  const { list, prefs } = await loadEvents();
+  if (!list.length) return;
+  style();
+  const kind = ['day', 'week', 'month', 'year'].includes(params.k) ? params.k : 'week';
+  const base = /^\d{4}-\d{2}-\d{2}$/.test(params.d || params.w || '') ? params.d || params.w : today();
+  const per = periodOf(kind, base);
+  const go = (p) => { const q = new URLSearchParams({ tab: 'log', k: kind, d: base, ...(params.w ? { w: params.w } : {}), ...p }); location.hash = `#schedule?${q}`; };
+  const g = h('<div class="sched-stack section-gap" id="cal-activity"></div>');
+  body.appendChild(g);
   // 集計（予定と実績の比較）
   const sm = summarize(list, per.from, per.to);
   const label = kind === 'day' ? jpDate(per.from) : kind === 'year' ? `${per.from.slice(0, 4)}年` : kind === 'month' ? `${per.from.slice(0, 4)}年${Number(per.from.slice(5, 7))}月` : `${jpDate(per.from)}〜${jpDate(per.to)}`;
   const step = (dir) => { const d = kind === 'day' ? addDays(base, dir) : kind === 'week' ? addDays(base, 7 * dir) : kind === 'month' ? (() => { const [y, m] = per.from.split('-').map(Number); const x = new Date(y, m - 1 + dir, 1); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-01`; })() : `${Number(per.from.slice(0, 4)) + dir}-01-01`; go({ d }); };
   const cats = CATS.filter(([id]) => sm.byCat[id]);
-  const agg = h(`<div class="card full"><h2><span>活動の集計</span><span class="seg">${[['day', '日'], ['week', '週'], ['month', '月'], ['year', '年']].map(([k, l]) => `<button data-k="${k}" class="${k === kind ? 'active' : ''}">${l}</button>`).join('')}</span></h2>
+  const agg = h(`<div class="card full"><h2><span>Taskaの活動</span><span class="seg">${[['day', '日'], ['week', '週'], ['month', '月'], ['year', '年']].map(([k, l]) => `<button data-k="${k}" class="${k === kind ? 'active' : ''}">${l}</button>`).join('')}</span></h2>
     <div class="row" style="gap:8px;align-items:center;margin-bottom:8px"><button class="btn btn-sm" data-s="-1" aria-label="前へ">←</button><b>${esc(label)}</b><button class="btn btn-sm" data-s="1" aria-label="次へ">→</button></div>
     <div class="cal-stats"><div><span>実績（完了）</span><b>${sm.done.n}</b><small>件</small></div><div><span>実績の時間</span>${sm.done.timed ? `<b style="font-size:18px">${hm(sm.done.min)}</b>` : '<b class="muted" style="font-size:16px">—</b>'}</div><div><span>予定</span><b>${sm.plan.n}</b><small>件</small></div></div>
     ${cats.length ? `<div class="tbl-wrap"><table class="cal-tbl"><thead><tr><th>分類</th><th>実績</th><th>実績の時間</th><th>予定</th><th>予定の時間</th></tr></thead><tbody>
@@ -135,7 +253,7 @@ export async function calTab(body, params = {}) {
     <p class="small muted" style="margin:8px 0 0">時間は「終了時刻を作業時間に使う」をオンにしたカレンダーで、開始と終了の両方がある予定だけを合計しています（実行時刻だけの記録の時間は推測しません）。予定には時刻が過ぎた予定も含みます。この集計はカレンダーの記録だけで、事業作業・筋トレ・学習の実績には足していません。</p></div>`);
   agg.querySelectorAll('[data-k]').forEach((b) => { b.onclick = () => go({ k: b.dataset.k }); });
   agg.querySelectorAll('[data-s]').forEach((b) => { b.onclick = () => step(Number(b.dataset.s)); });
-  if (list.length) g.appendChild(agg);
+  g.appendChild(agg);
 
   // 活動履歴（日付ごと・検索・絞り込み）
   const hist = h(`<div class="card full"><h2><span>活動履歴</span><span class="small muted" data-n></span></h2>
@@ -160,64 +278,9 @@ export async function calTab(body, params = {}) {
   };
   hist.querySelectorAll('[data-f]').forEach((el) => { el.oninput = draw; el.onchange = draw; });
   draw();
-  if (list.length) g.appendChild(hist);
+  g.appendChild(hist);
 
-  // カレンダーごとの設定
-  const calNames = Object.keys(prefs.calendars);
-  if (calNames.length) {
-    const cc = h(`<div class="card"><h2><span>カレンダーの設定</span></h2><div data-l></div>
-      <p class="small muted" style="margin:8px 0 0">「完了タスク」のカレンダーは、時刻が過ぎた予定を実績として扱います（未来の分は予定のまま）。Taskaの終了時刻は実際の作業時間とは限らないため、作業時間への使用は初期設定でオフです。</p></div>`);
-    const L = cc.querySelector('[data-l]');
-    for (const name of calNames) {
-      const c = prefs.calendars[name];
-      const n = list.filter((x) => x.calendar === name).length;
-      const el = h(`<div style="padding:8px 0;border-bottom:1px solid rgba(120,189,232,.15)"><div class="t" style="font-weight:600;margin-bottom:6px">${esc(name)} <span class="small muted">${n}件</span></div>
-        <div class="row" style="gap:8px"><div class="field" style="margin:0"><label>種類</label><select data-k="type">${CAL_TYPES.map(([v, l]) => `<option value="${v}" ${c.type === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
-        <div class="field" style="margin:0"><label>既定の分類</label><select data-k="cat"><option value="">未分類</option>${CATS.filter(([id]) => id !== 'none').map(([id, l]) => `<option value="${id}" ${c.cat === id ? 'selected' : ''}>${l}</option>`).join('')}</select></div></div>
-        <label class="small" style="display:flex;gap:8px;align-items:center;margin-top:8px"><input type="checkbox" data-k="useDuration" ${c.useDuration ? 'checked' : ''}> 終了時刻を作業時間に使う</label></div>`);
-      el.querySelectorAll('[data-k]').forEach((inp) => { inp.onchange = async () => {
-        const p = await getPrefs(); const k = inp.dataset.k;
-        p.calendars[name] = { ...p.calendars[name], [k]: k === 'useDuration' ? inp.checked : (inp.value || null) };
-        await savePrefs(p); toast('保存しました'); rerender();
-      }; });
-      L.appendChild(el);
-    }
-    g.appendChild(cc);
-  }
-
-  // 分類ルール
-  const rc = h(`<div class="card"><h2><span>分類ルール</span><button class="btn btn-sm" data-a="add">＋ ルール</button></h2>
-    <p class="small muted" style="margin:0 0 6px">タスク名にキーワードが含まれていたら、その分類にします（新しく追加したルールが優先）。キーワードをタップすると削除します。どれにも当たらない予定は「未分類」です。1件ずつ手動で変えた分類が最優先です。</p><div class="list" data-l></div>
-    <div class="field" style="margin:12px 0 0"><label>完了の印（タスク名にこの文字があれば、どのカレンダーでも実績。読点区切り）</label><input data-a="marks" value="${esc((prefs.doneMarks || []).join('、'))}"></div></div>`);
-  const RL = rc.querySelector('[data-l]');
-  const rules = prefs.rules || [];
-  // 分類ごとにキーワードをまとめて表示（×で削除）
-  for (const [id] of CATS) {
-    const ks = rules.map((r, i) => ({ ...r, i })).filter((r) => r.cat === id);
-    if (!ks.length) continue;
-    const row = h(`<div class="li" style="align-items:flex-start"><div style="flex:0 0 96px;padding-top:6px" class="small">${catDot(id)}</div><div class="grow" style="display:flex;flex-wrap:wrap;gap:6px">${ks.map((r) => `<button type="button" class="chip" data-i="${r.i}" aria-label="「${esc(r.kw)}」を削除">${esc(r.kw)} ×</button>`).join('')}</div></div>`);
-    row.querySelectorAll('[data-i]').forEach((btn) => { btn.onclick = async () => { const p = await getPrefs(); p.rules = p.rules.filter((_, j) => j !== Number(btn.dataset.i)); await savePrefs(p); toast('削除しました'); rerender(); }; });
-    RL.appendChild(row);
-  }
-  if (!rules.length) RL.innerHTML = '<p class="muted small">ルールはありません。</p>';
-  rc.querySelector('[data-a=add]').onclick = async () => {
-    const b = h(`<div><div class="field"><label>キーワード（タスク名に含まれる文字）</label><input name="kw" maxlength="40" placeholder="例：打合わせ"></div>
-      <div class="field"><label>分類</label><select name="cat">${CATS.filter(([id]) => id !== 'none').map(([id, l]) => `<option value="${id}">${l}</option>`).join('')}</select></div></div>`);
-    const ok = await modal({ title: '分類ルールを追加', body: b, actions: [{ label: 'キャンセル', value: false }, { label: '追加', cls: 'btn-primary', value: true, onClick: () => { if (!b.querySelector('[name=kw]').value.trim()) { toast('キーワードを入力してください', 'err'); return false; } return true; } }] });
-    if (!ok) return;
-    const p = await getPrefs(); p.rules = [{ kw: b.querySelector('[name=kw]').value.trim(), cat: b.querySelector('[name=cat]').value }, ...(p.rules || [])]; await savePrefs(p); toast('追加しました'); rerender();
-  };
-  rc.querySelector('[data-a=marks]').onchange = async (e) => { const p = await getPrefs(); p.doneMarks = e.target.value.split(/[、,]/).map((s) => s.trim()).filter(Boolean); await savePrefs(p); toast('保存しました'); rerender(); };
-  g.appendChild(rc);
-
-  // 自動同期（受信API）
-  g.appendChild(inboxCard(prefs));
-  // ショートカットの作り方
-  g.appendChild(guideCard());
-
-  // 同期の履歴
-  if ((prefs.history || []).length) g.appendChild(h(`<div class="card full"><h2><span>同期の履歴</span></h2>${prefs.history.slice(0, 8).map((x) => `<div class="kv"><span>${esc(syncLabel(x.at))}<br><span class="small muted">${jpDate(x.from)}〜${jpDate(x.to)}</span></span><span>${x.total}件${x.removed ? `<br><span class="small muted">削除の反映 ${x.removed}件</span>` : ''}</span></div>`).join('')}
-    ${removedCount ? `<p class="small muted" style="margin:8px 0 0">カレンダーから消えた予定 ${removedCount}件は、集計・一覧から外しています（記録は端末に残しています）。</p>` : ''}</div>`));
+  if (params.k) setTimeout(() => g.scrollIntoView({ block: 'start' }), 30);
 }
 
 const WORKER_URL = 'https://nookdesign.github.io/shintai-shinka/server/calendar-inbox/worker.js';
@@ -302,30 +365,11 @@ function detail(x, prefs) {
     <div class="row" style="gap:8px;margin-top:10px"><div class="field" style="margin:0"><label>分類（手動）</label><select name="cat"><option value="">ルールに従う</option>${CATS.map(([id, l]) => `<option value="${id}" ${x.cat_manual === id ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
     <div class="field" style="margin:0"><label>実績／予定（手動）</label><select name="st"><option value="">自動で判定</option><option value="done" ${x.status_manual === 'done' ? 'selected' : ''}>実績（完了した）</option><option value="past" ${x.status_manual === 'past' ? 'selected' : ''}>予定（完了していない）</option></select></div></div>
     <p class="small muted" style="margin:8px 0 0">現在：${STATUS_LABEL[x.status]}。手動の変更はこのアプリの中だけで、カレンダーとTaskaは変更しません。未来の予定は常に「予定」です。</p></div>`);
-  modal({ title: 'カレンダーの記録', body, actions: [{ label: '閉じる', value: false }, { label: '保存', cls: 'btn-primary', value: true, onClick: async () => {
+  // 打ち合わせは、開始・終了の時刻を入れて面談に登録できる（睡眠・翌朝の筋トレの予定と連携。Taska側は変更しない）
+  return modal({ title: 'カレンダーの記録', body, actions: [{ label: '閉じる', value: false }, ...(x.cat === 'meet' && x.status !== 'done' ? [{ label: '時刻を入れて面談に登録', value: 'meet' }] : []), { label: '保存', cls: 'btn-primary', value: true, onClick: async () => {
     await setManual(x, { cat_manual: body.querySelector('[name=cat]').value || null, status_manual: body.querySelector('[name=st]').value || null });
     toast('保存しました'); rerender(); return true;
   } }] });
-}
-
-// ---------- ホーム用カード ----------
-export async function homeCalCard() {
-  style();
-  const { list, prefs } = await loadEvents();
-  if (!prefs.lastSyncAt) return h(`<a class="card full" href="#schedule?tab=cal" style="display:block"><h2><span>カレンダー（Taska）</span><span class="hd-go">›</span></h2><p class="small muted" style="margin:0">未連携です。Taskaの実行記録をAppleカレンダー経由で取り込めます（設定は時間管理 → カレンダー連携）。</p></a>`);
-  const t = today();
-  const d = summarize(list, t, t), w = summarize(list, ...Object.values(periodOf('week')));
-  const cats = CATS.filter(([id]) => d.byCat[id]);
-  const recent = list.filter((x) => x.status === 'done').slice(0, 5);
-  const card = h(`<div class="card full"><h2><span>カレンダー（Taska）</span><a class="small" href="#schedule?tab=cal">詳しく ›</a></h2>
-    ${isStale(prefs) ? `<div class="row" style="gap:8px;align-items:center;margin-bottom:8px"><span class="small" style="color:var(--warn)">最終同期 ${esc(syncLabel(prefs.lastSyncAt))}（24時間以上前）</span><button class="btn btn-sm btn-primary" data-a="sync">今すぐ取り込む</button></div>` : `<p class="small muted" style="margin:0 0 6px">最終同期 ${esc(syncLabel(prefs.lastSyncAt))}</p>`}
-    <div class="cal-stats"><div><span>今日の予定</span><b>${d.plan.n}</b><small>件</small></div><div><span>今日の実績</span><b>${d.done.n}</b><small>件</small></div><div><span>今日の時間</span>${d.done.timed ? `<b style="font-size:18px">${hm(d.done.min)}</b>` : '<b class="muted" style="font-size:16px">—</b>'}</div></div>
-    ${cats.length ? `<div class="small" style="margin-bottom:6px">${cats.map(([id]) => `${catDot(id)} ${d.byCat[id].done.n + d.byCat[id].plan.n}件${d.byCat[id].done.timed ? `（${hm(d.byCat[id].done.min)}）` : ''}`).join('　')}</div>` : ''}
-    <div class="kv"><span>今週の実績</span><span>${w.done.n}件${w.done.timed ? `・${hm(w.done.min)}` : ''}</span></div>
-    ${recent.length ? `<div class="small muted" style="margin-top:8px">直近の活動</div><div class="list">${recent.map((x) => `<div class="li" style="padding:7px 0"><div class="grow"><div class="t" style="font-weight:500">${esc(x.title)}</div><div class="s">${esc(jpDate(x.date))} ${esc(whenLabel(x))}・${catDot(x.cat)}</div></div></div>`).join('')}</div>` : ''}
-    <p class="small muted" style="margin:6px 0 0">カレンダーの記録です。筋トレ・事業作業・学習などアプリの実績とは別に数えています。</p></div>`);
-  card.querySelector('[data-a=sync]')?.addEventListener('click', syncFromClipboard);
-  return card;
 }
 
 // ---------- 各画面に出す参考カード（合計には足さない） ----------
@@ -340,7 +384,7 @@ export async function calRefCard({ cats, kind = 'month', title, overlapDates = n
   const timed = done.filter((x) => x.effMin), min = timed.reduce((a, x) => a + x.effMin, 0);
   const pl = kind === 'day' ? '今日' : kind === 'week' ? '今週' : '今月';
   const overlap = overlapDates ? done.filter((x) => overlapDates.has(x.date)).length : 0;
-  return h(`<div class="card ${cls}"><h2><span>${esc(title || `${pl}のカレンダー記録`)}</span><a class="small" href="#schedule?tab=cal&k=${kind}">一覧 ›</a></h2>
+  return h(`<div class="card ${cls}"><h2><span>${esc(title || `${pl}のカレンダー記録`)}</span><a class="small" href="#schedule?tab=log&k=${kind}">一覧 ›</a></h2>
     <div class="kv"><span>${pl}の実績（完了タスク）</span><span>${done.length}件${timed.length ? `・${hm(min)}` : ''}</span></div>
     <div class="kv"><span>${pl}の予定</span><span>${plan.length}件</span></div>
     ${done.slice(0, kind === 'day' ? 8 : 4).map((x) => `<div class="kv"><span>${esc(x.title)}</span><span class="small muted">${esc(jpDate(x.date))} ${esc(whenLabel(x))}</span></div>`).join('')}
