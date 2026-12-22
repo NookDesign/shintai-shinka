@@ -4,7 +4,7 @@ import { initDefaults, seedPhotos, migrateShoulderWidth } from './data.js';
 import { getPlan } from './plan.js';
 import { h, esc } from './util.js';
 
-export const APP_VERSION = '0.23.0';
+export const APP_VERSION = '0.24.0';
 
 // 左メニュー（ホーム・身体管理・事業管理・生活管理・人生設計・思考・自己成長・お金・資産管理・時間管理・設定）。
 // 身体管理（group: 'body'）の画面は、身体管理を開いている間だけ左メニューに小項目として表示する。
@@ -27,6 +27,7 @@ const ROUTES = [
   { id: 'schedule', label: '時間管理', ic: '🗓', mod: './views/time.js', fn: 'renderTime' },
   { id: 'settings', label: '設定', ic: '⚙', mod: './views/settings.js', fn: 'renderSettings' },
   { id: 'calendar', label: 'カレンダー連携', mod: './views/calSync.js', fn: 'renderCalendar', parent: 'settings' }, // マイページから開く（メニューには出さない）
+  { id: 'sync', label: '端末の同期', mod: './views/sync.js', fn: 'renderSync', parent: 'settings' },
 ];
 
 const main = document.getElementById('main');
@@ -129,7 +130,7 @@ async function checkUpdate() {
     const r = await fetch(`./version.json?t=${Date.now()}`, { cache: 'no-store' });
     if (!r.ok) return;
     const { version } = await r.json();
-    if (version && version !== APP_VERSION && !document.querySelector('.update-bar')) {
+    if (version && version !== APP_VERSION && !document.querySelector('.update-bar:not(.remote-bar)')) {
       const bar = h(`<div class="update-bar">新しいバージョン（v${esc(version)}）があります<button class="btn btn-sm btn-primary">今すぐ更新</button></div>`);
       bar.querySelector('button').onclick = forceUpdate;
       document.body.appendChild(bar);
@@ -152,6 +153,20 @@ export async function forceUpdate() {
 // 現在の画面を再描画（データ変更後）
 export const refresh = () => render();
 
+// 他の端末の記録が届いた時：操作中・入力中の画面は勝手に描き直さず、ボタンで知らせる
+let lastTouch = 0;
+['pointerdown', 'keydown'].forEach((ev) => document.addEventListener(ev, () => { lastTouch = Date.now(); }, { passive: true }));
+function remoteChanged() {
+  const busy = document.querySelector('.modal-wrap') || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '') || Date.now() - lastTouch < 4000 || ['training', 'meals', 'coach', 'mind', 'sync'].includes(parseHash().id);
+  document.querySelector('.remote-bar')?.remove();
+  if (!busy) { const y = window.scrollY; render().then(() => window.scrollTo(0, y)); return; }
+  if (parseHash().id === 'sync') return;
+  const bar = h('<div class="update-bar remote-bar">他の端末の記録が届きました<button class="btn btn-sm btn-primary">表示を更新</button></div>');
+  bar.querySelector('button').onclick = () => { bar.remove(); render(); };
+  document.body.appendChild(bar);
+}
+window.addEventListener('hashchange', () => document.querySelector('.remote-bar')?.remove());
+
 // iPhoneでのピンチ拡大を防ぐ（ダブルタップ拡大は CSS の touch-action: manipulation で防止）
 ['gesturestart', 'gesturechange', 'gestureend'].forEach((ev) => document.addEventListener(ev, (e) => e.preventDefault(), { passive: false }));
 document.getElementById('menuBtn').onclick = () => document.body.classList.toggle('menu-open');
@@ -173,6 +188,7 @@ window.addEventListener('hashchange', render);
   render();
   seedPhotos().catch(() => {}); // オフライン時は次回起動で再試行
   checkUpdate();
+  import('./sync.js').then((m) => m.initSync(remoteChanged)).catch((e) => console.warn(e)); // 端末どうしの同期（設定した場合だけ動く）
   import('./audible.js').then((m) => m.initReturnCheck()).catch(() => {}); // Audible から戻ったら聴いた時間を確認
   // カレンダー受信API（設定した場合だけ）：起動時と、アプリに戻った時に自動で受け取る
   const calPull = () => import('./calendarSync.js').then((m) => m.pullInbox()).then((st) => { if (st?.batches && ['home', 'schedule', 'daily', 'biz', 'mind', 'training'].includes(parseHash().id)) render(); }).catch(() => {});

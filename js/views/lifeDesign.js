@@ -481,7 +481,7 @@ function featuredCard(w, L, mini = false) {
         ${w.status === 'achieved' ? '<div class="sp">達成</div>' : p.pct != null ? `<div class="ld-prog"><span>積み立て ${esc(yen(w.funded))}</span><b>${p.pct}%</b></div>${bar(p.pct)}` : ''}
         ${mini ? '' : `<div class="ld-acts">${w.status !== 'achieved' ? '<button class="btn btn-sm btn-primary" data-a="alloc">積み立て</button>' : ''}<button class="btn btn-sm" data-a="photo">${w.imgSrc ? '写真を変更' : '写真を設定'}</button><button class="btn btn-sm" data-a="more">詳しく</button></div>`}
       </div></div>
-    ${mini ? '' : '<p class="ld-note">写真はこのiPhoneの中だけに保存されます（公開されません）。バックアップの書き出しにも含まれます。</p>'}</div>`);
+    ${mini ? '' : '<p class="ld-note">写真は端末の中に保存されます（公開されません）。バックアップの書き出しにも含まれます。</p>'}</div>`);
   card.querySelector('.ph').onclick = () => pickPhoto(w);
   card.querySelector('[data-a=alloc]')?.addEventListener('click', () => allocModal(w));
   card.querySelector('[data-a=photo]')?.addEventListener('click', () => pickPhoto(w));

@@ -126,7 +126,7 @@ async function renderChat(c) {
       <div class="chat-quick"></div>
       <form class="chat-form"><input name="q" type="text" enterkeyhint="send" autocomplete="off" placeholder="コーチに質問する" maxlength="200"><button class="chat-send" aria-label="送信"><svg viewBox="0 0 24 24"><path d="M4 12l16-8-6 16-2.5-6.5z"/></svg></button></form>
     </div>
-    <p class="small muted chat-foot">会話はこの端末にだけ保存（最新${CHAT_MAX}件）。履歴はマイページから消せます。</p></div>`);
+    <p class="small muted chat-foot">会話は最新${CHAT_MAX}件を保存。履歴はマイページから消せます。</p></div>`);
   c.appendChild(wrap);
   const box = wrap.querySelector('.chat-log');
   let lastDay = null;
@@ -136,7 +136,13 @@ async function renderChat(c) {
     box.insertAdjacentHTML('beforeend', bubbleHtml(m));
   };
   const toBottom = (smooth = true) => requestAnimationFrame(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: smooth ? 'smooth' : 'auto' }));
-  const save = () => db.setSetting(CHAT_KEY, log.slice(-CHAT_MAX));
+  // 開いている間に他の端末から届いた会話を消さないよう、保存済みの分と合わせてから保存する
+  const save = async () => {
+    const idOf = (m) => m.id || `${m.role}|${m.at}|${m.text}`, have = new Set(log.map(idOf));
+    const extra = (await db.getSetting(CHAT_KEY, [])).filter((m) => !have.has(idOf(m)) && (log.length < CHAT_MAX || m.at > log[0].at));
+    const all = extra.length ? [...log, ...extra].sort((a, b) => String(a.at).localeCompare(String(b.at))) : log;
+    await db.setSetting(CHAT_KEY, all.slice(-CHAT_MAX));
+  };
   const draw = () => {
     box.innerHTML = ''; lastDay = null;
     if (!log.length) GREETING.forEach((g) => append({ role: 'coach', ...g, at: new Date().toISOString() }));

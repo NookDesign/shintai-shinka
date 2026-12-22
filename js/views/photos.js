@@ -1,4 +1,4 @@
-// 写真管理（正面・側面・背面）— 端末内（IndexedDB）にだけ保存。外部へは送信しない。
+// 写真管理（正面・側面・背面）— 端末内（IndexedDB）に保存。外へ出るのは、端末の同期を設定した時に暗号化したものだけ。
 import * as db from '../db.js';
 import { h, esc, today, jpDate, jpDateFull, signed, addDays, daysBetween, toast, modal, confirmDialog } from '../util.js';
 
@@ -25,7 +25,7 @@ export async function photoTab(c) {
   let pose = 'front', cmp = 'first', pickA = null, pickB = null;
 
   // 追加
-  const add = h(`<div class="card"><h2><span>写真を追加</span><span class="small muted">この端末内にだけ保存</span></h2>
+  const add = h(`<div class="card"><h2><span>写真を追加</span><span class="small muted">端末に保存</span></h2>
     <div class="row" style="gap:8px;align-items:flex-end"><div class="field" style="flex:1 1 140px"><label>撮影日</label><input type="date" name="date" value="${today()}" max="${today()}"></div>
     <div class="field" style="flex:1 1 180px"><label>向き</label><div class="seg" data-g="addpose">${POSES.map(([v, l], i) => `<button data-v="${v}" class="${i === 0 ? 'active' : ''}">${l}</button>`).join('')}</div></div></div>
     <label class="btn btn-primary" style="margin-top:10px">📷 撮影・写真を選ぶ<input type="file" accept="image/*" hidden></label>
