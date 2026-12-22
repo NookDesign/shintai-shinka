@@ -1,6 +1,6 @@
 // 事業管理（#biz）— 事業ごとの目標・売上・利益・経費、商品・仕入・在庫、タスク、面談記録、学び・振り返り、月間・年間分析
 // 記録は REBUILD と同じ表の形で rebuild ストアに保存（js/bizData.js）。事業作業の時間・面談の予定は時間管理が正で、ここでは表示だけ。
-import { h, esc, today, addDays, jpDate, toast, modal, confirmDialog } from '../util.js';
+import { h, esc, today, addDays, jpDate, toast, modal, confirmDialog, groupTabs } from '../util.js';
 import { barChart } from '../charts.js';
 import { loadAgenda, agendaBetween, topicOf } from '../agenda.js';
 import { rows as rbRows } from '../rebuild.js';
@@ -9,7 +9,11 @@ import {
   STATUS_JP, BIZ_STATUS_JP, DEFAULT_EXPENSE_CATS, yen, yenShort, ymAdd, ymJp,
 } from '../bizData.js';
 
-const TABS = [['summary', '概要'], ['money', '売上・経費'], ['items', '商品・在庫'], ['mercari', 'メルカリ'], ['goals', '目標'], ['meet', '面談記録'], ['learn', '学び・振り返り'], ['report', '月間・年間分析']];
+const GROUPS = [['summary', '概要'],
+  ['money', '売上・目標', [['money', '売上・経費'], ['goals', '目標'], ['report', '年間分析']]],
+  ['mercari', '商品・メルカリ', [['mercari', 'メルカリ'], ['items', 'すべての商品・在庫']]],
+  ['meet', '面談'], ['learn', '振り返り']];
+const TABS = GROUPS.flatMap(([id, , subs]) => (subs ? subs.map(([k]) => k) : [id]));
 const CAT_JP = { apparel_resale: '古着物販' }; // REBUILD の内部名 → 表示名
 const thisMonth = () => today().slice(0, 7);
 const pct = (a, b) => (b > 0 ? Math.max(0, Math.round((a / b) * 100)) : null);
@@ -19,7 +23,7 @@ const intOrNull = (v) => { const s = String(v ?? '').replace(/[,，\s円¥]/g, '
 let state = { b: null };
 
 export async function renderBiz(c, params = {}) {
-  const tab = TABS.some(([id]) => id === params.tab) ? params.tab : 'summary';
+  const tab = TABS.includes(params.tab) ? params.tab : 'summary';
   const d = await loadBiz();
   // 事業の選択（2つ以上ある時だけ表示）。'all' は全事業の合計
   if (params.b) state.b = params.b;
@@ -32,9 +36,7 @@ export async function renderBiz(c, params = {}) {
     sel.querySelectorAll('[data-b]').forEach((x) => { x.onclick = () => { state.b = x.dataset.b; location.hash = `#biz?tab=${tab}`; }; });
     c.appendChild(sel);
   }
-  const seg = h(`<div class="seg tabs">${TABS.map(([id, l]) => `<button data-t="${id}" class="${id === tab ? 'active' : ''}">${l}</button>`).join('')}</div>`);
-  seg.querySelectorAll('button').forEach((b) => { b.onclick = () => { location.hash = `#biz?tab=${b.dataset.t}`; }; });
-  c.appendChild(seg);
+  c.appendChild(groupTabs(GROUPS, tab, '#biz'));
   const body = h('<div></div>');
   c.appendChild(body);
   const ctx = { d, bizId, cur, params, rerender: () => { const p = new URLSearchParams(location.hash.split('?')[1] || ''); p.set('tab', tab); const t = `#biz?${p}`; if (location.hash === t) window.dispatchEvent(new HashChangeEvent('hashchange')); else location.hash = t; } };

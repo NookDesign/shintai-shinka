@@ -1074,10 +1074,15 @@ input[type="checkbox"], input[type="radio"], input[type="range"] { accent-color:
 .wd-plans:empty { display: none; }
 .wd-plan { text-align: left; font: inherit; font-size: 14px; font-weight: 800; color: #fff; border: 1px solid var(--c); border-left-width: 4px; border-radius: 8px; padding: 6px 9px; min-height: 36px; background: var(--card-solid); background: color-mix(in srgb, var(--c) 20%, var(--card-solid)); cursor: pointer; overflow-wrap: anywhere; }
 .wd-plan.done { color: var(--muted); border-color: var(--line); border-left-color: var(--ok); background: none; }
-.time-tabs { display: flex; flex-wrap: nowrap; margin-bottom: 14px; }
-.time-tabs button { flex: 1 1 auto; min-height: 42px; padding: 7px 6px; font-size: 14px; white-space: nowrap; }
+.time-tabs, .one-tabs { display: flex; flex-wrap: nowrap; margin-bottom: 14px; }
+.time-tabs button, .one-tabs button { flex: 1 1 auto; min-height: 42px; padding: 7px 6px; font-size: 14px; white-space: nowrap; }
 .sched-stack > .home-sched { margin: 0; }
 #week, #cal-activity { scroll-margin-top: calc(76px + var(--safe-t)); }
 .sync-card .sync-btn { min-height: 50px; margin-top: 12px; font-size: 16px; font-weight: 800; }
 .sync-top { margin-bottom: 14px; }
 .cal-fold > summary { cursor: pointer; font-weight: 700; padding: 12px 4px; min-height: 44px; }
+.one-tabs button { padding: 7px 4px; }
+@container main (max-width: 420px) { .one-tabs button { font-size: 13px; padding: 7px 2px; letter-spacing: -.03em; } }
+.sub-tabs { display: flex; gap: 4px; margin: -4px 0 14px; border-bottom: 1px solid var(--line); }
+.sub-tabs button { border: 0; border-bottom: 2px solid transparent; background: none; color: var(--muted); font: inherit; font-size: 14px; font-weight: 600; min-height: 44px; padding: 8px 12px; margin-bottom: -1px; white-space: nowrap; cursor: pointer; }
+.sub-tabs button.active { color: var(--accent); border-bottom-color: var(--accent); }

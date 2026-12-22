@@ -248,7 +248,9 @@ function habitsTab(body, d) {
       if (mine.some((l) => l.date === day && l.status === 'done')) streak++;
       else if (day === t) continue; else break;
     }
-    const row = h(`<div style="padding:8px 0;border-bottom:1px dashed rgba(120,189,232,0.175)"><div class="kv" style="border:0;padding:0"><span data-a="edit" style="cursor:pointer">${esc(hb.name)}<br><span class="small muted">${hb.weekdays === 127 ? '毎日' : DOW.filter((_, i) => hb.weekdays & (1 << i)).join('・')}</span></span><span class="small">${streak ? `${streak}回連続` : ''}</span></div>
+    let s28 = 0, d28 = 0; // 直近4週の達成率（予定の日だけ）
+    for (let i = 0; i < 28; i++) { const x = addDays(t, -i); if (habitScheduled(hb, x)) { s28++; if (mine.some((l) => l.date === x && l.status === 'done')) d28++; } }
+    const row = h(`<div style="padding:8px 0;border-bottom:1px dashed rgba(120,189,232,0.175)"><div class="kv" style="border:0;padding:0"><span data-a="edit" style="cursor:pointer">${esc(hb.name)}<br><span class="small muted">${hb.weekdays === 127 ? '毎日' : DOW.filter((_, i) => hb.weekdays & (1 << i)).join('・')}</span></span><span class="small" style="text-align:right">${streak ? `${streak}回連続<br>` : ''}<span class="muted">${s28 ? `4週 ${Math.round((d28 / s28) * 100)}%（${d28}/${s28}）` : ''}</span></span></div>
       <div class="hb-week">${days.map((dd) => { const sch = habitScheduled(hb, dd); const dn = mine.some((l) => l.date === dd && l.status === 'done'); return `<button class="hb-cell ${dn ? 'on' : ''}" data-d="${dd}" ${sch || dn ? '' : 'disabled'}><small>${'日月火水木金土'[parseDate(dd).getDay()]}</small>${dn ? '✓' : sch ? '' : '—'}</button>`; }).join('')}</div></div>`);
     row.querySelectorAll('.hb-cell').forEach((b) => { b.onclick = async () => {
       const day = b.dataset.d, log = mine.find((l) => l.date === day);

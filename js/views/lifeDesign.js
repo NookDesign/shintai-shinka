@@ -1,6 +1,6 @@
 // 人生設計画面（#life）— 人生ビジョン・理念、長期・中期・短期の目標、ビッグゴール、将来の計画
 // 記録は REBUILD と同じ形で rebuild ストアに保存（js/lifeDesign.js）。デザインはアプリ共通の部品（ネオングラス）を使う。
-import { h, esc, today, jpDateFull, daysBetween, toast, modal, confirmDialog } from '../util.js';
+import { h, esc, today, jpDateFull, daysBetween, toast, modal, confirmDialog, groupTabs } from '../util.js';
 import { refresh } from '../app.js';
 import { weightStats } from '../data.js';
 import {
@@ -118,9 +118,7 @@ export async function renderLifeDesign(c, params) {
   const tab = TABS.some(([id]) => id === params.tab) ? params.tab : 'top';
   const L = await loadLife();
   c.appendChild(h(`<div class="page-head"><div><h1>人生設計</h1><p>ビジョンから毎日の行動まで、ひとつの流れで管理する</p></div></div>`));
-  const seg = h(`<div class="seg tabs">${TABS.map(([id, l]) => `<button data-t="${id}" class="${id === tab ? 'active' : ''}">${l}</button>`).join('')}</div>`);
-  seg.querySelectorAll('button').forEach((b) => { b.onclick = () => { location.hash = `#life?tab=${b.dataset.t}`; }; });
-  c.appendChild(seg);
+  c.appendChild(groupTabs(TABS, tab, '#life'));
   if (tab === 'top') await renderTop(c, L);
   else if (tab === 'vision') renderVision(c, L);
   else if (tab === 'goals') renderGoals(c, L, HZ.some(([k]) => k === params.h) ? params.h : 'long');

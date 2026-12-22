@@ -120,11 +120,10 @@ export async function renderSettings(c) {
   // REBUILD のデータ取り込み（v0.9.0）
   g.appendChild(await rebuildImportCard(c));
 
-  // 機能の状態
-  g.appendChild(h(`<div class="card span2"><h2><span>機能の公開状況</span><span class="small muted">v${APP_VERSION} <button class="btn btn-sm" data-a="upd">最新版に更新</button></span></h2>
-    ${[['ホーム・体重記録・目標管理', 'ready'], ['体重グラフ・成長分析（週次・月次比較）', 'ready'], ['筋トレ記録・種目管理・自己ベスト', 'ready'], ['身体サイズ記録', 'ready'], ['食事・栄養', 'ready'], ['身体イラスト・写真比較', 'ready'], ['記録カレンダー', 'ready'], ['睡眠・回復管理', 'ready'], ['専属トレーナー・コーチ画面', 'ready'], ['筋トレのきつさ（余力）・種目ごとの目標回数', 'ready'], ['成長ロードマップ', 'ready'], ['達成記録', 'ready'], ['時間管理・カレンダー連携', 'ready'], ['REBUILDのデータ取り込み', 'ready'], ['お金・資産管理', 'ready'], ['事業管理', 'todo'], ['人生設計', 'ready'], ['思考・自己成長', 'todo']]
-      .map(([n, s]) => `<div class="kv"><span>${n}</span><span><span class="badge ${s === 'ready' ? 'badge-real' : s === 'partial' ? 'badge-est' : 'badge-todo'}">${s === 'ready' ? '利用可' : s === 'partial' ? '簡易版' : '未実装'}</span></span></div>`).join('')}
-    <p class="small muted" style="margin-bottom:0">バッジの意味：<span class="badge badge-real">実測</span> 本人が測った値／<span class="badge badge-est">推定</span> 計算式などによる推定／<span class="badge badge-pred">予測・提案</span> 今後の見込み／<span class="badge badge-init">初期設定値</span> 設定した基準値</p></div>`));
+  // バージョンと表示の意味
+  g.appendChild(h(`<div class="card"><h2><span>アプリのバージョン</span><span class="small muted">v${APP_VERSION}</span></h2>
+    <button class="btn" data-a="upd">最新版に更新</button>
+    <p class="small muted" style="margin:12px 0 0;line-height:2">表示の意味：<span class="badge badge-real">実測</span> 本人が測った値／<span class="badge badge-est">推定</span> 計算式などによる推定／<span class="badge badge-pred">予測・提案</span> 今後の見込み／<span class="badge badge-init">初期設定値</span> 設定した基準値</p></div>`));
   c.appendChild(g);
   c.querySelector('[data-a=upd]').onclick = forceUpdate;
 }
