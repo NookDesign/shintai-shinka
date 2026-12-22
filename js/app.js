@@ -4,7 +4,7 @@ import { initDefaults, seedPhotos, migrateShoulderWidth } from './data.js';
 import { getPlan } from './plan.js';
 import { h, esc } from './util.js';
 
-export const APP_VERSION = '0.19.11';
+export const APP_VERSION = '0.20.0';
 
 // 左メニュー（ホーム・身体管理・事業管理・生活管理・人生設計・思考・自己成長・お金・資産管理・時間管理・設定）。
 // 身体管理（group: 'body'）の画面は、身体管理を開いている間だけ左メニューに小項目として表示する。
@@ -26,6 +26,7 @@ const ROUTES = [
   { id: 'money', label: 'お金・資産管理', ic: '¥', mod: './views/money.js', fn: 'renderMoney' },
   { id: 'schedule', label: '時間管理', ic: '🗓', mod: './views/time.js', fn: 'renderTime' },
   { id: 'settings', label: '設定', ic: '⚙', mod: './views/settings.js', fn: 'renderSettings' },
+  { id: 'calendar', label: 'カレンダー連携', mod: './views/calSync.js', fn: 'renderCalendar', parent: 'settings' }, // マイページから開く（メニューには出さない）
 ];
 
 const main = document.getElementById('main');
@@ -48,7 +49,7 @@ document.body.classList.add('has-tabbar');
 
 const SOON = new Set([]); // 準備中の画面
 function buildNav() {
-  nav.innerHTML = ROUTES.map((r) => {
+  nav.innerHTML = ROUTES.filter((r) => !r.parent).map((r) => {
     if (r.group && r.id !== 'body') return `<a href="#${r.id}" data-id="${r.id}" data-group="${r.group}" class="nav-sub"><span class="ic">${r.ic}</span>${esc(r.label)}</a>`;
     const main = `<a href="#${r.id}" data-id="${r.id}"${r.group ? ` data-group-head="${r.group}"` : ''}><span class="ic">${r.ic}</span>${esc(r.label)}${SOON.has(r.id) ? '<span class="soon">準備中</span>' : ''}</a>`;
     // 身体管理の最初の小項目（体重・サイズ・写真）
@@ -77,8 +78,8 @@ let renderToken = 0;
 async function render() {
   const { id, params } = parseHash();
   const r = ROUTES.find((x) => x.id === id) || ROUTES[0];
-    const tab = params.to === 'trainer' ? 'coach' : r.id;
-  const navId = r.id;
+  const tab = params.to === 'trainer' ? 'coach' : r.parent || r.id;
+  const navId = r.parent || r.id;
   const inBody = r.group === 'body';
   nav.classList.toggle('show-body', inBody);
   nav.querySelectorAll('a').forEach((a) => {
@@ -176,6 +177,7 @@ window.addEventListener('hashchange', render);
   // カレンダー受信API（設定した場合だけ）：起動時と、アプリに戻った時に自動で受け取る
   const calPull = () => import('./calendarSync.js').then((m) => m.pullInbox()).then((st) => { if (st?.batches && ['home', 'schedule', 'daily', 'biz', 'mind', 'training'].includes(parseHash().id)) render(); }).catch(() => {});
   calPull();
+  import('./views/calSync.js').then((m) => m.watchSync()).catch(() => {}); // 同期ボタンのあとにアプリが読み込み直された時の続き
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { checkUpdate(); calPull(); } });
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('./sw.js').catch(() => {});
 })();

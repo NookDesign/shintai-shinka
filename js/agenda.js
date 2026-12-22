@@ -1,0 +1,87 @@
+// 自己投資 — 予定のまとめ（面談・アプリの予定・Taska/カレンダー）を1つの一覧にする（読むだけ。保存はしない）
+// ホームの「今日の予定」、時間管理の「今日」「予定」、事業管理の「面談記録」が同じ一覧を使う。
+// ・plans … 日付が決まっている予定（目立たせて表示する）
+// ・todo  … 期限が書いていないTaskaのタスク（当日扱い）と、予定ではない完了記録
+// 同じ予定が複数の場所にある時は1件にまとめる（面談 ＞ アプリの予定 ＞ Taska の順に優先し、完了の状態は引き継ぐ）。
+import { rows } from './rebuild.js';
+import { getSetting } from './db.js';
+import { today } from './util.js';
+import { loadEvents, isTaskaDoneLog, normTitle, classify, catOf, isStale } from './calendarSync.js';
+import { eventsBetween } from './views/time.js';
+
+const MEET = 'meet';
+const pad = (n) => String(n).padStart(2, '0');
+const nowMin = () => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); };
+// 1日は5時から（0:00〜4:59 は前日の続き）として並べる。24:00以降の書き方（25:30）にも対応
+export const dayMin = (t) => { const m = /(\d{1,2}):(\d{2})/.exec(t || ''); if (!m) return null; const v = Number(m[1]) * 60 + Number(m[2]); return v < 300 ? v + 1440 : v; };
+export const clock = (t) => { const m = /^(\d{1,2}):(\d{2})$/.exec(t || ''); if (!m) return t || ''; const hh = Number(m[1]); return hh >= 24 ? `翌${hh - 24}:${m[2]}` : `${hh}:${m[2]}`; };
+const bare = (s) => normTitle(s).replace(/(さん|様|くん|ちゃん)$/, '');
+
+// タスク名から面談の相手を取り出す（登録済みの相手の名前 → （ ）の中 の順。分からなければ空のまま）
+export function personOf(title, people = []) {
+  const n = normTitle(title);
+  const hit = people.find((p) => bare(p) && n.includes(bare(p)));
+  if (hit) return hit;
+  const m = /[（(]([^）)]+)[）)]/.exec(title || '');
+  return m ? m[1].trim() : '';
+}
+
+// 相手の名前を除いた予定名（「打ち合わせ（山下さん）」→「打ち合わせ」）
+export const topicOf = (p) => p.title.replace(/[（(][^）)]*[）)]/g, '').replace(p.with || '', '').trim();
+
+function fromTaska(x) {
+  const rem = x.kind === 'reminder';
+  const when = rem && x.due ? x.due : x.start; // 完了済みでも、もとの予定の日時に置く
+  const time = when.length > 10 ? when.slice(11, 16) : null;
+  // リマインダーの 0:00 と 23:59 は「その日のうち」の意味で入る時刻なので、時刻の予定としては並べない（元の時刻は補足に出す）
+  const dayOnly = !time || (rem && (time === '00:00' || time === '23:59'));
+  const end = !rem && x.end && x.end.length > 10 && x.end > x.start ? x.end.slice(11, 16) : null;
+  return {
+    src: 'taska', id: `cal:${x.id}`, date: when.slice(0, 10), t: dayOnly ? null : time, e: end, limit: rem && dayOnly && time ? time : null,
+    title: x.title, cat: x.cat, done: x.status === 'done', ref: x,
+    todo: !!x.due_assumed || isTaskaDoneLog(x) || (rem && !x.due),
+  };
+}
+
+export async function loadAgenda() {
+  const [{ list, prefs }, events, meetings, life] = await Promise.all([loadEvents(), rows('events'), getSetting('meetings', []), getSetting('lifePlan', null)]);
+  const people = [...new Set([...(life?.people || []), ...meetings.map((m) => m.with)].filter(Boolean))];
+  return { taska: list.map(fromTaska), events, meetings, prefs, people, lastSyncAt: prefs.lastSyncAt, stale: isStale(prefs) };
+}
+
+// 同じ予定か：Taska から登録した面談（calId）、同じタスク名、または「面談」で相手の名前が一致
+function same(a, b) {
+  if (a.src === 'meet' && b.src === 'taska') return a.ref.calId === b.ref.id || (b.cat === MEET && !!bare(a.ref.with) && normTitle(b.title).includes(bare(a.ref.with)));
+  if (a.src === 'taska' && b.src === 'taska' && a.ref.kind === b.ref.kind) return false; // 同じ種類どうしは別の予定
+  const n = normTitle(a.title);
+  return !!n && n === normTitle(b.title);
+}
+
+export function agendaBetween(ag, from, to) {
+  const inR = (x) => x.date >= from && x.date <= to;
+  const meets = ag.meetings.filter(inR).map((m) => ({ src: 'meet', id: m.id, date: m.date, t: m.start || null, e: m.end || null, title: m.title ? `${m.with}・${m.title}` : `${m.with || ''} 面談`.trim(), cat: MEET, done: false, ref: m, with: m.with }));
+  const evs = eventsBetween(ag.events, from, to).map((e) => ({ src: 'event', id: e.id, date: e.date, t: e.start_time || null, e: e.end_time || null, title: e.title, cat: classify({ title: e.title, calendar: '' }, ag.prefs).cat, done: false, ref: ag.events.find((x) => x.id === e.id) }));
+  const tk = ag.taska.filter(inR).map((x) => ({ ...x })); // まとめる時に時刻などを書き足すので、元のデータは複製して使う
+  // リマインダーを先に置き、同じ名前のカレンダーの予定から時刻だけ受け取る
+  const plans = [];
+  for (const x of [...meets, ...evs, ...tk.filter((y) => !y.todo).sort((a, b) => (b.ref.kind === 'reminder') - (a.ref.kind === 'reminder'))]) {
+    const o = x.src === 'meet' ? null : plans.find((p) => p.date === x.date && !(p.merged || []).includes(x.ref.kind || x.src) && same(p, x));
+    if (!o) { plans.push(x); continue; }
+    o.done = o.done || x.done; (o.merged ||= []).push(x.ref.kind || x.src);
+    if (!o.t && x.t) { o.t = x.t; o.e = x.e; o.limit = null; }
+    if (x.src === 'taska') o.taska = x.ref;
+  }
+  const t0 = today(), nm = nowMin() < 300 ? nowMin() + 1440 : nowMin();
+  for (const p of plans) {
+    const last = dayMin(p.e) ?? dayMin(p.t);
+    p.sort = p.t ? dayMin(p.t) : -1;
+    p.state = p.done ? 'done' : p.date < t0 || (p.date === t0 && last !== null && last < nm) ? 'past' : 'plan';
+    p.color = p.cat === 'none' ? '#78BDE8' : p.cat === 'work' ? '#A6B3C5' : catOf(p.cat)[2]; // 本業の色は枠・時刻には暗いため明るくする
+    p.meet = p.cat === MEET;
+    if (p.meet && p.with === undefined) p.with = personOf(p.title, ag.people);
+  }
+  plans.sort((a, b) => a.date.localeCompare(b.date) || a.sort - b.sort);
+  return { plans, todo: tk.filter((y) => y.todo).map((y) => y.ref) };
+}
+export const agendaOn = (ag, date) => agendaBetween(ag, date, date);
+export const syncText = (iso) => { if (!iso) return 'まだ同期していません'; const d = new Date(iso); return `${d.getMonth() + 1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`; };

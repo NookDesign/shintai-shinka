@@ -8,7 +8,7 @@ import { weightForm, sizeForm } from '../forms.js';
 import { loadTrainerContext, dailyCard } from '../trainerUI.js';
 import { recoveryForm } from './recovery.js';
 import { todayCards } from '../todayMenu.js';
-import { homeScheduleCard } from './schedule.js';
+import { todayPlanCard } from './schedule.js';
 import { domainSummary } from './homeOverview.js';
 import { hm } from '../life.js';
 
@@ -52,12 +52,9 @@ export async function renderHome(c) {
 
   // ② 今日の予定（時間順。筋トレメニューは予定の中に簡潔に）
   const tc = await todayCards({ compact: true, summary: true, embed: true });
-  let taskaToday = [];
-  try { const { loadEvents } = await import('../calendarSync.js'); taskaToday = (await loadEvents()).list.filter((x) => x.date === t).reverse(); } catch (_) { /* 連携なし */ }
-  const sc = await homeScheduleCard(rerender, tc.menu, taskaToday);
+  // 面談・アプリの予定・Taska の予定はこの1枚にまとめる（活動の集計・履歴は時間管理「記録」）
+  const sc = await todayPlanCard(rerender, { menuEl: tc.menu, home: true });
   c.appendChild(sc.card);
-  // ②' カレンダー（Taska）の予定と実績（アプリの実績とは別に表示）
-  try { const { homeCalCard } = await import('./calSync.js'); c.appendChild(await homeCalCard()); } catch (_) { /* 表示できなくてもホームは出す */ }
 
   // ③ ワンタップ入力（5つ）
   const quick = h(`<div class="quick home-quick">

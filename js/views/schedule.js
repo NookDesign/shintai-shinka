@@ -1,14 +1,14 @@
-// 生活スケジュール画面（#schedule）と、ホーム用の「今日の予定・事業・睡眠/体重」カード
+// 今日の予定（ホームと時間管理「今日」で同じカード）、時間管理の「予定」（一覧・週間）、面談・事業作業の入力
 import * as db from '../db.js';
 import { h, esc, today, addDays, weekStart, jpDate, toast, modal, confirmDialog, fmt } from '../util.js';
 import { getPlan, DOW_JP } from '../plan.js';
-import { weightStats } from '../data.js';
-import { loadLifeData, daySchedule, weekSummary, daysUntil, setDayPlan, setWeekMode, addBizLog, deleteBizLog, saveMeeting, deleteMeeting, hm, hShort, slotOf, SLOT_JP, toMin } from '../life.js';
+import { loadLifeData, daySchedule, weekSummary, daysUntil, setDayPlan, setWeekMode, addBizLog, deleteBizLog, saveMeeting, deleteMeeting, hm, hShort, slotOf, SLOT_JP } from '../life.js';
 import { recoveryForm } from './recovery.js';
+import { loadAgenda, agendaOn, agendaBetween, dayMin, clock, syncText, topicOf } from '../agenda.js';
+import { catOf } from '../calendarSync.js';
 
 const KIND_IC = { wake: '☀', gym: '🏋', biz: '💼', prep: '🚪', work: '🍽', meet: '🤝', bed: '☾' };
 const pct = (a, b) => (b ? Math.min(100, Math.round((a / b) * 100)) : 0);
-const nowHM = () => { const d = new Date(); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
 
 // 時刻の選択（0〜26時・5分刻み）。深夜は前日の続きとして「25:00」のように書ける（25:00＝翌1:00）
 const p2 = (n) => String(n).padStart(2, '0');
@@ -56,15 +56,16 @@ export async function bizForm(date = today(), preset = null) {
 }
 
 // ---- 面談・予定 ----
-export async function meetingForm(date = today(), m = null) {
+// preset：Taska の打ち合わせから登録する時の初期値 { with, title, start, calId }
+export async function meetingForm(date = today(), m = null, preset = null) {
   const d = await loadLifeData();
   const people = [...new Set([...d.life.people, ...d.meetings.map((x) => x.with).filter(Boolean)])];
   const body = h(`<div>
     <div class="field"><label>日付</label><input type="date" name="date" value="${m?.date || date}"></div>
-    <div class="row" style="gap:8px"><div class="field" style="flex:1 1 0"><label>開始</label>${timeSel('start', m?.start || '12:00')}</div>
+    <div class="row" style="gap:8px"><div class="field" style="flex:1 1 0"><label>開始</label>${timeSel('start', m?.start || preset?.start || '12:00')}</div>
     <div class="field" style="flex:1 1 0"><label>終了</label>${timeSel('end', m?.end || '', { empty: true })}</div></div>
-    <div class="field"><label>相手</label><div class="chips" style="margin-bottom:6px">${people.map((p) => `<button type="button" class="chip ${m?.with === p ? 'active' : ''}" data-p="${esc(p)}">${esc(p)}</button>`).join('')}</div><input name="with" value="${esc(m?.with || '')}" placeholder="名前を入力"></div>
-    <div class="field"><label>内容（任意）</label><input name="title" value="${esc(m?.title || '')}" placeholder="例 打ち合わせ"></div>
+    <div class="field"><label>相手</label><div class="chips" style="margin-bottom:6px">${people.map((p) => `<button type="button" class="chip ${(m?.with || preset?.with) === p ? 'active' : ''}" data-p="${esc(p)}">${esc(p)}</button>`).join('')}</div><input name="with" value="${esc(m?.with || preset?.with || '')}" placeholder="名前を入力"></div>
+    <div class="field"><label>内容（任意）</label><input name="title" value="${esc(m?.title || preset?.title || '')}" placeholder="例 打ち合わせ"></div>
     <p class="small muted" style="margin:0">深夜は「25:00（翌1:00）」のように24〜26時で選べます。終了が23時以降の時は、終了30分後を就寝予定として計算し、翌朝の睡眠が5時間30分以下なら翌朝の筋トレを休養にします。</p></div>`);
   bindTimeSel(body);
   body.querySelectorAll('[data-p]').forEach((b) => { b.onclick = () => { body.querySelector('[name=with]').value = b.dataset.p; body.querySelectorAll('[data-p]').forEach((x) => x.classList.toggle('active', x === b)); }; });
@@ -73,7 +74,7 @@ export async function meetingForm(date = today(), m = null) {
   actions.push({ label: m ? '保存' : '登録する', cls: 'btn-primary', value: true, onClick: async (w) => {
     const v = (n) => w.querySelector(`[name=${n}]`).value.trim();
     if (!v('date') || !v('start') || !v('with')) { toast('日付・開始・相手を入力してください', 'err'); return false; }
-    await saveMeeting({ ...(m ? { id: m.id } : {}), date: v('date'), start: v('start'), end: v('end'), with: v('with'), title: v('title') });
+    await saveMeeting({ ...(m ? { id: m.id } : preset?.calId ? { calId: preset.calId } : {}), date: v('date'), start: v('start'), end: v('end'), with: v('with'), title: v('title') });
     toast(m ? '保存しました' : '面談を登録しました');
   } });
   return modal({ title: m ? '面談を編集' : '面談・打ち合わせを追加', body, actions });
@@ -108,20 +109,36 @@ async function dayForm(date) {
   } }] });
 }
 
-// ---- 部品 ----
-function timeline(s) {
-  return `<div class="tl">${s.blocks.map((b) => `<div class="tl-row k-${b.kind}"><span class="tl-t">${esc(b.t)}${b.e ? `<small>〜${esc(b.e)}</small>` : ''}</span><span class="tl-ic">${KIND_IC[b.kind] || '・'}</span><span class="tl-l">${esc(b.label)}</span></div>`).join('')}</div>`;
+// ---- 予定の部品（目立たせる行・詳細を開く） ----
+const planTime = (p) => (p.t ? `${esc(clock(p.t))}${p.e ? `<small>〜${esc(clock(p.e))}</small>` : ''}` : p.src === 'taska' && p.ref.kind === 'reminder' ? '今日中' : '終日');
+const planSub = (p) => [
+  p.cat === 'none' ? '' : catOf(p.cat)[1], p.src === 'taska' || p.taska ? 'Taska' : '', p.limit === '23:59' ? '期限 23:59' : '',
+  p.state === 'done' ? '完了' : p.state === 'past' ? '時刻を過ぎています' : '',
+].filter(Boolean).map(esc).join('・') || '予定';
+export function planRow(p, onChange, { dayLabel = false } = {}) {
+  const time = dayLabel && !p.t && p.src === 'taska' && p.ref.kind === 'reminder' ? 'その日中' : planTime(p);
+  const el = h(`<button type="button" class="hs-row hs-plan ${p.state}" style="--c:${p.color}">
+    <span class="hs-t">${time}</span><span class="hs-ic">${p.state === 'done' ? '✓' : p.meet ? KIND_IC.meet : '●'}</span>
+    <span class="hs-l">${esc(p.title)}<small>${planSub(p)}</small></span><span class="hs-go">›</span></button>`);
+  el.onclick = (e) => { e.stopPropagation(); openPlan(p, onChange); };
+  return el;
 }
-function sleepLine(rec) {
-  if (!rec || rec.sleepMin == null) return '<span class="muted">未記録</span>';
-  return `${rec.bedTime && rec.wakeTime ? `${esc(rec.bedTime)}→${esc(rec.wakeTime)}・` : ''}<b>${hm(rec.sleepMin)}</b> <span class="badge badge-real">実績</span>`;
+export async function openPlan(p, onChange) {
+  if (p.src === 'meet') { if (await meetingForm(p.date, p.ref)) onChange(); return; }
+  if (p.src === 'event') { const { eventForm } = await import('./time.js'); await eventForm(p.ref, null); return; }
+  const { calDetail } = await import('./calSync.js');
+  if (await calDetail(p.ref) === 'meet') {
+    if (await meetingForm(p.date, null, { with: p.with || '', title: topicOf(p), start: p.t || '', calId: p.ref.id })) onChange();
+  }
 }
 
-// ホーム用「今日の予定」：時間順のタイムラインに、記録から分かる完了状態を重ねる（記録が無いものは完了にしない）。
-// menuEl を渡すと、筋トレの行の下に今日のメニュー（簡潔版）を入れる。
-export async function homeScheduleCard(onChange, menuEl = null, taska = []) {
+// 「今日の予定」カード（ホームと時間管理「今日」で共通）：予定を目立つ行で、1日の流れ（起床・筋トレ・本業など）と一緒に出す。
+// 流れの行には記録から分かる完了状態を重ねる（記録が無いものは完了にしない）。
+// menuEl：筋トレの今日のメニュー（簡潔版）。home：ホームでは「今日中のタスク」もこのカードにまとめる
+export async function todayPlanCard(onChange, { menuEl = null, home = false } = {}) {
   const t = today();
-  const [d, plan] = [await loadLifeData(), await getPlan()];
+  const [d, plan, ag] = await Promise.all([loadLifeData(), getPlan(), loadAgenda()]);
+  const { plans, todo } = agendaOn(ag, t);
   const s = daySchedule(d, plan, t);
   const left = daysUntil(d.life, t);
   const rec = s.actual.rec;
@@ -134,191 +151,138 @@ export async function homeScheduleCard(onChange, menuEl = null, taska = []) {
     if (b.kind === 'bed') return rec?.sleepMin != null ? { note: `昨夜の睡眠 ${hm(rec.sleepMin)}` } : {};
     return {};
   };
-  const href = { wake: '#recovery', gym: '#training', biz: '#schedule', prep: '#schedule', work: '#schedule', bed: '#recovery' };
-  // 1日は5時から（0:00〜4:59 は前日の続き）として並べる
-  const toMin = (x) => { const m = String(x || '').match(/(\d{1,2}):(\d{2})/); if (!m) return 99 * 60; const v = Number(m[1]) * 60 + Number(m[2]); return v < 300 ? v + 1440 : v; };
-  const blockRows = s.blocks.map((b, i) => {
+  const flow = s.blocks.filter((b) => b.kind !== 'meet').map((b) => { // 面談は「予定」の行で出す
     const st = rowState(b);
-    return { m: toMin(b.t), i, html: `<button type="button" class="hs-row k-${b.kind} ${st.done ? 'done' : ''}" data-i="${i}">
-      <span class="hs-t">${esc(b.t)}${b.e ? `<small>〜${esc(b.e)}</small>` : ''}</span>
+    const el = h(`<button type="button" class="hs-row k-${b.kind} ${st.done ? 'done' : ''}">
+      <span class="hs-t">${esc(clock(b.t))}${b.e ? `<small>〜${esc(clock(b.e))}</small>` : ''}</span>
       <span class="hs-ic">${st.done ? '✓' : KIND_IC[b.kind] || '・'}</span>
-      <span class="hs-l">${esc(b.label)}${st.note ? `<small>${st.note}</small>` : ''}</span><span class="hs-go">›</span></button>` };
+      <span class="hs-l">${esc(b.label)}${st.note ? `<small>${st.note}</small>` : ''}</span><span class="hs-go">›</span></button>`);
+    el.onclick = async () => {
+      if (b.kind === 'wake' || (b.kind === 'bed' && !rec)) { if (await recoveryForm(rec || null)) onChange(); return; }
+      if (b.kind === 'gym') { location.hash = s.actual.trained ? '#training' : '#training?new=1&plan=1'; return; }
+      if (b.kind === 'bed') { location.hash = '#recovery'; return; }
+      if (b.kind === 'biz') { if (await bizForm(t)) onChange(); return; }
+      if (await dayForm(t)) onChange();
+    };
+    return { m: dayMin(b.t) ?? 9999, o: 1, el };
   });
-  // Taska（リマインダー・カレンダーから取り込んだ今日の項目）。アプリの記録とは別物として「Taska」と表示
-  const taskaRows = taska.map((x, j) => ({ m: x.all_day ? -1 : toMin(x.time), html: `<button type="button" class="hs-row k-taska ${x.status === 'done' ? 'done' : ''}" data-x="${j}">
-      <span class="hs-t">${x.all_day ? '終日' : esc(x.time)}</span><span class="hs-ic">${x.status === 'done' ? '✓' : '◯'}</span>
-      <span class="hs-l">${esc(x.title)}<small>Taska・${x.status === 'done' ? '完了' : x.status === 'past' ? '未完了（時刻経過）' : '予定'}</small></span><span class="hs-go">›</span></button>` }));
-  const rows = [...blockRows, ...taskaRows].sort((a, b) => a.m - b.m).map((r) => r.html).join('');
-  const card = h(`<div class="card full home-sched"><h2><span>今日の予定｜${DOW_JP[s.dow]}</span><a href="#schedule" class="small">週間 ›</a></h2>
-    <div class="hs-list">${rows}</div>
+  // ホームは予定を先頭にまとめて出し、時間管理では1日の流れの中に時刻順で入れる
+  const planRows = plans.map((p) => ({ m: p.sort, o: 0, el: planRow(p, onChange) }));
+  const byTime = (a, b) => a.m - b.m || a.o - b.o;
+  const rows = home ? [...planRows.filter((_, i) => !plans[i].done), ...planRows.filter((_, i) => plans[i].done), ...(plans.length ? [{ el: h('<div class="hs-day">1日の流れ</div>') }] : []), ...flow.sort(byTime)] : [...planRows, ...flow].sort(byTime);
+  const card = h(`<div class="card full home-sched"><h2><span>今日の予定｜${home ? DOW_JP[s.dow] : jpDate(t)}</span>${plans.length ? `<span class="hs-count">${plans.length}件</span>` : ''}${home ? '<a href="#schedule?tab=plan" class="small">週間 ›</a>' : ''}</h2>
+    ${plans.length ? '' : '<p class="small muted" style="margin:0 0 4px">面談・カレンダーの予定は入っていません。</p>'}
+    <div class="hs-list"></div>
+    <div class="hs-todo-slot"></div>
     ${s.notes.length ? `<div class="life-note">${s.notes.map(esc).join('<br>')}</div>` : ''}
     <div class="hs-menu"></div>
-    <div class="row life-acts"><button class="btn btn-sm" data-a="day">予定を変更</button><button class="btn btn-sm" data-a="meet">＋面談</button>
+    <div class="row life-acts"><button class="btn btn-sm" data-a="ev">＋予定</button><button class="btn btn-sm" data-a="meet">＋面談</button><button class="btn btn-sm" data-a="day">今日だけ変更</button>
       <button class="btn btn-sm ${running ? 'btn-danger' : 'btn-primary'}" data-a="timer">${running ? `■ 事業作業を終了（${esc(new Date(running.startedAt).toTimeString().slice(0, 5))}開始）` : '▶ 事業作業を開始'}</button></div>
-    ${left >= 0 ? `<div class="small muted" style="margin-top:6px">4/30まで残り${left}日</div>` : ''}</div>`);
-  card.querySelectorAll('.hs-row[data-x]').forEach((el) => { el.onclick = async () => { const { calDetail } = await import('./calSync.js'); calDetail(taska[Number(el.dataset.x)]); }; });
-  card.querySelectorAll('.hs-row[data-i]').forEach((el) => { el.onclick = async () => {
-    const b = s.blocks[Number(el.dataset.i)];
-    if (b.kind === 'meet') { const m = d.meetings.find((x) => x.id === b.id); if (await meetingForm(t, m || null)) onChange(); return; }
-    if (b.kind === 'wake' || (b.kind === 'bed' && !rec)) { if (await recoveryForm(rec || null)) onChange(); return; }
-    if (b.kind === 'gym') { location.hash = s.actual.trained ? '#training' : '#training?new=1&plan=1'; return; }
-    location.hash = href[b.kind] || '#schedule';
-  }; });
-  if (menuEl) {
-    const holder = card.querySelector('.hs-menu');
-    holder.appendChild(menuEl);
+    <div class="small muted hs-foot">${left >= 0 ? `<span>4/30まで残り${left}日</span>` : ''}<a href="#calendar" ${ag.stale ? 'class="stale"' : ''}>Taskaの最終同期 ${esc(syncText(ag.lastSyncAt))} ›</a></div></div>`);
+  const list = card.querySelector('.hs-list');
+  rows.forEach((r) => list.appendChild(r.el));
+  if (home && todo.length) {
+    const { taskaRow } = await import('./calSync.js');
+    const det = h(`<details class="hs-todo"><summary><span>今日中のタスク</span><b>${todo.filter((x) => x.status === 'done').length} / ${todo.length} 完了</b></summary><div></div></details>`);
+    [...todo].sort((a, b) => (a.status === 'done') - (b.status === 'done')).forEach((x) => det.lastElementChild.appendChild(taskaRow(x)));
+    card.querySelector('.hs-todo-slot').appendChild(det);
   }
+  if (menuEl) card.querySelector('.hs-menu').appendChild(menuEl);
+  card.querySelector('[data-a=ev]').onclick = async () => { const { eventForm } = await import('./time.js'); eventForm(null, t); };
   card.querySelector('[data-a=day]').onclick = async () => { if (await dayForm(t)) onChange(); };
   card.querySelector('[data-a=meet]').onclick = async () => { if (await meetingForm(t)) onChange(); };
   card.querySelector('[data-a=timer]').onclick = async () => { await toggleTimer(d); onChange(); };
-  return { card, week: weekSummary(d, plan, t, t), life: d.life, schedule: s };
+  return { card, life: d.life };
 }
 
-// ホーム用カード（今日の予定・事業進捗・睡眠/体重）
-export async function lifeHomeCards(onChange) {
+// ---- 時間管理「予定」：これからの予定・面談の一覧と、週間スケジュール ----
+export async function renderPlanTab(c, params = {}) {
   const t = today();
-  const [d, plan, ws] = [await loadLifeData(), await getPlan(), await weightStats()];
-  const s = daySchedule(d, plan, t), w = weekSummary(d, plan, t, t);
-  const left = daysUntil(d.life, t);
-  const out = [];
-  const tcard = h(`<div class="card life-today"><h2><span>今日の予定｜${DOW_JP[s.dow]}</span><a href="#schedule" class="small">週間 ›</a></h2>
-    <div class="life-chips">
-      <span class="lc">☀ 起床 ${esc(d.life.wake)}</span>
-      <span class="lc">${s.work ? `🍽 本業 ${esc(d.life.workStart)}〜${esc(d.life.workEnd)}` : '🍽 本業 休み'}</span>
-      <span class="lc ${s.train ? 'on' : ''}">🏋 ${s.train ? esc(s.pd.title) : esc(s.trainWhy || '休養')}</span>
-      <span class="lc">💼 事業 ${hm(s.bizTarget)}</span>
-      <span class="lc">☾ 就寝 ${esc(s.bed || `${d.life.bedFrom}〜${d.life.bedTo}`)}</span>
-      ${s.meetings.map((m) => `<span class="lc meet">🤝 ${esc(m.start)} ${esc(m.with)}</span>`).join('')}
-    </div>
-    ${s.notes.length ? `<div class="life-note">${s.notes.map(esc).join('<br>')}</div>` : ''}
-    <div class="row life-acts"><button class="btn btn-sm" data-a="day">予定を変更</button><button class="btn btn-sm" data-a="meet">＋面談</button></div>
-    ${left >= 0 ? `<div class="small muted" style="margin-top:6px">4/30まで残り${left}日</div>` : ''}</div>`);
-  tcard.querySelector('[data-a=day]').onclick = async () => { if (await dayForm(t)) onChange(); };
-  tcard.querySelector('[data-a=meet]').onclick = async () => { if (await meetingForm(t)) onChange(); };
-  out.push(tcard);
-
-  const running = d.bizTimer;
-  const bcard = h(`<div class="card life-biz"><h2><span>事業進捗</span><a href="#schedule" class="small">記録一覧 ›</a></h2>
-    <div class="biz-cols"><div><div class="label">今日</div><div class="value">${hShort(s.actual.bizMin)}<small> / ${hShort(s.bizTarget)}</small></div></div>
-    <div><div class="label">今週</div><div class="value">${hShort(w.bizMin)}<small> / ${hShort(w.bizTarget)}</small></div></div></div>
-    <div class="progress"><div style="width:${pct(w.bizMin, w.bizTarget)}%"></div></div>
-    <div class="small muted" style="margin-top:6px">${w.periodDays < 7 ? `今週は期間内${w.periodDays}日のため目標${hm(w.bizTarget)}（週21時間を按分）。` : ''}${w.bizLeft ? `残り${hm(w.bizLeft)}${w.bizPerDayNeeded ? `（今日を含め1日平均${hm(w.bizPerDayNeeded)}）` : ''}。詰め込まず、睡眠を優先。` : `今週の目標${hm(w.bizTarget)}を達成 ✓`}</div>
-    <div class="row life-acts"><button class="btn btn-sm ${running ? 'btn-danger' : 'btn-primary'}" data-a="timer">${running ? `■ 終了（${esc(new Date(running.startedAt).toTimeString().slice(0, 5))}開始）` : '▶ 作業開始'}</button><button class="btn btn-sm" data-a="add">手入力</button></div></div>`);
-  bcard.querySelector('[data-a=timer]').onclick = async () => { await toggleTimer(d); onChange(); };
-  bcard.querySelector('[data-a=add]').onclick = async () => { if (await bizForm(t)) onChange(); };
-  out.push(bcard);
-
-  const L = ws.latest;
-  const start = ws.profile.startWeight;
-  const prog = (goal) => (L && start != null && goal > start ? Math.max(0, Math.min(100, ((L.weight - start) / (goal - start)) * 100)) : 0);
-  const rec = s.actual.rec;
-  const scard = h(`<div class="card life-sleep"><h2><span>睡眠・体重</span><a href="#recovery" class="small">記録 ›</a></h2>
-    <div class="kv"><span>昨夜の睡眠</span><span>${sleepLine(rec)}</span></div>
-    ${rec?.wakeTime ? `<div class="kv"><span>起床（基本 ${esc(d.life.wake)}）</span><span>${esc(rec.wakeTime)} ${toMin(rec.wakeTime) <= toMin(d.life.wake) + 10 ? '<span class="green">✓</span>' : ''}</span></div>` : ''}
-    <div class="kv"><span>現在の体重</span><span>${L ? `${L.weight.toFixed(1)}kg <span class="badge badge-real">実測</span>` : '<span class="muted">未記録</span>'}</span></div>
-    ${[60, 70].map((g) => `<div class="goal-line"><div class="small"><span>${g}kgまで</span><b>${L ? (L.weight >= g ? '達成 ✓' : `あと${(g - L.weight).toFixed(1)}kg`) : '—'}</b></div><div class="progress"><div style="width:${prog(g)}%"></div></div></div>`).join('')}
-    ${!rec || rec.sleepMin == null ? '<button class="btn btn-sm" data-a="sleep" style="margin-top:10px">睡眠を記録</button>' : ''}</div>`);
-  const sb = scard.querySelector('[data-a=sleep]');
-  if (sb) sb.onclick = async () => { if (await recoveryForm(rec || null)) onChange(); };
-  out.push(scard);
-  return { cards: out, week: w, life: d.life };
-}
-
-// ---- 週間スケジュール画面 ----
-export async function renderSchedule(c, params = {}) {
-  const t = today();
-  const base = params.w || t;
-  const ws = weekStart(base);
-  const [d, plan] = [await loadLifeData(), await getPlan()];
+  const ws = weekStart(/^\d{4}-\d{2}-\d{2}$/.test(params.w || '') ? params.w : t);
+  const [d, plan, ag] = await Promise.all([loadLifeData(), getPlan(), loadAgenda()]);
   const w = weekSummary(d, plan, ws, t);
-  const left = daysUntil(d.life, t);
-  const rerender = () => { c.innerHTML = ''; renderSchedule(c, params); };
+  const rerender = () => { c.innerHTML = ''; renderPlanTab(c, params); };
   c.classList.add('sched-stack'); // カード同士の間隔（重なり防止）
-  c.appendChild(h(`<div class="page-head"><div><h1>生活スケジュール</h1><p>本業・事業・筋トレ・睡眠を1日の流れで管理。${left >= 0 ? `4/30（退職）まで残り${left}日。` : '期間（4/30まで）は終了しました。'}</p></div></div>`));
 
-  // 今日
-  if (ws === weekStart(t)) {
-    const s = daySchedule(d, plan, t);
-    const tc = h(`<div class="card"><h2><span>今日の流れ｜${jpDate(t)}</span><span class="small muted">予定</span></h2>${timeline(s)}
-      ${s.notes.length ? `<div class="life-note">${s.notes.map(esc).join('<br>')}</div>` : ''}
-      <div class="row life-acts"><button class="btn btn-sm" data-a="day">今日の予定を変更</button><button class="btn btn-sm" data-a="meet">＋面談</button><button class="btn btn-sm" data-a="biz">＋事業作業</button></div></div>`);
-    tc.querySelector('[data-a=day]').onclick = async () => { if (await dayForm(t)) rerender(); };
-    tc.querySelector('[data-a=meet]').onclick = async () => { if (await meetingForm(t)) rerender(); };
-    tc.querySelector('[data-a=biz]').onclick = async () => { if (await bizForm(t)) rerender(); };
-    c.appendChild(tc);
-  }
+  // これから4週間（面談・アプリの予定・Taska をまとめて表示）
+  const up = agendaBetween(ag, t, addDays(t, 27)).plans;
+  const uc = h(`<div class="card"><h2><span>これからの予定</span><span class="small muted">4週間</span></h2>
+    <div class="seg hs-filter"><button class="active" data-f="">すべて ${up.length}</button><button data-f="meet">面談・打ち合わせ ${up.filter((p) => p.meet).length}</button></div>
+    <div class="hs-list"></div>
+    <div class="row life-acts"><button class="btn btn-sm" data-a="ev">＋予定</button><button class="btn btn-sm" data-a="meet">＋面談</button></div>
+    <div class="small muted hs-foot"><a href="#calendar" ${ag.stale ? 'class="stale"' : ''}>Taskaの最終同期 ${esc(syncText(ag.lastSyncAt))} ›</a></div></div>`);
+  const draw = (f) => {
+    const L = uc.querySelector('.hs-list'); L.innerHTML = '';
+    const xs = f ? up.filter((p) => p.meet) : up;
+    if (!xs.length) { L.innerHTML = `<p class="muted small">これから4週間の${f ? '面談・打ち合わせ' : '予定'}はありません。</p>`; return; }
+    let day = '';
+    for (const p of xs) {
+      if (p.date !== day) { day = p.date; L.appendChild(h(`<div class="hs-day ${day === t ? 'today' : ''}">${jpDate(day)}${day === t ? '・今日' : day === addDays(t, 1) ? '・明日' : ''}</div>`)); }
+      L.appendChild(planRow(p, rerender, { dayLabel: day !== t }));
+    }
+  };
+  uc.querySelectorAll('[data-f]').forEach((b) => { b.onclick = () => { uc.querySelectorAll('[data-f]').forEach((x) => x.classList.toggle('active', x === b)); draw(b.dataset.f); }; });
+  uc.querySelector('[data-a=ev]').onclick = async () => { const { eventForm } = await import('./time.js'); eventForm(null, t); };
+  uc.querySelector('[data-a=meet]').onclick = async () => { if (await meetingForm(t)) rerender(); };
+  draw('');
+  c.appendChild(uc);
 
-  // 週のまとめ
+  // 週間スケジュール（まとめ＋月〜日）
   const end = addDays(ws, 6);
-  const sum = h(`<div class="card"><div class="wk-nav"><button class="btn btn-sm btn-ghost" data-nav="-7">‹</button><b>${jpDate(ws)}〜${jpDate(end)}</b><button class="btn btn-sm btn-ghost" data-nav="7">›</button></div>
-    <div class="wk-mode"><span class="small muted">今週の筋トレ</span><div class="seg"><button data-m="4" class="${w.mode === 4 ? 'active' : ''}">週4回</button><button data-m="5" class="${w.mode === 5 ? 'active' : ''}">週5回（土曜追加）</button></div></div>
+  const wc = h(`<div class="card" id="week"><h2><span>週間スケジュール</span><button class="btn btn-sm" data-a="cfg">基本設定</button></h2>
+    <div class="wk-nav"><button class="btn btn-sm btn-ghost" data-nav="-7" aria-label="前の週">‹</button><b>${jpDate(ws)}〜${jpDate(end)}</b><button class="btn btn-sm btn-ghost" data-nav="7" aria-label="次の週">›</button></div>
+    <div class="wk-mode"><span class="small muted">この週の筋トレ</span><div class="seg"><button data-m="4" class="${w.mode === 4 ? 'active' : ''}">週4回</button><button data-m="5" class="${w.mode === 5 ? 'active' : ''}">週5回（土曜追加）</button></div></div>
     <div class="wk-stats">
       <div><div class="label">筋トレ</div><div class="value">${w.trainedCount}<small> / ${w.mode}回</small></div><div class="sub">${w.trainedCount >= 4 ? '週4〜5回の目標を達成 ✓' : `目標 週4〜5回`}</div></div>
       <div><div class="label">事業作業</div><div class="value">${hShort(w.bizMin)}<small> / ${hShort(w.bizTarget)}</small></div><div class="progress"><div style="width:${pct(w.bizMin, w.bizTarget)}%"></div></div>${w.periodDays < 7 ? `<div class="sub">期間内${w.periodDays}日で按分</div>` : ''}</div>
       <div><div class="label">起床 ${esc(d.life.wake)}</div><div class="value">${w.wakeOk}<small> / ${w.wakeRecorded}日</small></div><div class="sub">${w.wakeRecorded ? '起床時刻を記録した日のうち' : '起床時刻は未記録'}</div></div>
       <div><div class="label">睡眠（平均）</div><div class="value" style="font-size:20px">${w.sleepAvg != null ? hm(w.sleepAvg) : '—'}</div><div class="sub">記録 ${w.sleepRecorded}日・体重 ${w.weightDays}日</div></div>
-    </div><p class="small muted" style="margin:8px 0 0">予定と実績は分けて表示。できなかった日の分を翌日に詰め込まない。</p></div>`);
-  sum.querySelectorAll('[data-nav]').forEach((b) => { b.onclick = () => { location.hash = `#schedule?w=${addDays(ws, Number(b.dataset.nav))}`; }; });
-  sum.querySelectorAll('[data-m]').forEach((b) => { b.onclick = async () => { await setWeekMode(ws, Number(b.dataset.m)); toast(`この週を週${b.dataset.m}回に設定`); rerender(); }; });
-  c.appendChild(sum);
-
-  // 月〜日
-  const list = h('<div class="card"><h2><span>週間スケジュール</span><span class="small muted">タップで変更</span></h2><div class="wk-days"></div></div>');
-  const box = list.querySelector('.wk-days');
+    </div>
+    <p class="small muted" style="margin:12px 0 8px">日をタップすると、その日だけの休養・勤務・就寝予定を変更できます。</p><div class="wk-days"></div></div>`);
+  wc.querySelector('[data-a=cfg]').onclick = async () => { if (await lifeSettingsForm()) rerender(); };
+  wc.querySelectorAll('[data-nav]').forEach((b) => { b.onclick = () => { location.hash = `#schedule?tab=plan&w=${addDays(ws, Number(b.dataset.nav))}`; }; });
+  wc.querySelectorAll('[data-m]').forEach((b) => { b.onclick = async () => { await setWeekMode(ws, Number(b.dataset.m)); toast(`この週を週${b.dataset.m}回に設定`); rerender(); }; });
+  const box = wc.querySelector('.wk-days');
+  const wk = agendaBetween(ag, ws, end).plans;
   for (const s of w.days) {
     const rec = s.actual.rec;
     const past = s.date < t, isT = s.date === t;
-    if (!s.inPeriod) {
-      const r0 = h(`<div class="wk-day past"><div class="wd"><b>${DOW_JP[s.dow]}</b><small>${s.date.slice(5).replace('-', '/')}</small></div><div class="wd-body"><div class="wd-l muted">生活スケジュールの期間外${s.actual.trained ? `・<span class="green">✓ 筋トレ ${esc(s.pd.title)}</span>` : ''}${rec?.sleepMin != null ? `・睡眠 ${hm(rec.sleepMin)}` : ''}</div></div></div>`);
-      box.appendChild(r0); continue;
-    }
     const trainTxt = s.actual.trained ? `<span class="green">✓ ${esc(s.pd.title)}</span>` : s.train ? `${esc(s.pd.title)}${past ? ' <span class="red small">未実施</span>' : ''}` : `<span class="muted">${esc(s.trainWhy || '休養')}</span>`;
-    const row = h(`<button type="button" class="wk-day ${isT ? 'today' : ''} ${past ? 'past' : ''}">
+    const row = h(`<div role="button" tabindex="0" class="wk-day ${isT ? 'today' : ''} ${past ? 'past' : ''}">
       <div class="wd"><b>${DOW_JP[s.dow]}</b><small>${s.date.slice(5).replace('-', '/')}</small></div>
-      <div class="wd-body">
+      <div class="wd-body"><div class="wd-plans"></div>${s.inPeriod ? `
         <div class="wd-l"><span class="k">本業</span>${s.work ? '勤務' : '<span class="blue">休み</span>'}</div>
         <div class="wd-l"><span class="k">筋トレ</span>${trainTxt}</div>
         <div class="wd-l"><span class="k">事業</span>${s.actual.bizMin ? `<b>${hShort(s.actual.bizMin)}</b>` : past || isT ? '0h' : ''}<span class="muted"> / ${hShort(s.bizTarget)}</span></div>
-        ${s.meetings.length ? `<div class="wd-l"><span class="k">面談</span>${s.meetings.map((m) => `${esc(m.start)} ${esc(m.with)}`).join('・')}</div>` : ''}
         <div class="wd-l"><span class="k">睡眠</span>${rec?.sleepMin != null ? `${hm(rec.sleepMin)} <span class="badge badge-real">実績</span>` : past ? '<span class="muted">未記録</span>' : `<span class="muted">就寝予定 ${esc(s.bed || `${d.life.bedFrom}〜${d.life.bedTo}`)}</span>`}</div>
-        ${s.override.note ? `<div class="wd-l"><span class="k">メモ</span>${esc(s.override.note)}</div>` : ''}
-      </div></button>`);
-    row.onclick = async () => { if (await dayForm(s.date)) rerender(); };
+        ${s.override.note ? `<div class="wd-l"><span class="k">メモ</span>${esc(s.override.note)}</div>` : ''}`
+      : `<div class="wd-l muted">生活スケジュールの期間外${s.actual.trained ? `・<span class="green">✓ 筋トレ ${esc(s.pd.title)}</span>` : ''}${rec?.sleepMin != null ? `・睡眠 ${hm(rec.sleepMin)}` : ''}</div>`}
+      </div></div>`);
+    for (const p of wk.filter((x) => x.date === s.date)) {
+      const b = h(`<button type="button" class="wd-plan ${p.state}" style="--c:${p.color}">${p.state === 'done' ? '✓ ' : ''}${p.t ? `${esc(clock(p.t))} ` : ''}${esc(p.title)}</button>`);
+      b.onclick = (e) => { e.stopPropagation(); openPlan(p, rerender); };
+      row.querySelector('.wd-plans').appendChild(b);
+    }
+    if (s.inPeriod) row.onclick = async () => { if (await dayForm(s.date)) rerender(); };
     box.appendChild(row);
   }
-  c.appendChild(list);
+  wc.appendChild(h('<p class="small muted" style="margin:10px 0 0">予定と実績は分けて表示。できなかった日の分を翌日に詰め込まず、睡眠と回復を優先。</p>'));
+  c.appendChild(wc);
+  if (params.w) setTimeout(() => wc.scrollIntoView({ block: 'start' }), 30); // 週を移動した時は週間の位置を保つ
+}
 
-  // 面談と事業作業の記録（この週）
-  const mts = d.meetings.filter((m) => m.date >= ws && m.date <= end).sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start));
-  const logs = d.bizLogs.filter((l) => l.date >= ws && l.date <= end).sort((a, b) => (b.date + (b.createdAt || '')).localeCompare(a.date + (a.createdAt || '')));
-  const lc = h(`<div class="grid g2"><div class="card"><h2><span>面談・打ち合わせ</span><button class="btn btn-sm" data-a="meet">＋追加</button></h2><div class="list">${mts.length ? '' : '<p class="muted small">この週の予定はありません</p>'}</div></div>
-    <div class="card"><h2><span>事業作業の記録</span><button class="btn btn-sm" data-a="biz">＋記録</button></h2><div class="list">${logs.length ? '' : '<p class="muted small">この週の記録はありません</p>'}</div></div></div>`);
-  const [ml, bl] = lc.querySelectorAll('.list');
-  for (const m of mts) {
-    const r = h(`<div class="li" style="cursor:pointer"><div class="grow"><div class="t">${jpDate(m.date)} ${esc(m.start)}${m.end ? `〜${esc(m.end)}` : ''}</div><div class="s">${esc(m.with)}${m.title ? `・${esc(m.title)}` : ''}</div></div><span class="muted">›</span></div>`);
-    r.onclick = async () => { if (await meetingForm(m.date, m)) rerender(); };
-    ml.appendChild(r);
-  }
+// ---- 時間管理「記録」：事業作業の記録（この週） ----
+export async function bizLogCard(ws, onChange) {
+  const t = today(), end = addDays(ws, 6);
+  const logs = (await db.getSetting('bizLogs', [])).filter((l) => l.date >= ws && l.date <= end).sort((a, b) => (b.date + (b.createdAt || '')).localeCompare(a.date + (a.createdAt || '')));
+  const card = h(`<div class="card"><h2><span>事業作業の記録</span><button class="btn btn-sm" data-a="biz">＋記録</button></h2><div class="list">${logs.length ? '' : '<p class="muted small">この週の記録はありません</p>'}</div></div>`);
   for (const l of logs) {
     const r = h(`<div class="li"><div class="grow"><div class="t">${jpDate(l.date)}・${SLOT_JP[l.slot] || ''} <b>${hm(l.min)}</b></div>${l.memo ? `<div class="s">${esc(l.memo)}</div>` : ''}</div><button class="btn btn-sm btn-ghost" aria-label="削除">✕</button></div>`);
-    r.querySelector('button').onclick = async () => { if (await confirmDialog('事業作業の記録を削除', `${jpDate(l.date)} ${hm(l.min)} の記録を削除します。`)) { await deleteBizLog(l.id); toast('削除しました'); rerender(); } };
-    bl.appendChild(r);
+    r.querySelector('button').onclick = async () => { if (await confirmDialog('事業作業の記録を削除', `${jpDate(l.date)} ${hm(l.min)} の記録を削除します。`)) { await deleteBizLog(l.id); toast('削除しました'); onChange(); } };
+    card.querySelector('.list').appendChild(r);
   }
-  lc.querySelector('[data-a=meet]').onclick = async () => { if (await meetingForm(ws <= t && t <= end ? t : ws)) rerender(); };
-  lc.querySelector('[data-a=biz]').onclick = async () => { if (await bizForm(ws <= t && t <= end ? t : ws)) rerender(); };
-  c.appendChild(lc);
-
-  // 基本設定
-  const L = d.life;
-  const cfg = h(`<div class="card"><h2><span>基本設定（4/30まで）</span><button class="btn btn-sm" data-a="cfg">変更</button></h2>
-    <div class="kv"><span>起床</span><span>毎日 ${esc(L.wake)}</span></div>
-    <div class="kv"><span>本業</span><span>${L.workDays.map((x) => DOW_JP[x]).join('')}（週${L.workDays.length}日）${esc(L.workStart)}〜${esc(L.workEnd)}</span></div>
-    <div class="kv"><span>事業作業</span><span>1日平均${hm(L.bizDayMin)}・週${hm(L.bizWeekMin)}</span></div>
-    <div class="kv"><span>筋トレ</span><span>週4〜5回・約${L.trainMin}分（ジム合計約${L.gymMin}分）</span></div>
-    <div class="kv"><span>就寝目安</span><span>${esc(L.bedFrom)}〜${esc(L.bedTo)}</span></div>
-    <p class="small muted" style="margin:8px 0 0">1日3時間は平均の目安で毎日のノルマではありません。空き時間を無理に埋めず、睡眠と回復を優先。本業の休憩は食事と休息に使う。</p></div>`);
-  cfg.querySelector('[data-a=cfg]').onclick = async () => { if (await lifeSettingsForm()) rerender(); };
-  c.appendChild(cfg);
+  card.querySelector('[data-a=biz]').onclick = async () => { if (await bizForm(ws <= t && t <= end ? t : ws)) onChange(); };
+  return card;
 }
 
 // 設定画面用：基本設定の編集フォーム
