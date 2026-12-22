@@ -11,7 +11,8 @@ const rerender = () => window.dispatchEvent(new HashChangeEvent('hashchange'));
 const syncLabel = (iso) => { if (!iso) return '未同期'; const d = new Date(iso); return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
 const badge = (st) => (st === 'done' ? '<span class="badge badge-real">実績</span>' : st === 'past' ? '<span class="badge badge-todo">予定・時刻経過</span>' : '<span class="badge badge-est">予定</span>');
 const catDot = (id) => { const c = catOf(id); return `<span style="color:${c[2]}">●</span> ${esc(c[1])}`; };
-const whenLabel = (x) => (x.all_day ? '終日' : `${x.time}${x.end && x.end.length > 10 && x.end > x.start ? `〜${x.end.slice(11, 16)}` : ''}`);
+const midnight = (s) => String(s || '').replace('23:59', '24:00'); // 23:59 は 24:00 の意味で入れている時刻（表示だけ変える）
+const whenLabel = (x) => (x.all_day ? '終日' : `${midnight(x.time)}${x.end && x.end.length > 10 && x.end > x.start ? `〜${x.end.slice(11, 16)}` : ''}`);
 
 function style() {
   if (document.getElementById('cal-style')) return;
@@ -355,7 +356,7 @@ function detail(x, prefs) {
   const body = h(`<div>
     <div class="kv"><span>タスク名</span><span>${esc(x.title)}</span></div>
     <div class="kv"><span>日付</span><span>${esc(jpDate(x.date))} ${esc(whenLabel(x))}</span></div>
-    ${x.kind === 'reminder' ? `<div class="kv"><span>種類</span><span>リマインダー（${x.done ? '完了' : '未完了'}）</span></div><div class="kv"><span>期限</span><span>${x.due ? esc(x.due.replace('T', ' ')) : '<span class="muted">なし</span>'}</span></div><div class="kv"><span>完了日時</span><span>${x.completed_at ? esc(x.completed_at.replace('T', ' ')) : '<span class="muted">—</span>'}</span></div>` : ''}
+    ${x.kind === 'reminder' ? `<div class="kv"><span>種類</span><span>リマインダー（${x.done ? '完了' : '未完了'}）</span></div><div class="kv"><span>期限</span><span>${x.due ? esc(midnight(x.due.replace('T', ' '))) : '<span class="muted">なし</span>'}</span></div><div class="kv"><span>完了日時</span><span>${x.completed_at ? esc(x.completed_at.replace('T', ' ')) : '<span class="muted">—</span>'}</span></div>` : ''}
     ${x.by_log ? '<div class="kv"><span>完了の確認</span><span>リマインダーは未完了ですが、Taskaの完了記録（カレンダー）があるため実績にしています</span></div>' : x.log_id ? '<div class="kv"><span>完了の確認</span><span>Taskaの完了記録（カレンダー）と同じタスクとして1件にまとめています</span></div>' : x.kind === 'reminder' && x.status === 'past' ? `<div class="kv"><span>完了の確認</span><span>${x.log_candidates?.length ? `同じ名前の完了記録（${x.log_candidates.slice(0, 3).map((s) => esc(s.replace('T', ' '))).join('、')}）はありますが、期限の前日〜7日後ではないため当てていません` : 'この期限の前後に、Taskaの完了記録（カレンダー）が届いていません'}</span></div>` : ''}
     <div class="kv"><span>所要時間</span><span>${x.minutes ? `${hm(x.minutes)}${x.effMin ? '' : '<br><span class="small muted">作業時間には使っていません</span>'}` : '<span class="muted">取得できません</span>'}</span></div>
     <div class="kv"><span>カレンダー</span><span>${esc(x.calendar)}</span></div>
