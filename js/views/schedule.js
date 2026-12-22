@@ -172,7 +172,7 @@ export async function todayPlanCard(onChange, { menuEl = null, home = false } = 
   const dayFlow = [...flowPlans, ...flow].sort((a, b) => a.m - b.m || a.o - b.o);
   const heads = home ? [...plans.filter((p) => !p.done), ...plans.filter((p) => p.done)].map((p) => ({ el: planRow(p, onChange) })) : [];
   const rows = [...heads, ...(heads.length ? [{ el: h('<div class="hs-day">1日の流れ</div>') }] : []), ...dayFlow];
-  const card = h(`<div class="card full home-sched"><h2><span>今日の予定｜${home ? DOW_JP[s.dow] : jpDate(t)}</span>${plans.length ? `<span class="hs-count">${plans.length}件</span>` : ''}${home ? '<a href="#schedule?tab=plan" class="small">週間 ›</a>' : ''}</h2>
+  const card = h(`<div class="card full home-sched"><h2><span>今日の予定｜${home ? DOW_JP[s.dow] : jpDate(t)}</span>${plans.length ? `<span class="hs-count">${plans.length}件</span>` : ''}${home ? `<a href="#schedule?tab=plan&w=${t}" class="small">週間 ›</a>` : ''}</h2>
     ${plans.length ? '' : '<p class="small muted" style="margin:0 0 4px">面談・カレンダーの予定は入っていません。</p>'}
     <div class="hs-list"></div>
     <div class="hs-todo-slot"></div>
@@ -197,7 +197,7 @@ export async function todayPlanCard(onChange, { menuEl = null, home = false } = 
   return { card, life: d.life };
 }
 
-// ---- 時間管理「予定」：これからの予定・面談の一覧と、週間スケジュール ----
+// ---- 時間管理「予定・タスク」：予定・面談・タスクの一覧と、週間スケジュール ----
 export async function renderPlanTab(c, params = {}) {
   const t = today();
   const ws = weekStart(/^\d{4}-\d{2}-\d{2}$/.test(params.w || '') ? params.w : t);
@@ -206,28 +206,63 @@ export async function renderPlanTab(c, params = {}) {
   const rerender = () => { c.innerHTML = ''; renderPlanTab(c, params); };
   c.classList.add('sched-stack'); // カード同士の間隔（重なり防止）
 
-  // これから4週間（面談・アプリの予定・Taska をまとめて表示）
-  const up = agendaBetween(ag, t, addDays(t, 27)).plans;
-  const uc = h(`<div class="card"><h2><span>これからの予定</span><span class="small muted">4週間</span></h2>
-    <div class="seg hs-filter"><button class="active" data-f="">すべて ${up.length}</button><button data-f="meet">面談・打ち合わせ ${up.filter((p) => p.meet).length}</button></div>
-    <div class="hs-list"></div>
-    <div class="row life-acts"><button class="btn btn-sm" data-a="ev">＋予定</button><button class="btn btn-sm" data-a="meet">＋面談</button></div>
+  // 予定（面談・アプリの予定・Taska）とタスクを、日付順の1つの一覧にする。表示するだけで保存先はそれぞれ元のまま
+  const [T, { taskaRow }] = await Promise.all([import('./time.js'), import('./calSync.js')]);
+  const { tasks } = await T.load();
+  const show = ['meet', 'task', 'done'].includes(params.show) ? params.show : 'all';
+  const { plans, todo } = agendaBetween(ag, t, addDays(t, 27));
+  const later = agendaBetween(ag, addDays(t, 28), addDays(t, 400)).plans.filter((p) => p.src === 'taska'); // 4週間より先は Taska とタスクだけ（繰り返しの予定で埋めない）
+  const reminders = ag.taska.map((x) => x.ref).filter((x) => x.kind === 'reminder');
+  const open = tasks.filter((x) => x.status !== 'done');
+  const isTask = (p) => p.src === 'taska' && p.ref.kind === 'reminder' && !p.meet;
+  // 1件 = { d: 日付（なしは空）, m: 並び順, el }
+  const upcoming = [
+    ...[...plans, ...later].filter((p) => show === 'all' || (show === 'meet' ? p.meet : isTask(p))).map((p) => ({ d: p.date, m: p.sort, el: () => planRow(p, rerender, { dayLabel: p.date !== t }) })),
+    ...(show === 'meet' ? [] : [
+      ...open.filter((x) => !x.due_date || x.due_date >= t).map((x) => ({ d: x.due_date || '', m: 3000 + x.priority, el: () => T.taskRow(x, t) })),
+      ...todo.filter((x) => x.kind === 'reminder' && x.status !== 'done').map((x) => ({ d: x.date, m: 4000, el: () => taskaRow(x) })),
+    ]),
+  ].sort((a, b) => (a.d || '9999').localeCompare(b.d || '9999') || a.m - b.m);
+  const late = [
+    ...open.filter((x) => x.due_date && x.due_date < t).map((x) => ({ d: x.due_date, el: () => T.taskRow(x, t) })),
+    ...reminders.filter((x) => x.status !== 'done' && x.date < t).map((x) => ({ d: x.date, el: () => taskaRow(x, { showDate: true }) })),
+  ].sort((a, b) => b.d.localeCompare(a.d));
+  const FILTERS = [['all', 'すべて'], ['meet', '面談'], ['task', 'タスク'], ['done', '完了済み']];
+  const uc = h(`<div class="card"><h2><span>予定とタスク</span></h2>
+    <div class="row life-acts" style="margin:0 0 10px"><button class="btn btn-sm btn-primary" data-a="ev">＋予定</button><button class="btn btn-sm btn-primary" data-a="task">＋タスク</button><button class="btn btn-sm" data-a="meet">＋面談</button></div>
+    <div class="seg hs-filter">${FILTERS.map(([k, l]) => `<button class="${k === show ? 'active' : ''}" data-f="${k}">${l}</button>`).join('')}</div>
+    <div class="hs-late"></div><div class="hs-list"></div>
     <div class="small muted hs-foot"><a href="#calendar" ${ag.stale ? 'class="stale"' : ''}>Taskaの最終同期 ${esc(syncText(ag.lastSyncAt))} ›</a></div></div>`);
-  const draw = (f) => {
-    const L = uc.querySelector('.hs-list'); L.innerHTML = '';
-    const xs = f ? up.filter((p) => p.meet) : up;
-    if (!xs.length) { L.innerHTML = `<p class="muted small">これから4週間の${f ? '面談・打ち合わせ' : '予定'}はありません。</p>`; return; }
-    let day = '';
-    for (const p of xs) {
-      if (p.date !== day) { day = p.date; L.appendChild(h(`<div class="hs-day ${day === t ? 'today' : ''}">${jpDate(day)}${day === t ? '・今日' : day === addDays(t, 1) ? '・明日' : ''}</div>`)); }
-      L.appendChild(planRow(p, rerender, { dayLabel: day !== t }));
+  const list = uc.querySelector('.hs-list');
+  if (show === 'done') {
+    const done = [
+      ...tasks.filter((x) => x.status === 'done').map((x) => ({ d: x.done_on || '', el: () => T.taskRow(x, t) })),
+      ...reminders.filter((x) => x.status === 'done').map((x) => ({ d: x.date, el: () => taskaRow(x, { showDate: true }) })),
+    ].sort((a, b) => b.d.localeCompare(a.d));
+    done.slice(0, 200).forEach((x) => list.appendChild(x.el()));
+    if (done.length > 200) list.appendChild(h('<p class="small muted">新しい200件までを表示しています。</p>'));
+    if (!done.length) list.innerHTML = '<p class="muted small">完了したタスクはありません。</p>';
+  } else {
+    if (late.length && show !== 'meet') {
+      const det = h(`<details class="hs-todo"><summary><span>期限切れのタスク</span><b>${late.length}件</b></summary><div></div></details>`);
+      late.slice(0, 200).forEach((x) => det.lastElementChild.appendChild(x.el()));
+      if (late.length > 200) det.lastElementChild.appendChild(h('<p class="small muted">新しい200件までを表示しています。</p>'));
+      uc.querySelector('.hs-late').appendChild(det);
     }
-  };
-  uc.querySelectorAll('[data-f]').forEach((b) => { b.onclick = () => { uc.querySelectorAll('[data-f]').forEach((x) => x.classList.toggle('active', x === b)); draw(b.dataset.f); }; });
-  uc.querySelector('[data-a=ev]').onclick = async () => { const { eventForm } = await import('./time.js'); eventForm(null, t); };
+    let day = null;
+    for (const x of upcoming) {
+      if (x.d !== day) { day = x.d; list.appendChild(h(`<div class="hs-day ${day === t ? 'today' : ''}">${day ? `${jpDate(day)}${day === t ? '・今日' : day === addDays(t, 1) ? '・明日' : ''}` : '期限なし'}</div>`)); }
+      list.appendChild(x.el());
+    }
+    if (!upcoming.length) list.innerHTML = `<p class="muted small">これからの${{ all: '予定・タスク', meet: '面談・打ち合わせ', task: 'タスク' }[show]}はありません。</p>`;
+  }
+  if (reminders.length) uc.insertBefore(h('<p class="small muted" style="margin:8px 0 0">Taskaの項目の完了・編集は、Taskaで行うと次の同期で反映されます。</p>'), uc.querySelector('.hs-foot'));
+  uc.querySelectorAll('[data-f]').forEach((b) => { b.onclick = () => { location.hash = `#schedule?tab=plan${b.dataset.f === 'all' ? '' : `&show=${b.dataset.f}`}`; }; });
+  uc.querySelector('[data-a=ev]').onclick = () => T.eventForm(null, t);
+  uc.querySelector('[data-a=task]').onclick = () => T.taskForm(null);
   uc.querySelector('[data-a=meet]').onclick = async () => { if (await meetingForm(t)) rerender(); };
-  draw('');
   c.appendChild(uc);
+  if (show === 'done') return;
 
   // 週間スケジュール（まとめ＋月〜日）
   const end = addDays(ws, 6);
