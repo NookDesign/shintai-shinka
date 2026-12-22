@@ -75,7 +75,7 @@ export async function renderTime(c, params = {}) {
   try { const [{ loadEvents }, cs] = await Promise.all([import('../calendarSync.js'), import('./calSync.js')]); d.cal = (await loadEvents()).list; d.taskaRow = cs.taskaRow; } catch (_) { d.cal = []; }
   body.classList.add('sched-stack');
   if (tab === 'today') await todayTab(body, d);
-  else habitsTab(body, d);
+  else { const { flowCard } = await import('./schedule.js'); body.appendChild(await flowCard(rerender)); habitsTab(body, d); }
 }
 
 // ---------- 今日（予定と1日の流れ → やること → 習慣） ----------

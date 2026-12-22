@@ -1088,3 +1088,5 @@ input[type="checkbox"], input[type="radio"], input[type="range"] { accent-color:
 .sub-tabs { display: flex; gap: 4px; margin: -4px 0 14px; border-bottom: 1px solid var(--line); }
 .sub-tabs button { border: 0; border-bottom: 2px solid transparent; background: none; color: var(--muted); font: inherit; font-size: 14px; font-weight: 600; min-height: 44px; padding: 8px 12px; margin-bottom: -1px; white-space: nowrap; cursor: pointer; }
 .sub-tabs button.active { color: var(--accent); border-bottom-color: var(--accent); }
+.hs-flowhead { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.hs-flowhead a { min-height: 32px; display: inline-flex; align-items: center; }

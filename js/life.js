@@ -1,6 +1,7 @@
 // 生活スケジュール（4/30までの本業・事業・筋トレ・睡眠の一元管理）— 判定・集計ロジック
 // 保存はすべて settings ストア（DBスキーマ変更なし・既存データに触れない）:
 //   lifePlan   … 基本設定（起床・本業・事業目標・就寝目安など）。本人が変更可
+//                時間管理「習慣」の「毎日の流れ」で変更（v0.23.0）。追加キー（未設定なら自動）：gymStart, bizAmStart, bizAmEnd, prepMin, bizPmStart, bizPmEnd, flowLabels{項目:名前}, flowHidden[項目]
 //   weekModes  … { 週の月曜: 4|5 }（未設定の週は lifePlan.defaultWeekMode）
 //   dayPlans   … { 日付: { trainRest, trainOn, workOff, workOn, bizTargetMin, bedPlan, note } }（その日だけの変更）
 //   bizLogs    … 事業作業の実績 [{ id, date, min, slot: 'morning'|'night'|'other', memo, createdAt }]
@@ -26,6 +27,44 @@ export const DEFAULT_LIFE = {
   shortSleepMin: 330, // これ以下の睡眠（1:30就寝→7:00起床＝5時間30分）なら翌朝の筋トレは原則休養
   people: ['山下さん', '永侍さん', '辻さん'],
 };
+
+// 毎日の流れ（起床〜就寝）の項目。fields は lifePlan のうち、その項目で変えられる値
+export const FLOW_ITEMS = {
+  wake: { label: '起床', kind: 'wake', fields: ['wake'] },
+  gym: { label: 'ジム・筋トレ', kind: 'gym', fields: ['gymStart', 'gymMin'], canHide: true },
+  bizAm: { label: '事業作業', kind: 'biz', fields: ['bizAmStart', 'bizAmEnd', 'bizDayMin', 'bizWeekMin'], canHide: true },
+  prep: { label: '出発準備', kind: 'prep', fields: ['prepMin'], canHide: true },
+  work: { label: '本業（休憩は食事と休息）', kind: 'work', fields: ['workStart', 'workEnd', 'workDays'] },
+  bizPm: { label: '事業作業・翌日の準備', kind: 'biz', fields: ['bizPmStart', 'bizPmEnd', 'bizDayMin', 'bizWeekMin'], canHide: true },
+  bed: { label: '就寝目安', kind: 'bed', fields: ['bedFrom', 'bedTo'] },
+};
+export const flowLabel = (L, k) => L.flowLabels?.[k] || FLOW_ITEMS[k].label;
+export const flowHidden = (L, k) => (L.flowHidden || []).includes(k);
+// 1日の流れの時刻。本人が時刻を決めていない項目は、前後の予定から自動で決める（v0.22 までと同じ計算）
+export function flowTimes(L, { train = true, work = true, bed = null } = {}) {
+  const W = toMin(L.wake), ws = toMin(L.workStart), prep = ws - (L.prepMin ?? 5);
+  const gs = toMin(L.gymStart) ?? W + 5, ge = gs + L.gymMin;
+  const cur = train && !(L.gymStart && gs >= ws) ? ge : W + 5; // 筋トレを本業より後にした日は、起床後すぐ事業作業
+  const as = toMin(L.bizAmStart) ?? cur, ae = toMin(L.bizAmEnd) ?? prep;
+  return {
+    wake: { t: L.wake }, gym: { t: fromMin(gs), e: fromMin(ge) },
+    bizAm: { t: fromMin(as), e: work ? fromMin(ae) : null, min: ae - as },
+    prep: { t: fromMin(prep), e: L.workStart }, work: { t: L.workStart, e: L.workEnd },
+    bizPm: { t: L.bizPmStart || L.workEnd, e: L.bizPmEnd || bed || L.bedTo }, bed: { t: bed || L.bedTo },
+  };
+}
+// その項目だけを初期設定に戻す／変更を保存する（ほかの設定には触れない）
+export async function saveFlowItem(key, patch) {
+  const L = await getLife();
+  const next = { ...L, ...patch.values };
+  for (const k of Object.keys(next)) if (next[k] === null || next[k] === undefined) delete next[k];
+  next.flowLabels = { ...(L.flowLabels || {}) };
+  if (patch.label && patch.label !== FLOW_ITEMS[key].label) next.flowLabels[key] = patch.label; else delete next.flowLabels[key];
+  next.flowHidden = (L.flowHidden || []).filter((x) => x !== key);
+  if (patch.hidden) next.flowHidden.push(key);
+  await saveLife(next);
+}
+export const resetFlowItem = (key) => saveFlowItem(key, { values: Object.fromEntries(FLOW_ITEMS[key].fields.map((f) => [f, DEFAULT_LIFE[f] ?? null])) });
 
 export const toMin = (s) => { if (!s || !/^\d{1,2}:\d{2}$/.test(s)) return null; const [h, m] = s.split(':').map(Number); return h * 60 + m; };
 export const fromMin = (min) => { const m = ((min % 1440) + 1440) % 1440; return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`; };
@@ -104,21 +143,20 @@ export function daySchedule(d, plan, date) {
 
   // タイムライン
   const blocks = [];
-  const W = toMin(L.wake), ws = toMin(L.workStart), we = toMin(L.workEnd);
-  blocks.push({ t: L.wake, label: '起床', kind: 'wake' });
-  let cur = W + 5;
-  if (train) { blocks.push({ t: fromMin(cur), e: fromMin(cur + L.gymMin), label: `ジム・筋トレ（${pd.title}）`, kind: 'gym' }); cur += L.gymMin; }
+  const W = toMin(L.wake), T = flowTimes(L, { train, work, bed });
+  const put = (k, x = {}) => { if (!flowHidden(L, k)) blocks.push({ ...T[k], label: flowLabel(L, k), kind: FLOW_ITEMS[k].kind, key: k, ...x }); };
+  put('wake');
+  if (train) put('gym', { label: `${flowLabel(L, 'gym')}（${pd.title}）` });
   if (work) {
-    const morning = Math.max(0, ws - 5 - cur);
-    if (morning > 0) blocks.push({ t: fromMin(cur), e: fromMin(ws - 5), label: '事業作業', kind: 'biz', min: morning });
-    blocks.push({ t: fromMin(ws - 5), e: L.workStart, label: '出発準備', kind: 'prep' });
-    blocks.push({ t: L.workStart, e: L.workEnd, label: '本業（休憩は食事と休息）', kind: 'work' });
-    blocks.push({ t: L.workEnd, e: bed || L.bedTo, label: '事業作業・翌日の準備', kind: 'biz', min: null });
+    if (T.bizAm.min > 0) put('bizAm');
+    if (T.prep.t !== fromMin(toMin(T.prep.e))) put('prep');
+    put('work');
+    put('bizPm', { min: null });
   } else {
-    blocks.push({ t: fromMin(cur), label: `事業作業（目標 ${hm(bizTarget)}・好きな時間に分けて良い）`, kind: 'biz' });
+    put('bizAm', { label: `${flowLabel(L, 'bizAm')}（目標 ${hm(bizTarget)}・好きな時間に分けて良い）` });
   }
   for (const m of mts) blocks.push({ t: m.start || '', e: m.end || '', label: `面談：${m.with || ''}${m.title ? `（${m.title}）` : ''}`, kind: 'meet', id: m.id });
-  blocks.push({ t: bed || (train || work ? L.bedTo : `${L.bedFrom}〜${L.bedTo}`), label: bed ? '就寝予定' : '就寝目安', kind: 'bed' });
+  blocks.push({ t: bed || (train || work ? L.bedTo : `${L.bedFrom}〜${L.bedTo}`), label: bed ? '就寝予定' : flowLabel(L, 'bed'), kind: 'bed', key: 'bed' });
   const order = (b) => { const m = toMin(b.t); return m == null ? 99999 : m < W ? m + 1440 : m; };
   blocks.sort((a, b) => order(a) - order(b));
 

@@ -33,8 +33,8 @@ export async function renderSettings(c) {
   g.appendChild(pf);
 
   // 生活スケジュール（4/30まで）
-  const lf = h(`<div class="card"><h2><span>生活スケジュール</span><a href="#schedule?tab=plan&w=${today()}" class="small">週間を見る</a></h2>
-    <p class="small muted" style="margin-top:0">起床・本業・事業作業の目標・就寝目安・週4/週5の基本回数。</p><button class="btn">基本設定を変更</button></div>`);
+  const lf = h(`<div class="card"><h2><span>生活スケジュール</span><a href="#schedule?tab=habits" class="small">毎日の時間を変更 ›</a></h2>
+    <p class="small muted" style="margin-top:0">期間の終わりと、筋トレの週の基本回数。起床・本業などの時間は「毎日の時間を変更」から。</p><button class="btn">基本設定を変更</button></div>`);
   lf.querySelector('button').onclick = async () => { const { lifeSettingsForm } = await import('./schedule.js'); await lifeSettingsForm(); };
   g.appendChild(lf);
 
