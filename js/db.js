@@ -41,6 +41,12 @@ const MIGRATIONS = [
     const a = db.createObjectStore('bookAudio', { keyPath: 'id' });
     a.createIndex('bookId', 'bookId', { unique: false });
   },
+  // v6（v0.24.0）：端末間の同期（js/sync.js）。同期コード・どこまで同期したか・上書きや削除の控え。端末ごとの情報なのでバックアップにも同期にも含めない。既存ストアには触れない。
+  (db) => {
+    db.createObjectStore('syncState', { keyPath: 'id' });
+    db.createObjectStore('syncMeta', { keyPath: 'k' });
+    db.createObjectStore('syncTrash', { keyPath: 'id' });
+  },
 ];
 export const DB_VERSION = MIGRATIONS.length;
 export const STORES = ['settings', 'weights', 'measurements', 'exercises', 'sessions', 'meals', 'mealTemplates', 'recovery', 'trainerLogs', 'photos', 'rebuild'];

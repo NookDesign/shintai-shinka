@@ -320,7 +320,7 @@ function inboxCard(prefs) {
   };
   card.querySelector('[data-a=pull]').onclick = async () => { const st = await pullInbox({ force: true }); if (st) toast(st.message, st.ok ? 'ok' : 'err'); rerender(); };
   card.querySelector('[data-a=off]')?.addEventListener('click', async () => {
-    if (!(await modal({ title: '自動同期をやめる', body: '<p class="muted">この端末から受信APIのURLと合言葉を消します。取り込み済みの記録は残ります。</p>', actions: [{ label: 'キャンセル', value: false }, { label: 'やめる', cls: 'btn-danger', value: true }] }))) return;
+    if (!(await modal({ title: '自動同期をやめる', body: '<p class="muted">受信APIのURLと合言葉を消します（端末の同期を使っている場合は、もう1台からも消えます）。取り込み済みの記録は残ります。</p>', actions: [{ label: 'キャンセル', value: false }, { label: 'やめる', cls: 'btn-danger', value: true }] }))) return;
     const p = await getPrefs(); delete p.inbox; delete p.inboxStatus; await savePrefs(p); rerender();
   });
   return card;

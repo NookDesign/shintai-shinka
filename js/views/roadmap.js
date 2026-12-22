@@ -81,7 +81,7 @@ export async function renderRoadmap(c) {
   sum.querySelector('[data-a=manual]').onclick = () => manualDialog(rm, ev, c);
   sum.querySelector('[data-a=plan]').onclick = () => planDialog(rm, c);
   sum.querySelector('[data-a=log]').onclick = () => logDialog();
-  // 選んだ順に第1段階→最終目標へ割り当て（写真は端末内だけに保存）
+  // 選んだ順に第1段階→最終目標へ割り当て（写真は端末内に保存）
   sum.querySelector('[data-a=bulk]').onchange = async (e) => {
     const files = [...e.target.files].slice(0, rm.phases.length); if (!files.length) return;
     try {

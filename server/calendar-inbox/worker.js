@@ -5,6 +5,10 @@
 // ・合言葉（環境変数 TOKEN、ダッシュボードで「シークレット」として登録）が一致しない要求はすべて拒否。
 // ・読み取り（pull/ack）はアプリのURL（ALLOWED_ORIGIN）からだけ許可（CORS）。
 // 必要な設定：KV名前空間を作って変数名 INBOX で紐付け、シークレット TOKEN（自己投資の画面で作った合言葉）を登録。
+//
+// もう1つの役割：iPhone と iPad の記録の同期（/sync/…、D1 データベースを変数名 SYNC_DB で紐付けた時だけ動く）。
+// ・記録は端末の中で暗号化されてから届く。ここには暗号文しか無く、鍵（同期コード）は端末にしか無いので、中身は読めない。
+// ・書き込みは「その端末が最後に見た版（b）」が今の版と同じ時だけ通す。違えば書かずに知らせ、端末側で統合してから送り直す（上書きで消えない）。
 const MAX_BYTES = 1_000_000;            // 1回に送れる大きさ（約1MB。1年分でも足りる量）
 const TTL = 30 * 24 * 3600;             // 受け取られなかったデータは30日で消える
 const ALLOWED_ORIGIN = 'https://nookdesign.github.io';
@@ -19,10 +23,79 @@ async function sameToken(a, b) {        // 長さや中身で比較時間が変�
 const cors = (origin) => (origin === ALLOWED_ORIGIN ? { 'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Headers': 'Authorization, Content-Type', 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS', 'Access-Control-Max-Age': '86400', Vary: 'Origin' } : {});
 const json = (obj, status, origin) => new Response(JSON.stringify(obj), { status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...cors(origin) } });
 
+const SYNC_MAX = 1_950_000;             // 1回の送信の上限（D1 の1つの値の上限 2MB に収める）
+const PAGE_BYTES = 1_000_000;           // 1回の受け取りの目安
+const hex = async (s) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', enc.encode(s)))].map((b) => b.toString(16).padStart(2, '0')).join('');
+const bearer = (req) => (req.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '');
+
+async function sync(req, env, url, origin) {
+  const db = env.SYNC_DB;
+  // 同期の開始・状態の確認だけは合言葉 TOKEN で行う。記録の読み書きは同期コードから作った別の鍵で行う
+  if (url.pathname === '/sync/status' || url.pathname === '/sync/open') {
+    if (!env.TOKEN) return json({ ok: false, error: 'not_configured' }, 500, origin);
+    if (!(await sameToken(bearer(req), env.TOKEN))) return json({ ok: false, error: 'unauthorized' }, 401, origin);
+    if (!db) return json({ ok: false, error: 'no_db' }, 503, origin);
+    await db.batch([
+      db.prepare('CREATE TABLE IF NOT EXISTS sync_meta (k TEXT PRIMARY KEY, v)'),
+      db.prepare('CREATE TABLE IF NOT EXISTS sync_items (k TEXT PRIMARY KEY, seq INTEGER NOT NULL, prev INTEGER, n INTEGER, data TEXT NOT NULL)'),
+      db.prepare('CREATE INDEX IF NOT EXISTS sync_seq ON sync_items (seq, k)'),
+      db.prepare("INSERT OR IGNORE INTO sync_meta (k, v) VALUES ('seq', 0)"),
+    ]);
+    const cur = await db.prepare("SELECT v FROM sync_meta WHERE k = 'auth'").first('v');
+    if (url.pathname === '/sync/status') return json({ ok: true, opened: !!cur }, 200, origin);
+    if (req.method !== 'POST') return json({ ok: false, error: 'method' }, 405, origin);
+    let b = {}; try { b = await req.json(); } catch (_) { /* 下の確認で拒否 */ }
+    if (!/^[0-9a-f]{64}$/.test(b.auth || '')) return json({ ok: false, error: 'bad_json' }, 400, origin);
+    const mine = await hex(b.auth);
+    if (cur && cur !== mine && !b.reset) return json({ ok: false, error: 'already_open' }, 409, origin);
+    if (cur !== mine) await db.batch([
+      db.prepare('DELETE FROM sync_items'),
+      db.prepare("INSERT INTO sync_meta (k, v) VALUES ('auth', ?1) ON CONFLICT(k) DO UPDATE SET v = excluded.v").bind(mine),
+    ]);
+    return json({ ok: true }, 200, origin);
+  }
+
+  if (!db) return json({ ok: false, error: 'no_db' }, 503, origin);
+  let auth = null;
+  try { auth = await db.prepare("SELECT v FROM sync_meta WHERE k = 'auth'").first('v'); } catch (_) { /* まだ表が無い */ }
+  if (!auth || !(await sameToken(await hex(bearer(req)), auth))) return json({ ok: false, error: 'unauthorized' }, 401, origin);
+
+  // 受け取り：前回の続き（s = 版、k = 同じ版の中の位置）から、版の古い順に
+  if (req.method === 'GET' && url.pathname === '/sync/pull') {
+    const s = Number(url.searchParams.get('s')) || 0, k = url.searchParams.get('k') || '';
+    const { results: heads } = await db.prepare('SELECT n FROM sync_items WHERE (seq, k) > (?1, ?2) ORDER BY seq, k LIMIT 400').bind(s, k).all();
+    let take = 0, bytes = 0;
+    while (take < heads.length && (take === 0 || bytes + heads[take].n <= PAGE_BYTES)) bytes += heads[take++].n;
+    if (!take) return json({ ok: true, items: [], more: false }, 200, origin);
+    const { results: items } = await db.prepare('SELECT k, seq, data FROM sync_items WHERE (seq, k) > (?1, ?2) ORDER BY seq, k LIMIT ?3').bind(s, k, take).all();
+    return json({ ok: true, items, more: take < heads.length || heads.length === 400 }, 200, origin);
+  }
+  // 送信：[{ k, b: 端末が最後に見た版（無ければ0）, d: 暗号文 }]。通ったものだけ saved に返す
+  if (req.method === 'POST' && url.pathname === '/sync/push') {
+    const text = await req.text();
+    if (text.length > SYNC_MAX) return json({ ok: false, error: 'too_large' }, 413, origin);
+    if (text[0] !== '[') return json({ ok: false, error: 'bad_json' }, 400, origin);
+    const r = await db.batch([ // batch は1つの取引として実行される
+      db.prepare("UPDATE sync_meta SET v = v + 1 WHERE k = 'seq'"),
+      db.prepare(`INSERT INTO sync_items (k, seq, prev, n, data)
+        SELECT json_extract(j.value, '$.k'), (SELECT v FROM sync_meta WHERE k = 'seq'), json_extract(j.value, '$.b'), length(json_extract(j.value, '$.d')), json_extract(j.value, '$.d')
+        FROM json_each(?1) AS j WHERE length(json_extract(j.value, '$.k')) = 64
+        ON CONFLICT(k) DO UPDATE SET seq = excluded.seq, prev = excluded.prev, n = excluded.n, data = excluded.data WHERE sync_items.seq = excluded.prev`).bind(text),
+      db.prepare("SELECT k FROM sync_items WHERE seq = (SELECT v FROM sync_meta WHERE k = 'seq')"),
+      db.prepare("SELECT v FROM sync_meta WHERE k = 'seq'"),
+    ]);
+    return json({ ok: true, seq: r[3].results[0].v, saved: r[2].results.map((x) => x.k) }, 200, origin);
+  }
+  return json({ ok: false, error: 'not_found' }, 404, origin);
+}
+
 export default {
   async fetch(req, env) {
     const url = new URL(req.url), origin = req.headers.get('Origin') || '';
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors(origin) });
+    if (url.pathname.startsWith('/sync/')) {
+      try { return await sync(req, env, url, origin); } catch (e) { console.error(e); return json({ ok: false, error: 'db_error' }, 500, origin); }
+    }
     if (!env.TOKEN || !env.INBOX) return json({ ok: false, error: 'not_configured' }, 500, origin);
     const auth = (req.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '');
     if (!(await sameToken(auth, env.TOKEN))) return json({ ok: false, error: 'unauthorized' }, 401, origin);

@@ -10,10 +10,13 @@ export async function renderSettings(c) {
   const goals = await getGoals();
   const timeGoal = await db.getSetting('trainingTimeGoalMin', null);
   const lastBackup = await db.getSetting('lastBackupAt', null);
-  c.appendChild(h(`<div class="page-head"><div><h1>マイページ</h1><p>カレンダー連携・目標・身体情報・バックアップ</p></div></div>`));
+  c.appendChild(h(`<div class="page-head"><div><h1>マイページ</h1><p>同期・目標・身体情報・バックアップ</p></div></div>`));
   // カレンダー連携（ボタン1つ）
   const { syncCard } = await import('./calSync.js');
   const sy = await syncCard({ link: true }); sy.classList.add('sync-top'); c.appendChild(sy);
+  const { deviceSyncCard } = await import('./sync.js');
+  const ds = await deviceSyncCard(); ds.classList.add('sync-top'); c.appendChild(ds);
+  const syncOn = (await (await import('../sync.js')).status()).on;
   const g = h('<div class="masonry"></div>');
 
   // プロフィール
@@ -81,7 +84,7 @@ export async function renderSettings(c) {
   // コーチとの会話の履歴（相談チャット）
   const chat = (await db.getSetting('coachChat', [])) || [];
   const cc = h(`<div class="card"><h2><span>コーチとの会話</span><span class="small muted">${chat.length}件</span></h2>
-    <p class="small muted">コーチ画面「相談」の会話の履歴です。この端末にだけ保存（最新300件）。消しても、相談から登録した記録（体重・筋トレ・食事など）は消えません。</p>
+    <p class="small muted">コーチ画面「相談」の会話の履歴です（最新300件）。消しても、相談から登録した記録（体重・筋トレ・食事など）は消えません。</p>
     <button class="btn btn-danger btn-sm" data-a="clearChat" ${chat.length ? '' : 'disabled'}>会話の履歴を消す</button></div>`);
   cc.querySelector('[data-a=clearChat]').onclick = async () => {
     if (!(await confirmDialog('会話の履歴を消す', `コーチとの会話${chat.length}件を消します。元に戻せません。記録（体重・筋トレ・食事など）は消えません。`))) return;
@@ -93,7 +96,7 @@ export async function renderSettings(c) {
   const days = lastBackup ? Math.floor((Date.now() - new Date(lastBackup)) / 86400000) : null;
   const bc = h(`<div class="card"><h2><span>バックアップ・復元</span></h2>
     <p class="small ${days === null || days > 7 ? 'red' : 'muted'}">最終バックアップ：${lastBackup ? `${new Date(lastBackup).toLocaleString('ja-JP')}（${days}日前）` : 'まだ一度もありません'}</p>
-    <p class="small muted">データはこのiPhoneのブラウザ内にだけ保存されます。機種変更やブラウザのデータ消去に備えて、週1回はJSONを書き出し、ファイルアプリやiCloud Driveに保存してください。</p>
+    <p class="small muted">${syncOn ? 'データはこの端末と、同期している端末に保存されています。' : 'データはこの端末のブラウザ内にだけ保存されます。'}機種変更やブラウザのデータ消去に備えて、週1回はJSONを書き出し、ファイルアプリやiCloud Driveに保存してください。</p>
     <div class="row"><button class="btn btn-primary" data-a="json">JSONで書き出す</button><button class="btn" data-a="csv">CSVで書き出す</button><label class="btn">JSONから復元<input type="file" accept="application/json,.json" hidden></label></div>
     <p class="small muted" style="margin-bottom:0">復元は「追加・上書き」方式です。同じ記録は上書きされ、端末にだけある記録は消えません。</p></div>`);
   bc.querySelector('[data-a=json]').onclick = async () => {
