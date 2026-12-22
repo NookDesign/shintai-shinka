@@ -14,7 +14,8 @@ const pad = (n) => String(n).padStart(2, '0');
 const nowMin = () => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); };
 // 1日は5時から（0:00〜4:59 は前日の続き）として並べる。24:00以降の書き方（25:30）にも対応
 export const dayMin = (t) => { const m = /(\d{1,2}):(\d{2})/.exec(t || ''); if (!m) return null; const v = Number(m[1]) * 60 + Number(m[2]); return v < 300 ? v + 1440 : v; };
-export const clock = (t) => { const m = /^(\d{1,2}):(\d{2})$/.exec(t || ''); if (!m) return t || ''; const hh = Number(m[1]); return hh >= 24 ? `翌${hh - 24}:${m[2]}` : `${hh}:${m[2]}`; };
+// 23:59 は「24時」の代わりに入れている時刻（本人のルール、2026-12-22。Taska に 24:00 が無いため）なので、画面では 24:00 と出す。保存データは変えない
+export const clock = (t) => { if (t === '23:59' || t === '24:00') return '24:00'; const m = /^(\d{1,2}):(\d{2})$/.exec(t || ''); if (!m) return t || ''; const hh = Number(m[1]); return hh >= 24 ? `翌${hh - 24}:${m[2]}` : `${hh}:${m[2]}`; };
 const bare = (s) => normTitle(s).replace(/(さん|様|くん|ちゃん)$/, '');
 
 // タスク名から面談の相手を取り出す（登録済みの相手の名前 → （ ）の中 の順。分からなければ空のまま）
@@ -33,11 +34,11 @@ function fromTaska(x) {
   const rem = x.kind === 'reminder';
   const when = rem && x.due ? x.due : x.start; // 完了済みでも、もとの予定の日時に置く
   const time = when.length > 10 ? when.slice(11, 16) : null;
-  // リマインダーの 0:00 と 23:59 は「その日のうち」の意味で入る時刻なので、時刻の予定としては並べない（元の時刻は補足に出す）
-  const dayOnly = !time || (rem && (time === '00:00' || time === '23:59'));
+  // リマインダーの 0:00 は「その日のうち」の意味で入る時刻なので、時刻の予定としては並べない（元の時刻は補足に出す）
+  const dayOnly = !time || (rem && time === '00:00');
   const end = !rem && x.end && x.end.length > 10 && x.end > x.start ? x.end.slice(11, 16) : null;
   return {
-    src: 'taska', id: `cal:${x.id}`, date: when.slice(0, 10), t: dayOnly ? null : time, e: end, limit: rem && dayOnly && time ? time : null,
+    src: 'taska', id: `cal:${x.id}`, date: when.slice(0, 10), t: dayOnly ? null : time === '23:59' ? '24:00' : time, e: end, midnight: rem && time === '23:59',
     title: x.title, cat: x.cat, done: x.status === 'done', ref: x,
     todo: !!x.due_assumed || isTaskaDoneLog(x) || (rem && !x.due),
   };
@@ -68,7 +69,7 @@ export function agendaBetween(ag, from, to) {
     const o = x.src === 'meet' ? null : plans.find((p) => p.date === x.date && !(p.merged || []).includes(x.ref.kind || x.src) && same(p, x));
     if (!o) { plans.push(x); continue; }
     o.done = o.done || x.done; (o.merged ||= []).push(x.ref.kind || x.src);
-    if (!o.t && x.t) { o.t = x.t; o.e = x.e; o.limit = null; }
+    if ((!o.t || o.midnight) && x.t && !x.midnight) { o.t = x.t; o.e = x.e; o.midnight = false; } // カレンダー側に具体的な時刻があればそちらを使う
     if (x.src === 'taska') o.taska = x.ref;
   }
   const t0 = today(), nm = nowMin() < 300 ? nowMin() + 1440 : nowMin();

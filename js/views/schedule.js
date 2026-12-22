@@ -112,16 +112,16 @@ async function dayForm(date) {
 // ---- 予定の部品（目立たせる行・詳細を開く） ----
 const planTime = (p) => (p.t ? `${esc(clock(p.t))}${p.e ? `<small>〜${esc(clock(p.e))}</small>` : ''}` : p.src === 'taska' && p.ref.kind === 'reminder' ? '今日中' : '終日');
 const planSub = (p) => [
-  p.cat === 'none' ? '' : catOf(p.cat)[1], p.src === 'taska' || p.taska ? 'Taska' : '', p.limit === '23:59' ? '期限 23:59' : '',
+  p.cat === 'none' ? '' : catOf(p.cat)[1], p.src === 'taska' || p.taska ? 'Taska' : '', 
   p.state === 'done' ? '完了' : p.state === 'past' ? '時刻を過ぎています' : '',
 ].filter(Boolean).map(esc).join('・') || '予定';
-// plain：枠なしの控えめな行（ホームの「1日の流れ」用。先頭に目立つ枠があるため）。時刻が無く期限 23:59 がある時は、左に「23:59 まで」と出す
-export function planRow(p, onChange, { dayLabel = false, plain = false } = {}) {
-  const limit = plain && !p.t && p.limit === '23:59';
-  const time = limit ? '23:59<small>まで</small>' : dayLabel && !p.t && p.src === 'taska' && p.ref.kind === 'reminder' ? 'その日中' : planTime(p);
+// plain：枠なしの控えめな行（ホームの「1日の流れ」用。先頭に目立つ枠があるため）。head：ホームの先頭の枠（24:00 の予定は「今日中・期限 24:00」と出す）
+export function planRow(p, onChange, { dayLabel = false, plain = false, head = false } = {}) {
+  const until = head && p.midnight;
+  const time = until ? '今日中' : dayLabel && !p.t && p.src === 'taska' && p.ref.kind === 'reminder' ? 'その日中' : planTime(p);
   const el = h(`<button type="button" class="hs-row ${plain ? 'hs-plain' : 'hs-plan'} ${p.state}" style="--c:${p.color}">
     <span class="hs-t">${time}</span><span class="hs-ic">${p.state === 'done' ? '✓' : p.meet ? KIND_IC.meet : '●'}</span>
-    <span class="hs-l">${esc(p.title)}<small>${planSub(limit ? { ...p, limit: null } : p)}</small></span><span class="hs-go">›</span></button>`);
+    <span class="hs-l">${esc(p.title)}<small>${planSub(p)}${until && !p.done ? '・期限 24:00' : ''}</small></span><span class="hs-go">›</span></button>`);
   el.onclick = (e) => { e.stopPropagation(); openPlan(p, onChange); };
   return el;
 }
@@ -168,11 +168,11 @@ export async function todayPlanCard(onChange, { menuEl = null, home = false } = 
     };
     return { m: dayMin(b.t) ?? 9999, o: 1, el };
   });
-  // 1日の流れの中に予定を時刻順で入れる。時刻が決まっていない予定は「今日中」のまま、その日の終わり（期限 23:59 の位置）に置く（時刻は作らない）
+  // 1日の流れの中に予定を時刻順で入れる。時刻が決まっていない予定は「今日中」のまま、その日の終わりに置く（時刻は作らない）
   // ホームでは、見落とさないように予定だけを先頭にもまとめて出す
   const flowPlans = plans.map((p) => ({ m: p.t ? p.sort : 23 * 60 + 59, o: 0, el: planRow(p, onChange, { plain: home }) }));
   const dayFlow = [...flowPlans, ...flow].sort((a, b) => a.m - b.m || a.o - b.o);
-  const heads = home ? [...plans.filter((p) => !p.done), ...plans.filter((p) => p.done)].map((p) => ({ el: planRow(p, onChange) })) : [];
+  const heads = home ? [...plans.filter((p) => !p.done), ...plans.filter((p) => p.done)].map((p) => ({ el: planRow(p, onChange, { head: true }) })) : [];
   const rows = [...heads, ...(heads.length ? [{ el: h('<div class="hs-day">1日の流れ</div>') }] : []), ...dayFlow];
   const card = h(`<div class="card full home-sched"><h2><span>今日の予定｜${home ? DOW_JP[s.dow] : jpDate(t)}</span>${plans.length ? `<span class="hs-count">${plans.length}件</span>` : ''}${home ? `<a href="#schedule?tab=plan&w=${t}" class="small">週間 ›</a>` : ''}</h2>
     ${plans.length ? '' : '<p class="small muted" style="margin:0 0 4px">面談・カレンダーの予定は入っていません。</p>'}
