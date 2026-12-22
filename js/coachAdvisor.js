@@ -343,7 +343,7 @@ export function ansFoodIdeas(d, text) {
   if (conv || (!cheap && !out2)) out.push(B('【コンビニ】（推定値）\n・おにぎり2個 約360kcal・P約8g\n・サラダチキン 約110kcal・P約22g\n・ゆで卵2個 約150kcal・P約12g\n・牛乳500ml 約340kcal・P約17g\n・ギリシャヨーグルト 約100kcal・P約10g\n→ 休憩（15:30〜16:30）に「おにぎり2個＋サラダチキン」で約470kcal・P約30g'));
   if (cheap) out.push(B('【安く栄養を取る】（推定値）\n・米（家で炊く）1合 約515kcal\n・卵 1個 約75kcal・P約6g\n・納豆 1パック 約90kcal・P約8g\n・鶏むね肉100g 約110kcal・P約23g\n・プロテイン1杯 約110kcal・P約20g\n・牛乳・バナナ・オートミールで間食'));
   if (out2) out.push(B('【外食】牛丼は大盛り＋卵、定食はご飯大盛り＋肉か魚のメイン。ラーメン単品はタンパク質が少ないので、チャーシュー増しか卵を足す。'));
-  if (timing) out.push(B('【トレーニング前後】朝7:05からの筋トレなら、起きてすぐバナナ・おにぎり1個（消化の軽い炭水化物）。終わったらプロテインと朝ご飯をしっかり。'));
+  if (timing) out.push(B('【トレーニング前後】朝の筋トレなら、起きてすぐバナナ・おにぎり1個（消化の軽い炭水化物）。終わったらプロテインと朝ご飯をしっかり。'));
   if (d.nut) out.push(B(`【今日の記録】${Math.round(d.nut.kcal || 0)}kcal・P${Math.round(d.nut.p || 0)}g（${d.nut.count}件${d.nut.estimated ? '・推定を含む' : ''}）。足りない分は上から選ぶ。`, { href: '#meals', label: '食事を記録' }));
   else out.push(B('【今日の記録】まだない。食べたら記録すれば、残りを計算して出す。', { href: '#meals', label: '食事を記録' }));
   return out;
