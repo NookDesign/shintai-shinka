@@ -182,7 +182,7 @@ export function parseInput(text, fallbackCalendar = null, base = new Date()) {
       let due = parseWhen(pick(o, 'due'), base, done ? -1 : 1); const cAt = done ? parseWhen(pick(o, 'completedAt'), base, -1) : null;
       // 本人ルール（2026-12-22）：期限が書いていない未完了タスクは「受け取った日（当日）まで」として扱う
       let assumed = false;
-      if (!done && !due && title) { due = { at: localStr(base).slice(0, 10), dateOnly: true }; assumed = true; if (undated.length < 12) undated.push(String(title).trim()); }
+      if (!done && !due && title) { due = { at: localStr(base).slice(0, 10), dateOnly: true }; assumed = true; if (undated.length < 40) undated.push(String(title).trim()); }
       const w = cAt || due;
       if (!title || !w) { skipped++; if (samples.length < 2) samples.push(JSON.stringify(o).slice(0, 200)); continue; }
       if (!done) remOpen++;
@@ -413,6 +413,7 @@ function diagOf(b, parsed) {
   return {
     at: b.at, bytes: String(b.text).length, lines: lines.length, reminders: rem.length, events: ev.length, skipped: parsed.skipped,
     lists: [...new Set(rem.map((x) => x.calendar))], cals: [...new Set(ev.map((x) => x.calendar))],
+    remFutureN: rem.filter((x) => x.date >= t).length,
     remFuture: rem.filter((x) => x.date >= t).map((x) => `${x.date} ${x.time || '終日'} ${x.title}${x.done ? '（完了）' : ''}`).slice(0, 5),
     remLatest: rem.filter((x) => !x.due_assumed).sort((a, c) => c.start.localeCompare(a.start)).slice(0, 2).map((x) => `${x.date} ${x.title}`),
     latestDate: rem.filter((x) => !x.due_assumed).map((x) => x.date).sort().pop() || null,
@@ -435,8 +436,8 @@ export function diagVerdict(d) {
     return { ok: false, text: `リマインダー${d.reminders}件は届きましたが、今日以降のタスクが0件です。` };
   }
   const gap = d.latestDate ? Math.round((new Date(String(d.at || '').slice(0, 10) || Date.now()) - new Date(d.latestDate)) / 86400000) : null;
-  const old = gap !== null && gap > 7 ? `ただし、期限・完了日のあるタスクは${d.latestDate.slice(5).replace('-', '/')}が最後です。それより後に作ったタスクは、リマインダーに入っていません（Taska側の書き出しが止まっている可能性）。` : '';
-  return { ok: !old, text: `リマインダー${d.reminders}件（今日以降${d.remFuture.length}件以上${d.undated?.length ? `、うち期限なし${d.undated.length}件は当日扱い` : ''}）とカレンダー${d.events}件を受け取りました。${old}` };
+  const old = gap !== null && gap > 7 ? `ただし、期限・完了日のあるタスクは${d.latestDate.slice(5).replace('-', '/')}が最後です。それより後のタスクは、ショートカットの検索結果に入っていません。` : '';
+  return { ok: !old, text: `リマインダー${d.reminders}件（今日以降${d.remFutureN ?? d.remFuture.length}件${d.undated?.length ? `、うち期限なし${d.undated.length}件は当日扱い` : ''}）とカレンダー${d.events}件を受け取りました。${old}` };
 }
 export async function saveDiag(d) { const old = (await db.getSetting('calSyncDiag', [])) || []; await db.setSetting('calSyncDiag', [d, ...old].slice(0, 12)); }
 export { diagOf };
