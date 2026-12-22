@@ -453,23 +453,33 @@ export function pullInbox({ force = false } = {}) {
     if (!force && p.inboxStatus?.at && Date.now() - new Date(p.inboxStatus.at).getTime() < 60 * 1000) return null; // 1分以内の連続確認はしない
     const st = { at: new Date().toISOString(), ok: true, message: '', batches: 0, saved: 0, removed: 0 };
     const diag = [];
+    // 複数の端末（iPhone・iPad）で受け取れるように：受け取った回はこの端末で「取り込み済み」として覚え、受信APIからは消さない。
+    // 送られてくるのは毎回「全件」なので、種類（リマインダー／カレンダー）ごとに一番新しい回だけ受信APIに残し、それより古い回は消す。
+    const seen = new Set(p.inboxSeen || []);
     try {
       for (let round = 0; round < 5; round++) {
         const j = await api(inbox, 'GET', '/pull');
         if (!j.batches.length) break;
-        const done = [];
-        for (const b of j.batches) {
+        const rows = j.batches.slice().sort((a, c) => String(a.id).localeCompare(String(c.id))).map((b) => {
           const parsed = parseInput(b.text, null, b.at ? new Date(b.at) : new Date());
+          const nr = parsed.items.filter((x) => x.kind === 'reminder').length, ne = parsed.items.length - nr;
+          return { b, parsed, kind: !parsed.items.length ? 'empty' : nr && ne ? 'mix' : nr ? 'rem' : 'cal' };
+        });
+        for (const { b, parsed } of rows) {
+          if (seen.has(b.id)) continue;
           diag.push(diagOf(b, parsed));
           st.skipped = (st.skipped || 0) + parsed.skipped;
           if (parsed.samples?.length && !st.skipSample) st.skipSample = parsed.samples[0];
           if (parsed.items.length) { const r = await importParsed(parsed, 'api', b.at ? new Date(b.at) : new Date()); st.saved += r.saved; st.removed += r.removed; }
           st.items = (st.items || 0) + parsed.items.length;
           if (!parsed.items.length) st.sample = String(b.text).slice(0, 300); // 読み取れなかった時の確認用（先頭だけ）
-          st.batches++; done.push(b.id);
+          st.batches++; seen.add(b.id);
         }
-        await api(inbox, 'POST', '/ack', { ids: done });
-        if (!j.more) break;
+        const newest = {};
+        for (const r of rows) if (r.kind !== 'empty') newest[r.kind] = r.b.id;
+        const old = rows.filter((r) => newest[r.kind] !== r.b.id).map((r) => r.b.id);
+        if (old.length) await api(inbox, 'POST', '/ack', { ids: old });
+        if (!j.more || !old.length) break;
       }
       st.message = !st.batches ? '新しいデータはありません'
         : st.items ? `${st.batches}回分を受信し、予定 ${st.items}件を読み取りました${st.skipped ? `（日付が読めず除外 ${st.skipped}件）` : ''}${st.removed ? `（削除の反映 ${st.removed}件）` : ''}`
@@ -477,7 +487,7 @@ export function pullInbox({ force = false } = {}) {
       if (st.batches && !st.items) st.ok = false;
     } catch (e) { st.ok = false; st.message = e.message || '受信に失敗しました'; }
     if (diag.length) { const old = (await db.getSetting('calSyncDiag', [])) || []; await db.setSetting('calSyncDiag', [...diag.reverse(), ...old].slice(0, 12)); }
-    const q = await getPrefs(); q.inboxStatus = st; if (st.ok) q.lastCheckAt = st.at; await savePrefs(q);
+    const q = await getPrefs(); q.inboxStatus = st; q.inboxSeen = [...seen].slice(-200); if (st.ok) q.lastCheckAt = st.at; await savePrefs(q);
     if (st.batches) window.dispatchEvent(new CustomEvent('db-change', { detail: { store: 'rebuild', table: TABLE } }));
     return st;
   })().finally(() => { pulling = null; });

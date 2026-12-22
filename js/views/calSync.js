@@ -288,7 +288,7 @@ const WORKER_URL = 'https://nookdesign.github.io/shintai-shinka/server/calendar-
 function inboxCard(prefs) {
   const ib = prefs.inbox || {};
   const card = h(`<div class="card full"><h2><span>自動同期（受信API）</span><span class="small muted">${ib.url ? '設定済み' : '未設定'}</span></h2>
-    <p class="small muted" style="margin:0 0 10px">Cloudflare Workers の無料枠に自分専用の受信口を作ると、ショートカットが予定を送り、自己投資を開くだけで自動で取り込みます（ボタン不要）。届いたデータは取り込んだら受信口から消え、取り込まれなくても30日で自動削除されます。</p>
+    <p class="small muted" style="margin:0 0 10px">Cloudflare Workers の無料枠に自分専用の受信口を作ると、ショートカットが予定を送り、自己投資を開くだけで自動で取り込みます（ボタン不要）。iPhoneとiPadの両方で受け取れます（それぞれの端末でこの欄にURLと合言葉を入れてください）。受信口には種類ごとに一番新しい送信だけが残り、30日で自動削除されます。</p>
     <div class="field"><label>受信APIのURL（例：https://jiko-calendar.◯◯.workers.dev）</label><input name="url" inputmode="url" autocapitalize="off" spellcheck="false" value="${esc(ib.url || '')}"></div>
     <div class="field"><label>合言葉（この端末・ショートカット・Cloudflareの3か所にだけ入れる）</label><div class="row" style="gap:8px;flex-wrap:nowrap"><input name="token" class="inp" autocapitalize="off" spellcheck="false" value="${esc(ib.token || '')}" style="flex:1"><button class="btn btn-sm" data-a="gen">作る</button><button class="btn btn-sm" data-a="copy">コピー</button></div></div>
     <div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn btn-primary" data-a="save">保存して接続テスト</button><button class="btn" data-a="pull" ${ib.url ? '' : 'disabled'}>今すぐ受信</button>${ib.url ? '<button class="btn btn-ghost" data-a="off">自動同期をやめる</button>' : ''}</div>
