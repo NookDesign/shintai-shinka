@@ -413,6 +413,7 @@ function diagOf(b, parsed) {
   return {
     at: b.at, bytes: String(b.text).length, lines: lines.length, reminders: rem.length, events: ev.length, skipped: parsed.skipped,
     lists: [...new Set(rem.map((x) => x.calendar))], cals: [...new Set(ev.map((x) => x.calendar))],
+    listStats: Object.entries(rem.reduce((a, x) => { const o = (a[x.calendar] ||= { n: 0, latest: '' }); o.n++; if (!x.due_assumed && x.date > o.latest) o.latest = x.date; return a; }, {})).slice(0, 8).map(([k, v]) => `${k}：${v.n}件（最新 ${v.latest || 'なし'}）`),
     remFutureN: rem.filter((x) => x.date >= t).length,
     remFuture: rem.filter((x) => x.date >= t).map((x) => `${x.date} ${x.time || '終日'} ${x.title}${x.done ? '（完了）' : ''}`).slice(0, 5),
     remLatest: rem.filter((x) => !x.due_assumed).sort((a, c) => c.start.localeCompare(a.start)).slice(0, 2).map((x) => `${x.date} ${x.title}`),
