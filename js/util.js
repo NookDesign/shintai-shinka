@@ -70,3 +70,14 @@ export function download(filename, content, mime = 'application/json') {
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
+
+// 画面上部のタブ（1行）。groups: [代表ID, 表示名, [[ID, 表示名], …]?]。
+// 3つ目がある項目は、開いている間だけ下に小さな切り替えを出す。IDは以前のタブ名のままなので、既存のリンクはそのまま使える
+export function groupTabs(groups, tab, base) {
+  const cur = groups.find(([id, , subs]) => id === tab || subs?.some(([k]) => k === tab)) || groups[0];
+  const btn = (id, label, on) => `<button data-t="${id}" class="${on ? 'active' : ''}">${label}</button>`;
+  const el = h(`<div class="tab-nav"><div class="seg tabs one-tabs">${groups.map((g) => btn(g[0], g[1], g === cur)).join('')}</div>
+    ${cur[2] ? `<div class="sub-tabs">${cur[2].map(([id, l]) => btn(id, l, id === tab)).join('')}</div>` : ''}</div>`);
+  el.querySelectorAll('[data-t]').forEach((b) => { b.onclick = () => { location.hash = `${base}?tab=${b.dataset.t}`; }; });
+  return el;
+}

@@ -2,13 +2,18 @@
 // 保存先：REBUILD と同じ表名・列の形で rebuild ストア（js/rebuild.js saveRow/removeRow）。新しいストアは作らない。
 //   reviews / review_domains / learning_logs … REBUILD の表そのまま
 //   self_analysis / growth_issues … この画面で新しく作る表（同じ形式で保存）
-//   meeting_notes … 事業管理の面談記録（ここでは読み取り表示のみ）
-//   habits / habit_logs … 時間管理で記録（ここでは読み取り表示のみ。二重入力しない）
+//   面談の気づきは事業管理「面談」、習慣の一覧は時間管理「タスク・習慣」に一本化（v0.21.0。ここでは概要の達成率だけ表示）
+//   habits / habit_logs … 時間管理で記録（概要の達成率に使うだけ。二重入力しない）
 import { rows, saveRow, removeRow } from '../rebuild.js';
-import { h, esc, today, jpDate, jpDateFull, addDays, weekStart, parseDate, fmtDate, modal, toast, confirmDialog } from '../util.js';
+import { h, esc, today, jpDate, jpDateFull, addDays, weekStart, parseDate, fmtDate, modal, toast, confirmDialog, groupTabs } from '../util.js';
 import { barChart, lineChart } from '../charts.js';
 
-const TABS = [['summary', '概要'], ['review', '振り返り'], ['learn', '学び・読書'], ['books', '本棚'], ['audible', 'Audible'], ['meeting', '面談の気づき'], ['self', '自己分析'], ['issue', '課題と改善'], ['habit', '習慣']];
+const GROUPS = [['summary', '概要'], ['review', '振り返り'],
+  ['learn', '学び・読書', [['learn', '学びの記録'], ['books', '本棚'], ['audible', 'Audible']]],
+  ['issue', '課題・自己分析', [['issue', '課題と改善'], ['self', '自己分析']]]];
+const TABS = GROUPS.flatMap(([id, , subs]) => (subs ? subs.map(([k]) => k) : [id]));
+// 他の画面と同じ内容だったタブは統合先を開く（面談の気づき＝事業管理の面談、習慣＝時間管理）
+const MOVED = { meeting: '#biz?tab=meet', habit: '#schedule?tab=tasks' };
 
 // REBUILD の初期の分野（domains 表を取り込んでいればそちらを使う）
 const DEFAULT_DOMAINS = [
@@ -43,11 +48,6 @@ export function ensureStyle() {
   .mind-score-row .seg { flex: 1; display: grid; grid-template-columns: repeat(6, 1fr); }
   .mind-score-row .seg button { padding: 7px 0; }
   .field textarea { min-height: 76px; resize: vertical; line-height: 1.5; }
-  .mind-habit .wk { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; margin-top: 8px; }
-  .mind-habit .wk i { display: block; height: 26px; border-radius: 7px; background: #0B1220; border: 1px solid var(--border); font-style: normal; font-size: 11px; text-align: center; line-height: 24px; color: var(--muted); }
-  .mind-habit .wk i.done { background: rgba(120,189,232,.22); border-color: rgba(120,189,232,.6); color: var(--green); }
-  .mind-habit .wk i.skip { background: rgba(166,179,197,.12); }
-  .mind-habit .wk i.off { opacity: .35; }
   `;
   document.head.appendChild(s);
 }
@@ -59,8 +59,8 @@ async function domains() {
 }
 const byDateDesc = (k) => (a, b) => String(b[k] || '').localeCompare(String(a[k] || '')) || String(b.created_at || '').localeCompare(String(a.created_at || ''));
 export async function loadAll() {
-  const [doms, reviews, rds, learns, meets, selfs, issues, habits, hlogs] = await Promise.all([
-    domains(), rows('reviews'), rows('review_domains'), rows('learning_logs'), rows('meeting_notes'), rows('self_analysis'), rows('growth_issues'), rows('habits'), rows('habit_logs'),
+  const [doms, reviews, rds, learns, selfs, issues, habits, hlogs] = await Promise.all([
+    domains(), rows('reviews'), rows('review_domains'), rows('learning_logs'), rows('self_analysis'), rows('growth_issues'), rows('habits'), rows('habit_logs'),
   ]);
   const scores = {};
   for (const r of rds) (scores[r.review_id] = scores[r.review_id] || []).push(r);
@@ -68,7 +68,6 @@ export async function loadAll() {
     doms, scores,
     reviews: reviews.sort(byDateDesc('period_start')),
     learns: learns.sort(byDateDesc('date')),
-    meets: meets.sort(byDateDesc('date')),
     selfs: selfs.sort(byDateDesc('date')),
     issues: issues.sort(byDateDesc('found_on')),
     habits: habits.filter((x) => !x.archived_at).sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0)),
@@ -84,12 +83,11 @@ const txt = (s) => `<div class="mind-txt">${esc(s)}</div>`;
 
 // ── 画面 ──
 export async function renderMind(c, params = {}) {
+  if (MOVED[params.tab]) { location.replace(MOVED[params.tab]); return; }
   ensureStyle();
-  const tab = TABS.some(([id]) => id === params.tab) ? params.tab : 'summary';
+  const tab = TABS.includes(params.tab) ? params.tab : 'summary';
   c.appendChild(h(`<div class="page-head"><div><h1>思考・自己成長</h1><p>振り返り・学び・自己分析を記録して、考える力を育てる</p></div></div>`));
-  const seg = h(`<div class="seg tabs">${TABS.map(([id, l]) => `<button data-t="${id}" class="${id === tab ? 'active' : ''}">${l}</button>`).join('')}</div>`);
-  seg.querySelectorAll('button').forEach((b) => { b.onclick = () => { location.hash = `#mind?tab=${b.dataset.t}`; }; });
-  c.appendChild(seg);
+  c.appendChild(groupTabs(GROUPS, tab, '#mind'));
   const body = h('<div></div>');
   c.appendChild(body);
   await drawTab(body, tab, params);
@@ -100,7 +98,7 @@ async function drawTab(body, tab, params = {}) {
   if (tab === 'audible') return (await import('./audible.js')).renderAudibleTab(body, re);
   if (tab === 'books') return (await import('./books.js')).renderBooks(body, params);
   const d = await loadAll();
-  ({ summary: summaryTab, review: reviewTab, learn: learnTab, meeting: meetingTab, self: selfTab, issue: issueTab, habit: habitTab })[tab](body, d, re, params);
+  ({ summary: summaryTab, review: reviewTab, learn: learnTab, self: selfTab, issue: issueTab })[tab](body, d, re, params);
 }
 
 // 概要
@@ -323,21 +321,6 @@ async function learnForm(d, existing = null, defKind = 'book') {
   });
 }
 
-// 面談の気づき（事業管理の面談記録を読み取り表示）
-function meetingTab(c, d) {
-  const list = d.meets;
-  const card = h(`<div class="card"><h2><span>面談から得た気づき</span><span class="small muted">${list.length}件</span></h2>
-    <p class="small muted" style="margin-top:0">面談の内容と気づきは「事業管理」の面談記録で入力します。ここでは気づきと次の行動を振り返り用に表示します。</p><div class="items"></div>
-    <div class="row" style="margin-top:10px"><a class="btn btn-sm" href="#biz">事業管理を開く</a></div></div>`);
-  const items = card.querySelector('.items');
-  if (!list.length) items.appendChild(h('<div class="empty">まだ面談記録がありません</div>'));
-  list.forEach((x) => items.appendChild(h(`<div class="mind-item"><div class="hd"><div class="grow"><div class="t">${esc(x.title || x.partner || '面談')}</div>
-    <div class="s">${jpDate(x.date)}${x.partner ? '・' + esc(x.partner) : ''}</div></div></div>
-    ${x.insights ? `<div class="mind-sec"><b>気づき</b>${txt(x.insights)}</div>` : '<div class="small muted" style="margin-top:6px">気づきは未記入</div>'}
-    ${x.next_action ? `<div class="mind-sec"><b>次の行動</b>${txt(x.next_action)}</div>` : ''}</div>`)));
-  c.appendChild(card);
-}
-
 // 自己分析
 function selfTab(c, d, re) {
   const head = h(`<div class="row" style="margin-bottom:14px"><button class="btn btn-primary">＋ 自己分析を書く</button></div>`);
@@ -464,27 +447,4 @@ function habitWeek(d, from, to) {
     if (d.hlogs.some((l) => l.habit_id === hb.id && l.date === x && l.status === 'done')) done++;
   }
   return { sched, done };
-}
-function habitTab(c, d) {
-  const t = today();
-  c.appendChild(h(`<div class="card" style="margin-bottom:14px"><p class="small muted" style="margin:0">習慣の登録と毎日のチェックは「時間管理」で行います。ここでは自己成長の振り返りとして、続いているか・崩れていないかを確認します。</p>
-    <div class="row" style="margin-top:10px"><a class="btn btn-sm" href="#schedule">時間管理を開く</a></div></div>`));
-  if (!d.habits.length) { c.appendChild(h('<div class="card"><div class="empty">まだ習慣がありません</div></div>')); return; }
-  const g = h('<div class="grid g2"></div>');
-  const days = Array.from({ length: 7 }, (_, i) => addDays(t, i - 6));
-  for (const hb of d.habits) {
-    const logs = new Map(d.hlogs.filter((l) => l.habit_id === hb.id).map((l) => [l.date, l.status]));
-    // 直近28日の達成率（予定日のみ）
-    let s28 = 0, d28 = 0;
-    for (let i = 0; i < 28; i++) { const x = addDays(t, -i); if (scheduledOn(hb, x)) { s28++; if (logs.get(x) === 'done') d28++; } }
-    // 連続（予定日に done が続いている数。今日が未チェックなら昨日から数える）
-    let streak = 0; let x = t; if (scheduledOn(hb, x) && logs.get(x) !== 'done') x = addDays(x, -1);
-    for (let i = 0; i < 400; i++, x = addDays(x, -1)) { if (!scheduledOn(hb, x)) continue; if (logs.get(x) === 'done') streak++; else break; }
-    const card = h(`<div class="card mind-habit"><h2><span style="color:var(--text)">${esc(hb.name)}</span><span class="small muted">${domDot(d.doms, hb.domain_code)}</span></h2>
-      <div class="kv"><span>直近4週の達成率</span><span>${s28 ? Math.round((d28 / s28) * 100) + '%' : '—'}<small class="muted">（${d28}/${s28}）</small></span></div>
-      <div class="kv"><span>連続</span><span>${streak}回</span></div>
-      <div class="wk">${days.map((dd) => { const st = logs.get(dd); const on = scheduledOn(hb, dd); return `<i class="${st === 'done' ? 'done' : st === 'skip' ? 'skip' : ''}${on ? '' : ' off'}">${'日月火水木金土'[parseDate(dd).getDay()]}</i>`; }).join('')}</div></div>`);
-    g.appendChild(card);
-  }
-  c.appendChild(g);
 }

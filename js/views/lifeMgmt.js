@@ -1,7 +1,8 @@
-// 自己投資 — 生活管理（#daily）：毎日のタスク・習慣・日報・目標・振り返りを1か所で見る・記録する
+// 自己投資 — 生活管理（#daily）：1日の達成状況・日報と振り返り・目標のチェック・達成の記録。
+// タスクと習慣の一覧・チェックは時間管理「今日」に一本化し、ここでは件数だけを出す（v0.21.0）
 // 新しい保存場所は作らない。時間管理（tasks / habits / habit_logs）、思考・自己成長（reviews）、
 // 人生設計（goals / goal_checkins）と同じ記録をそのまま読み書きする（二重管理・二重計上をしない）。
-import { load as loadTime, habitScheduled, habitCheck, taskRow, taskForm } from './time.js';
+import { load as loadTime, habitScheduled } from './time.js';
 import { loadAll as loadMind, reviewForm, ensureStyle as mindStyle } from './mind.js';
 import { loadLife, goalProgress, recurDone, recurNow, saveRecurCheck, RECUR_LABEL, horizonOf, periodLabel as goalPeriod } from '../lifeDesign.js';
 import { h, esc, today, addDays, jpDate, weekStart, parseDate } from '../util.js';
@@ -20,6 +21,7 @@ function style() {
   .lm-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
   @container main (max-width: 560px) { .lm-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   .lm-stat { background: var(--card-sub); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; min-width: 0; }
+  a.lm-stat { color: inherit; text-decoration: none; }
   .lm-stat span { display: block; font-size: 12px; color: var(--muted); white-space: nowrap; }
   .lm-stat b { font-size: 22px; font-variant-numeric: tabular-nums; }
   .lm-stat small { font-size: 12px; color: var(--muted); margin-left: 2px; }
@@ -71,12 +73,12 @@ export async function renderLifeMgmt(c) {
   const mItems = bizItems.filter(isMercari);
   const md = mp && mItems.length ? mercariDay(mItems, t0, mp) : null;
   const st = dayStatus(t0, t, m, L);
-  c.appendChild(h(`<div class="page-head"><div><h1>生活管理</h1><p>毎日のタスク・習慣・日報・目標・振り返りを、ここだけで確認・記録できます</p></div></div>`));
+  c.appendChild(h(`<div class="page-head"><div><h1>生活管理</h1><p>1日の達成状況と、日報・振り返り・目標のチェック</p></div></div>`));
 
   // 今日の達成状況
-  const stat = (label, x, unit = '') => `<div class="lm-stat ${x && x.done >= x.total ? 'ok' : ''}"><span>${label}</span>${x ? `<b>${x.done}</b><small>/ ${x.total}${unit}</small>` : '<b class="muted" style="font-size:16px">対象なし</b>'}</div>`;
+  const stat = (label, x, unit = '', href = '') => `<${href ? `a href="${href}"` : 'div'} class="lm-stat ${x && x.done >= x.total ? 'ok' : ''}"><span>${label}${href ? ' ›' : ''}</span>${x ? `<b>${x.done}</b><small>/ ${x.total}${unit}</small>` : '<b class="muted" style="font-size:16px">対象なし</b>'}</${href ? 'a' : 'div'}>`;
   const top = h(`<div class="card full"><h2><span>今日の達成状況</span><span class="small muted">${jpDate(t0)}</span></h2>
-    <div class="lm-stats">${stat('今日が期限のタスク', st.tasks)}${stat('今日の習慣', st.habits)}${stat('毎日の目標', st.goals, '項目')}
+    <div class="lm-stats">${stat('今日期限のタスク', st.tasks, '', '#schedule?tab=today')}${stat('今日の習慣', st.habits, '', '#schedule?tab=today')}${stat('毎日の目標', st.goals, '項目')}
     <div class="lm-stat ${st.report ? 'ok' : ''}"><span>日報</span><b style="font-size:16px">${st.report ? '記入済み' : '未記入'}</b></div></div>
     <div class="kv" style="margin-top:10px"><span>今日の学習時間</span><span>${learnMin(m, t0) ? `${hmin(learnMin(m, t0))}${m.learns.some((x) => x.date === t0 && x.time_basis === 'elapsed') ? ' <span class="badge badge-est">推定を含む</span>' : ''}` : '<span class="muted">記録なし</span>'} <a class="small" href="#mind?tab=audible" style="margin-left:6px">Audible ›</a></span></div>
     ${md ? `<div class="kv"><span>今日のメルカリ</span><span>出品 ${md.listed}点・売れた ${md.sold}点${md.sold ? `・売上 ¥${md.sales.toLocaleString('ja-JP')}・利益 ¥${md.profit.toLocaleString('ja-JP')}${md.missing ? '（原価未入力を除く）' : ''}` : ''} <a class="small" href="#biz?tab=mercari" style="margin-left:6px">メルカリ ›</a></span></div>` : ''}
@@ -85,36 +87,15 @@ export async function renderLifeMgmt(c) {
   const g = h('<div class="grid g2"></div>');
   g.appendChild(top);
 
-  // 今日やること（時間管理のタスク）
-  const due = t.tasks.filter((x) => x.status !== 'done' && x.due_date && x.due_date <= t0).sort((a, b) => a.due_date.localeCompare(b.due_date) || a.priority - b.priority);
-  const high = t.tasks.filter((x) => x.status !== 'done' && !x.due_date && x.priority === 1);
-  const doneToday = t.tasks.filter((x) => x.status === 'done' && x.done_on === t0);
-  const tk = h(`<div class="card"><h2><span>今日やること</span><span><button class="btn btn-sm" data-a="tk">＋ タスク</button></span></h2><div class="list"></div>
-    <a class="small" href="#schedule?tab=tasks">すべてのタスクを見る ›</a></div>`);
-  const tl = tk.querySelector('.list');
-  [...due, ...high, ...doneToday].forEach((x) => tl.appendChild(taskRow(x, t0)));
-  if (!tl.children.length) tl.innerHTML = '<p class="muted small">期限が今日まで、または優先度「高」のタスクはありません。</p>';
-  tk.querySelector('[data-a=tk]').onclick = () => taskForm(null);
-  g.appendChild(tk);
-
-  // 今日の習慣
-  const sched = t.habits.filter((hb) => habitScheduled(hb, t0));
-  const hb = h(`<div class="card"><h2><span>今日の習慣</span><span class="small muted">タップで完了／取り消し</span></h2><div class="list"></div>
-    <a class="small" href="#schedule?tab=habits">習慣の追加・直近7日 ›</a></div>`);
-  sched.forEach((x) => hb.querySelector('.list').appendChild(habitCheck(x, t0, t.logs)));
-  if (!sched.length) hb.querySelector('.list').innerHTML = '<p class="muted small">今日予定の習慣はありません。</p>';
-  g.appendChild(hb);
-
-  // 日報（思考・自己成長の「日」の振り返りと同じ記録）
-  const rep = st.report;
-  const rc = h(`<div class="card lm-rev"><h2><span>今日の日報</span><button class="btn btn-sm ${rep ? '' : 'btn-primary'}" data-a="rep">${rep ? '編集' : '日報を書く'}</button></h2>
-    ${rep ? REVIEW_FIELDS.filter(([k]) => rep[k]).map(([k, l]) => `<div class="kv"><span>${l}</span><span>${esc(String(rep[k]).length > 120 ? String(rep[k]).slice(0, 120) + '…' : rep[k])}</span></div>`).join('') || '<p class="muted small">自己評価だけ記録されています。</p>'
-    : '<p class="muted small" style="margin:0">まだ書いていません。やったこと・成果・課題・改善・次の目標を残しましょう。</p>'}
-    <a class="small" href="#mind?tab=review&p=day">過去の日報 ›</a></div>`);
-  rc.querySelector('[data-a=rep]').onclick = async () => { if (await reviewForm(m, rep, 'day')) rerender(); };
+  // 日報と週・月の振り返り（思考・自己成長の「振り返り」と同じ記録）
+  const rep = st.report, wk = weekStart(t0), mo = `${t0.slice(0, 7)}-01`;
+  const find = (type, start) => m.reviews.find((r) => r.period_type === type && r.period_start === start) || null;
+  const rc = h(`<div class="card lm-rev"><h2><span>日報・振り返り</span><a class="small" href="#mind?tab=review">過去の記録 ›</a></h2>
+    ${[['day', '今日の日報', rep], ['week', `今週（${jpDate(wk)}〜）`, find('week', wk)], ['month', `今月（${Number(t0.slice(5, 7))}月）`, find('month', mo)]]
+    .map(([k, l, r]) => `<div class="kv" style="align-items:center"><span>${l}</span><span><button class="btn btn-sm ${r || k !== 'day' ? '' : 'btn-primary'}" data-r="${k}">${r ? '記入済み・編集' : '書く'}</button></span></div>${k === 'day' && r ? REVIEW_FIELDS.filter(([f]) => r[f]).map(([f, fl]) => `<div class="kv"><span>${fl}</span><span>${esc(String(r[f]).length > 120 ? String(r[f]).slice(0, 120) + '…' : r[f])}</span></div>`).join('') : ''}`).join('')}</div>`);
+  const revs = { day: rep, week: find('week', wk), month: find('month', mo) };
+  rc.querySelectorAll('[data-r]').forEach((b) => { b.onclick = async () => { if (await reviewForm(m, revs[b.dataset.r], b.dataset.r)) rerender(); }; });
   g.appendChild(rc);
-  { const slot = h('<div class="cal-slot"></div>'); g.appendChild(slot);
-    import('./calSync.js').then(async (m) => { const card = await m.calRefCard({ cats: null, kind: 'day', title: '今日の活動履歴（カレンダー）' }); if (card) slot.appendChild(card); else slot.remove(); }).catch(() => slot.remove()); }
 
   // 目標（人生設計の毎日・毎週・毎月の目標＝チェック項目、と進行中の短期目標）
   const recur = L.goals.filter((x) => x.recur && x.status === 'active' && Array.isArray(x.checklist) && x.checklist.length)
@@ -141,18 +122,6 @@ export async function renderLifeMgmt(c) {
   }
   if (!recur.length && !short.length) gl.innerHTML = '<p class="muted small">進行中の毎日・毎週・毎月の目標と短期目標はありません。人生設計の「目標」で追加できます。</p>';
   g.appendChild(gc);
-
-  // 週間・月間の振り返り
-  const wk = weekStart(t0), mo = `${t0.slice(0, 7)}-01`;
-  const wr = m.reviews.find((r) => r.period_type === 'week' && r.period_start === wk) || null;
-  const mr = m.reviews.find((r) => r.period_type === 'month' && r.period_start === mo) || null;
-  const rv = h(`<div class="card"><h2><span>週・月の振り返り</span><a class="small" href="#mind?tab=review">一覧 ›</a></h2>
-    <div class="kv"><span>今週（${jpDate(wk)}〜）</span><span><button class="btn btn-sm ${wr ? '' : 'btn-primary'}" data-a="w">${wr ? '記入済み・編集' : '書く'}</button></span></div>
-    <div class="kv"><span>今月（${Number(t0.slice(5, 7))}月）</span><span><button class="btn btn-sm ${mr ? '' : 'btn-primary'}" data-a="m">${mr ? '記入済み・編集' : '書く'}</button></span></div>
-    <p class="small muted" style="margin:8px 0 0">思考・自己成長の振り返りと同じ記録です。同じ週・月は1件だけ保存されます。</p></div>`);
-  rv.querySelector('[data-a=w]').onclick = async () => { if (await reviewForm(m, wr, 'week')) rerender(); };
-  rv.querySelector('[data-a=m]').onclick = async () => { if (await reviewForm(m, mr, 'month')) rerender(); };
-  g.appendChild(rv);
 
   // 達成・未達成の記録（直近14日）
   const days = Array.from({ length: 14 }, (_, i) => addDays(t0, -i));
