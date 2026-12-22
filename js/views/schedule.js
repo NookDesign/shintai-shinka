@@ -166,10 +166,12 @@ export async function todayPlanCard(onChange, { menuEl = null, home = false } = 
     };
     return { m: dayMin(b.t) ?? 9999, o: 1, el };
   });
-  // ホームは予定を先頭にまとめて出し、時間管理では1日の流れの中に時刻順で入れる
-  const planRows = plans.map((p) => ({ m: p.sort, o: 0, el: planRow(p, onChange) }));
-  const byTime = (a, b) => a.m - b.m || a.o - b.o;
-  const rows = home ? [...planRows.filter((_, i) => !plans[i].done), ...planRows.filter((_, i) => plans[i].done), ...(plans.length ? [{ el: h('<div class="hs-day">1日の流れ</div>') }] : []), ...flow.sort(byTime)] : [...planRows, ...flow].sort(byTime);
+  // 1日の流れの中に予定を時刻順で入れる。時刻が決まっていない予定は「今日中」のまま、その日の終わり（期限 23:59 の位置）に置く（時刻は作らない）
+  // ホームでは、見落とさないように予定だけを先頭にもまとめて出す
+  const flowPlans = plans.map((p) => ({ m: p.t ? p.sort : 23 * 60 + 59, o: 0, el: planRow(p, onChange) }));
+  const dayFlow = [...flowPlans, ...flow].sort((a, b) => a.m - b.m || a.o - b.o);
+  const heads = home ? [...plans.filter((p) => !p.done), ...plans.filter((p) => p.done)].map((p) => ({ el: planRow(p, onChange) })) : [];
+  const rows = [...heads, ...(heads.length ? [{ el: h('<div class="hs-day">1日の流れ</div>') }] : []), ...dayFlow];
   const card = h(`<div class="card full home-sched"><h2><span>今日の予定｜${home ? DOW_JP[s.dow] : jpDate(t)}</span>${plans.length ? `<span class="hs-count">${plans.length}件</span>` : ''}${home ? '<a href="#schedule?tab=plan" class="small">週間 ›</a>' : ''}</h2>
     ${plans.length ? '' : '<p class="small muted" style="margin:0 0 4px">面談・カレンダーの予定は入っていません。</p>'}
     <div class="hs-list"></div>
