@@ -996,6 +996,8 @@ input[type="checkbox"], input[type="radio"], input[type="range"] { accent-color:
 .hs-l small { display: block; color: var(--muted); font-size: 12px; margin-top: 1px; }
 .hs-go { color: var(--dim); }
 .hs-row.k-gym .hs-l { color: var(--accent); font-weight: 600; }
+.hs-row.hs-plain:not(.done) .hs-l { color: var(--c); font-weight: 600; }
+.hs-row.hs-plain:not(.done) .hs-l small { font-weight: 500; }
 .hs-row.done .hs-ic { color: var(--ok); font-weight: 800; }
 .hs-row.done .hs-l small { color: var(--ok); }
 .hs-menu:empty { display: none; }

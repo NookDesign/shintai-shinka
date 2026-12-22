@@ -115,11 +115,13 @@ const planSub = (p) => [
   p.cat === 'none' ? '' : catOf(p.cat)[1], p.src === 'taska' || p.taska ? 'Taska' : '', p.limit === '23:59' ? '期限 23:59' : '',
   p.state === 'done' ? '完了' : p.state === 'past' ? '時刻を過ぎています' : '',
 ].filter(Boolean).map(esc).join('・') || '予定';
-export function planRow(p, onChange, { dayLabel = false } = {}) {
-  const time = dayLabel && !p.t && p.src === 'taska' && p.ref.kind === 'reminder' ? 'その日中' : planTime(p);
-  const el = h(`<button type="button" class="hs-row hs-plan ${p.state}" style="--c:${p.color}">
+// plain：枠なしの控えめな行（ホームの「1日の流れ」用。先頭に目立つ枠があるため）。時刻が無く期限 23:59 がある時は、左に「23:59 まで」と出す
+export function planRow(p, onChange, { dayLabel = false, plain = false } = {}) {
+  const limit = plain && !p.t && p.limit === '23:59';
+  const time = limit ? '23:59<small>まで</small>' : dayLabel && !p.t && p.src === 'taska' && p.ref.kind === 'reminder' ? 'その日中' : planTime(p);
+  const el = h(`<button type="button" class="hs-row ${plain ? 'hs-plain' : 'hs-plan'} ${p.state}" style="--c:${p.color}">
     <span class="hs-t">${time}</span><span class="hs-ic">${p.state === 'done' ? '✓' : p.meet ? KIND_IC.meet : '●'}</span>
-    <span class="hs-l">${esc(p.title)}<small>${planSub(p)}</small></span><span class="hs-go">›</span></button>`);
+    <span class="hs-l">${esc(p.title)}<small>${planSub(limit ? { ...p, limit: null } : p)}</small></span><span class="hs-go">›</span></button>`);
   el.onclick = (e) => { e.stopPropagation(); openPlan(p, onChange); };
   return el;
 }
@@ -168,7 +170,7 @@ export async function todayPlanCard(onChange, { menuEl = null, home = false } = 
   });
   // 1日の流れの中に予定を時刻順で入れる。時刻が決まっていない予定は「今日中」のまま、その日の終わり（期限 23:59 の位置）に置く（時刻は作らない）
   // ホームでは、見落とさないように予定だけを先頭にもまとめて出す
-  const flowPlans = plans.map((p) => ({ m: p.t ? p.sort : 23 * 60 + 59, o: 0, el: planRow(p, onChange) }));
+  const flowPlans = plans.map((p) => ({ m: p.t ? p.sort : 23 * 60 + 59, o: 0, el: planRow(p, onChange, { plain: home }) }));
   const dayFlow = [...flowPlans, ...flow].sort((a, b) => a.m - b.m || a.o - b.o);
   const heads = home ? [...plans.filter((p) => !p.done), ...plans.filter((p) => p.done)].map((p) => ({ el: planRow(p, onChange) })) : [];
   const rows = [...heads, ...(heads.length ? [{ el: h('<div class="hs-day">1日の流れ</div>') }] : []), ...dayFlow];
