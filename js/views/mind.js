@@ -2,7 +2,7 @@
 // 保存先：REBUILD と同じ表名・列の形で rebuild ストア（js/rebuild.js saveRow/removeRow）。新しいストアは作らない。
 //   reviews / review_domains / learning_logs … REBUILD の表そのまま
 //   self_analysis / growth_issues … この画面で新しく作る表（同じ形式で保存）
-//   面談の気づきは事業管理「面談」、習慣の一覧は時間管理「タスク・習慣」に一本化（v0.21.0。ここでは概要の達成率だけ表示）
+//   面談の気づきは事業管理「面談」、習慣の一覧は時間管理「習慣」に一本化（v0.21.0。ここでは概要の達成率だけ表示）
 //   habits / habit_logs … 時間管理で記録（概要の達成率に使うだけ。二重入力しない）
 import { rows, saveRow, removeRow } from '../rebuild.js';
 import { h, esc, today, jpDate, jpDateFull, addDays, weekStart, parseDate, fmtDate, modal, toast, confirmDialog, groupTabs } from '../util.js';
@@ -13,7 +13,7 @@ const GROUPS = [['summary', '概要'], ['review', '振り返り'],
   ['issue', '課題・自己分析', [['issue', '課題と改善'], ['self', '自己分析']]]];
 const TABS = GROUPS.flatMap(([id, , subs]) => (subs ? subs.map(([k]) => k) : [id]));
 // 他の画面と同じ内容だったタブは統合先を開く（面談の気づき＝事業管理の面談、習慣＝時間管理）
-const MOVED = { meeting: '#biz?tab=meet', habit: '#schedule?tab=tasks' };
+const MOVED = { meeting: '#biz?tab=meet', habit: '#schedule?tab=habits' };
 
 // REBUILD の初期の分野（domains 表を取り込んでいればそちらを使う）
 const DEFAULT_DOMAINS = [

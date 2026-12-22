@@ -1,12 +1,12 @@
-// 自己投資 — 時間管理（今日・予定・タスク/習慣・記録の4つ）
+// 自己投資 — 時間管理（今日・予定とタスク・習慣・記録の4つ）
 // 今日の流れ・予定の一覧・週間は schedule.js、カレンダー（Taska）の記録は calSync.js の部品を表示する。
 // タスク・予定・習慣は REBUILD と同じ表（tasks / events / habits / habit_logs）に保存する（二重管理しない）。
 import { rows, saveRow, removeRow } from '../rebuild.js';
 import { h, esc, today, addDays, jpDate, toast, modal, confirmDialog, parseDate } from '../util.js';
 
-const TABS = [['today', '今日'], ['plan', '予定'], ['tasks', 'タスク・習慣'], ['log', '記録']];
+const TABS = [['today', '今日'], ['plan', '予定・タスク'], ['habits', '習慣'], ['log', '記録']];
 // 以前のタブ名のリンクも開けるようにする
-const OLD_TABS = { life: 'today', events: 'plan', habits: 'tasks' };
+const OLD_TABS = { life: 'today', events: 'plan', tasks: 'plan' };
 const PRIORITY = { 1: '高', 2: '中', 3: '低' };
 const REPEAT_LABEL = { daily: '毎日', weekdays: '平日', weekly: '毎週', biweekly: '隔週', monthly: '毎月', days: 'N日ごと', weeks: 'N週ごと' };
 const DOW = ['月', '火', '水', '木', '金', '土', '日'];
@@ -75,7 +75,7 @@ export async function renderTime(c, params = {}) {
   try { const [{ loadEvents }, cs] = await Promise.all([import('../calendarSync.js'), import('./calSync.js')]); d.cal = (await loadEvents()).list; d.taskaRow = cs.taskaRow; } catch (_) { d.cal = []; }
   body.classList.add('sched-stack');
   if (tab === 'today') await todayTab(body, d);
-  else { tasksTab(body, d, params); habitsTab(body, d); }
+  else habitsTab(body, d);
 }
 
 // ---------- 今日（予定と1日の流れ → やること → 習慣） ----------
@@ -98,7 +98,7 @@ async function todayTab(body, d) {
   const sched = d.habits.filter((hb) => habitScheduled(hb, t));
   const hbCard = h(`<div class="card"><h2><span>今日の習慣</span><span class="small muted">${sched.filter((hb) => d.logs.some((l) => l.habit_id === hb.id && l.date === t && l.status === 'done')).length}/${sched.length}</span></h2><div class="list"></div></div>`);
   sched.forEach((hb) => hbCard.querySelector('.list').appendChild(habitCheck(hb, t, d.logs)));
-  if (!sched.length) hbCard.querySelector('.list').innerHTML = '<p class="muted small">今日予定の習慣はありません。「タスク・習慣」で追加できます。</p>';
+  if (!sched.length) hbCard.querySelector('.list').innerHTML = '<p class="muted small">今日予定の習慣はありません。「習慣」で追加できます。</p>';
   body.appendChild(hbCard);
 }
 
@@ -119,7 +119,7 @@ export function taskRow(x, t = today()) {
   const late = x.due_date && x.due_date < t && x.status !== 'done';
   const rep = parseRepeat(x.repeat);
   const el = h(`<div class="kv" style="align-items:center"><span style="display:flex;gap:10px;align-items:flex-start"><button class="btn btn-sm btn-ghost" data-a="done" aria-label="完了">${x.status === 'done' ? '✅' : '⬜️'}</button>
-    <span data-a="edit" style="cursor:pointer">${esc(x.title)}<br><span class="small ${late ? 'red' : 'muted'}">${x.due_date ? `${late ? '期限切れ ' : ''}${jpDate(x.due_date)}${x.due_time ? ' ' + timeLabel(x.due_time) : ''}` : '期限なし'}${rep ? `・${REPEAT_LABEL[rep.freq] || '繰り返し'}` : ''}${x.status === 'done' && x.done_on ? `・完了 ${jpDate(x.done_on)}` : ''}</span></span></span>
+    <span data-a="edit" style="cursor:pointer;text-align:left">${esc(x.title)}<br><span class="small ${late ? 'red' : 'muted'}">${x.due_date ? `${late ? '期限切れ ' : ''}${jpDate(x.due_date)}${x.due_time ? ' ' + timeLabel(x.due_time) : ''}` : '期限なし'}${rep ? `・${REPEAT_LABEL[rep.freq] || '繰り返し'}` : ''}${x.status === 'done' && x.done_on ? `・完了 ${jpDate(x.done_on)}` : ''}</span></span></span>
     <span class="small">${PRIORITY[x.priority] ? `優先度 ${PRIORITY[x.priority]}` : ''}</span></div>`);
   el.querySelector('[data-a=done]').onclick = () => toggleTask(x);
   el.querySelector('[data-a=edit]').onclick = () => taskForm(x);
@@ -144,33 +144,6 @@ async function toggleTask(x) {
     }
   }
   toast('完了にしました'); rerender();
-}
-
-function tasksTab(body, d, params) {
-  const show = params.show || 'todo';
-  const card = h(`<div class="card"><h2><span>タスク</span><button class="btn btn-sm btn-primary" data-a="new">＋ タスクを追加</button></h2>
-    <div class="seg" style="margin-bottom:10px"><button data-s="todo" class="${show === 'todo' ? 'active' : ''}">未完了</button><button data-s="done" class="${show === 'done' ? 'active' : ''}">完了済み</button></div><div class="list"></div></div>`);
-  card.querySelectorAll('[data-s]').forEach((b) => { b.onclick = () => { location.hash = `#schedule?tab=tasks&show=${b.dataset.s}`; }; });
-  card.querySelector('[data-a=new]').onclick = () => taskForm(null);
-  const list = card.querySelector('.list');
-  // アプリのタスクと Taska のタスク（リマインダー）を1つの一覧に。未完了＝今日以降・期限なし・期限切れ、完了済み＝新しい順
-  const isDone = show === 'done', t = today();
-  const items = [
-    ...d.tasks.filter((x) => (x.status === 'done') === isDone).map((x) => ({ d: (isDone ? x.done_on : x.due_date) || '', p: x.priority, el: () => taskRow(x) })),
-    ...d.cal.filter((x) => x.kind === 'reminder' && (x.status === 'done') === isDone).map((x) => ({ d: x.date, p: 2, el: () => d.taskaRow(x, { showDate: true }) })),
-  ];
-  const asc = (a, b) => a.d.localeCompare(b.d) || a.p - b.p, desc = (a, b) => b.d.localeCompare(a.d);
-  const groups = isDone ? [['', items.sort(desc)]] : [
-    ['今日以降', items.filter((x) => x.d >= t).sort(asc)], ['期限なし', items.filter((x) => !x.d).sort(asc)], ['期限切れ', items.filter((x) => x.d && x.d < t).sort(desc)]];
-  for (const [label, xs] of groups) {
-    if (!xs.length) continue;
-    if (label) list.appendChild(h(`<div class="hs-day">${label}　${xs.length}件</div>`));
-    xs.slice(0, 200).forEach((x) => list.appendChild(x.el()));
-    if (xs.length > 200) list.appendChild(h('<p class="small muted">200件までを表示しています。</p>'));
-  }
-  if (!items.length) list.innerHTML = `<p class="muted small">${isDone ? '完了したタスクはありません。' : '未完了のタスクはありません。'}</p>`;
-  if (d.cal.some((x) => x.kind === 'reminder')) card.appendChild(h('<p class="small muted" style="margin:8px 0 0">「Taska」と付いた項目の完了・編集はTaskaで行うと、次の同期で反映されます。</p>'));
-  body.appendChild(card);
 }
 
 function repeatFields(rep) {
