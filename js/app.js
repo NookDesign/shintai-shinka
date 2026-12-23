@@ -3,8 +3,9 @@ import { openDB, requestPersist } from './db.js';
 import { initDefaults, seedPhotos, migrateShoulderWidth } from './data.js';
 import { getPlan } from './plan.js';
 import { h, esc } from './util.js';
+import { initAutoUpdate } from './autoUpdate.js';
 
-export const APP_VERSION = '0.24.1';
+export const APP_VERSION = '0.25.0';
 
 // 左メニュー（ホーム・身体管理・事業管理・生活管理・人生設計・思考・自己成長・お金・資産管理・時間管理・設定）。
 // 身体管理（group: 'body'）の画面は、身体管理を開いている間だけ左メニューに小項目として表示する。
@@ -124,32 +125,6 @@ function scheduleAchievementCheck() {
 }
 window.addEventListener('db-change', (e) => { if (['weights', 'sessions', 'meals', 'recovery'].includes(e.detail?.store)) scheduleAchievementCheck(); });
 
-// 新しいバージョンの検知（キャッシュを通さず version.json を確認）
-async function checkUpdate() {
-  try {
-    const r = await fetch(`./version.json?t=${Date.now()}`, { cache: 'no-store' });
-    if (!r.ok) return;
-    const { version } = await r.json();
-    if (version && version !== APP_VERSION && !document.querySelector('.update-bar:not(.remote-bar)')) {
-      const bar = h(`<div class="update-bar">新しいバージョン（v${esc(version)}）があります<button class="btn btn-sm btn-primary">今すぐ更新</button></div>`);
-      bar.querySelector('button').onclick = forceUpdate;
-      document.body.appendChild(bar);
-    }
-  } catch (_) {}
-}
-// キャッシュを消して最新版を読み込み直す（記録データは消えない）
-export async function forceUpdate() {
-  try {
-    if ('serviceWorker' in navigator) for (const reg of await navigator.serviceWorker.getRegistrations()) await reg.update().catch(() => {});
-    const urls = new Set(['./index.html', './sw.js', './js/app.js', './css/app.css']);
-    if (window.caches) for (const k of await caches.keys()) { const c = await caches.open(k); (await c.keys()).forEach((r) => urls.add(r.url)); }
-    // ブラウザのHTTPキャッシュも最新に置き換える
-    await Promise.all([...urls].map((u) => fetch(u, { cache: 'reload' }).catch(() => {})));
-    if (window.caches) for (const k of await caches.keys()) await caches.delete(k);
-  } catch (_) {}
-  location.replace(`./index.html?v=${Date.now()}${location.hash}`);
-}
-
 // 現在の画面を再描画（データ変更後）
 export const refresh = () => render();
 
@@ -187,13 +162,13 @@ window.addEventListener('hashchange', render);
   }
   render();
   seedPhotos().catch(() => {}); // オフライン時は次回起動で再試行
-  checkUpdate();
+  initAutoUpdate({ version: APP_VERSION, route: parseHash }); // 開いた時・戻った時に最新版へ自動で切り替える
   import('./sync.js').then((m) => m.initSync(remoteChanged)).catch((e) => console.warn(e)); // 端末どうしの同期（設定した場合だけ動く）
   import('./audible.js').then((m) => m.initReturnCheck()).catch(() => {}); // Audible から戻ったら聴いた時間を確認
   // カレンダー受信API（設定した場合だけ）：起動時と、アプリに戻った時に自動で受け取る
   const calPull = () => import('./calendarSync.js').then((m) => m.pullInbox()).then((st) => { if (st?.batches && ['home', 'schedule', 'daily', 'biz', 'mind', 'training'].includes(parseHash().id)) render(); }).catch(() => {});
   calPull();
   import('./views/calSync.js').then((m) => m.watchSync()).catch(() => {}); // 同期ボタンのあとにアプリが読み込み直された時の続き
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { checkUpdate(); calPull(); } });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') calPull(); });
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('./sw.js').catch(() => {});
 })();
