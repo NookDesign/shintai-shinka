@@ -113,7 +113,7 @@ async function dayForm(date) {
 const planTime = (p) => (p.t ? `${esc(clock(p.t))}${p.e ? `<small>〜${esc(clock(p.e))}</small>` : ''}` : p.src === 'taska' && p.ref.kind === 'reminder' ? '今日中' : '終日');
 const planSub = (p) => [
   p.cat === 'none' ? '' : catOf(p.cat)[1], p.src === 'taska' || p.taska ? 'Taska' : '', 
-  p.state === 'done' ? '完了' : p.state === 'past' ? '時刻を過ぎています' : '',
+  p.state === 'done' ? ((p.taska || p.ref)?.auto_done ? '完了（自動）' : '完了') : p.state === 'past' ? '時刻を過ぎています' : '',
 ].filter(Boolean).map(esc).join('・') || '予定';
 // plain：枠なしの控えめな行（ホームの「1日の流れ」用。先頭に目立つ枠があるため）。head：ホームの先頭の枠（24:00 の予定は「今日中・期限 24:00」と出す）
 export function planRow(p, onChange, { dayLabel = false, plain = false, head = false } = {}) {
