@@ -2,7 +2,8 @@ import * as db from '../db.js';
 import { getProfile, getGoals, exerciseMap } from '../data.js';
 import { h, esc, num, toast, jpDateFull, download, today, modal, confirmDialog } from '../util.js';
 import { SIZE_FIELDS } from '../forms.js';
-import { APP_VERSION, forceUpdate } from '../app.js';
+import { APP_VERSION } from '../app.js';
+import { forceUpdate } from '../autoUpdate.js';
 import { DEFAULT_TRAINER_SETTINGS, SETTING_LABELS } from '../trainer.js';
 
 export async function renderSettings(c) {
@@ -125,7 +126,8 @@ export async function renderSettings(c) {
 
   // バージョンと表示の意味
   g.appendChild(h(`<div class="card"><h2><span>アプリのバージョン</span><span class="small muted">v${APP_VERSION}</span></h2>
-    <button class="btn" data-a="upd">最新版に更新</button>
+    <p class="small muted" style="margin:0 0 12px">アプリを開いた時に、自動で最新版に更新します。入力中は、終わってから更新します。</p>
+    <button class="btn" data-a="upd">今すぐ最新版に更新</button>
     <p class="small muted" style="margin:12px 0 0;line-height:2">表示の意味：<span class="badge badge-real">実測</span> 本人が測った値／<span class="badge badge-est">推定</span> 計算式などによる推定／<span class="badge badge-pred">予測・提案</span> 今後の見込み／<span class="badge badge-init">初期設定値</span> 設定した基準値</p></div>`));
   c.appendChild(g);
   c.querySelector('[data-a=upd]').onclick = forceUpdate;
