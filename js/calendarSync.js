@@ -311,14 +311,25 @@ export function classify(row, prefs) {
 export function statusOf(row, prefs, now = new Date()) {
   // リマインダーは「完了したか」がそのまま分かる（完了＝実績、未完了＝予定。期限を過ぎた未完了は「予定・時刻経過」）
   const dueT = row.all_day ? new Date(toDate(row.start).getTime() + 86400000) : toDate(row.start); // 終日は、その日が終わるまで「予定」
-  if (row.kind === 'reminder') return row.status_manual || (row.done ? 'done' : dueT > now ? 'plan' : 'past');
+  // 本人ルール（2026-12-23）：自動で読み取った項目は、時刻（期限）を過ぎたら「完了」で終わらせる（autoDone で見分け、手動で「完了していない」に戻せる）
+  if (row.kind === 'reminder') return row.status_manual || (row.done ? 'done' : dueT > now ? 'plan' : 'done');
   const startT = row.all_day ? dueT : toDate(row.start);
   if (startT > now) return 'plan';
   if (row.status_manual) return row.status_manual;
   const type = prefs.calendars[row.calendar]?.type || 'plan';
   const marked = (prefs.doneMarks || []).some((m) => m && row.title.includes(m)) || TASKA_DONE_NOTE.test(row.notes || '');
   if (type === 'done' || marked) return 'done';
-  return 'past'; // 予定のまま時刻が過ぎたもの（実行したかはカレンダーからは分からない）
+  return 'done'; // 予定のまま時刻が過ぎたもの：本人ルールで完了扱い（autoDone）
+}
+// 時刻を過ぎたので自動で完了にしたもの（Taska・カレンダーで完了が確認できていない）
+export function autoDone(row, prefs, now = new Date()) {
+  if (row.status_manual) return false;
+  const dueT = row.all_day ? new Date(toDate(row.start).getTime() + 86400000) : toDate(row.start);
+  if (dueT > now) return false;
+  if (row.kind === 'reminder') return !row.done;
+  const type = prefs.calendars[row.calendar]?.type || 'plan';
+  const marked = (prefs.doneMarks || []).some((m) => m && row.title.includes(m)) || TASKA_DONE_NOTE.test(row.notes || '');
+  return !(type === 'done' || marked);
 }
 // 作業時間として使う分数：そのカレンダーで「終了時刻を作業時間に使う」をオンにした時だけ（Taska の終了時刻は実際の作業時間とは限らない）
 // Taska はタスクを完了すると、カレンダーに「メモ：Taska タスク完了」の1分間の予定を作る（完了の記録）
@@ -327,14 +338,14 @@ const LOG_DAYS = 7; // 期限切れの未完了リマインダーに当てる完
 export const normTitle = (t) => String(t || '').normalize('NFKC').replace(/^[\s\p{Extended_Pictographic}\uFE0F\u200D✓✔☑]+/u, '').replace(/\s+/g, '');
 export const isTaskaDoneLog = (row) => row.kind !== 'reminder' && TASKA_DONE_NOTE.test(row.notes || '');
 export const effMinutes = (row, prefs) => (prefs.calendars[row.calendar]?.useDuration && row.minutes ? row.minutes : null);
-export const STATUS_LABEL = { done: '実績', plan: '予定', past: '予定（時刻経過）' };
+export const STATUS_LABEL = { done: '実績', plan: '予定', past: '予定（完了していない）' };
 
 // 画面で使う一覧（取り込まないカレンダー・カレンダーから削除済みを除く）
 export async function loadEvents() {
   const [all, prefs] = await Promise.all([rows(TABLE), getPrefs()]);
   const now = new Date();
   let list = all.filter((r) => !r.removed_at && prefs.calendars[r.calendar]?.type !== 'skip')
-    .map((r) => ({ ...r, ...classify(r, prefs), status: statusOf(r, prefs, now), effMin: effMinutes(r, prefs) }));
+    .map((r) => ({ ...r, ...classify(r, prefs), status: statusOf(r, prefs, now), auto_done: autoDone(r, prefs, now), effMin: effMinutes(r, prefs) }));
   list = mergeTaskaLogs(list, now).sort((a, b) => b.start.localeCompare(a.start));
   return { list, prefs, removedCount: all.filter((r) => r.removed_at).length };
 }
@@ -361,12 +372,12 @@ function mergeTaskaLogs(list, now = new Date()) {
   // ② 期限を過ぎた未完了のリマインダー：期限の前日〜7日後の完了記録があれば実績に（期限前の未完了・これからの予定には使わない）。
   //    同じ名前の次のリマインダー（繰り返しタスクなど）の期限より後の記録は、そちらの分なので使わない
   // ②' 期限なし（当日扱い）の未完了タスク：同じ日の完了記録だけを当てる（前日の記録は前日の分）
-  for (const r of rems.filter((x) => !x.done && x.due_assumed)) { const l = pickLog(r, (l) => l.date === r.due.slice(0, 10)); if (l) res.set(r.id, { ...r, status: 'done', start: l.start, date: l.date, time: l.time, completed_at: l.start, by_log: true, log_id: l.id }); }
+  for (const r of rems.filter((x) => !x.done && x.due_assumed)) { const l = pickLog(r, (l) => l.date === r.due.slice(0, 10)); if (l) res.set(r.id, { ...r, status: 'done', auto_done: false, start: l.start, date: l.date, time: l.time, completed_at: l.start, by_log: true, log_id: l.id }); }
   const open = rems.filter((x) => !x.done && !x.due_assumed && x.due && T(x.due) <= now.getTime()).sort((a, b) => T(a.due) - T(b.due));
   for (const r of open) {
     const next = rems.filter((x) => x !== r && x.due && norm(x.title) === norm(r.title) && T(x.due) > T(r.due)).reduce((a, x) => Math.min(a, T(x.due)), Infinity);
     const l = pickLog(r, (l) => T(l.start) >= T(r.due) - DAY && T(l.start) <= Math.min(T(r.due) + LOG_DAYS * DAY, next));
-    if (l) res.set(r.id, { ...r, status: 'done', start: l.start, date: l.date, time: l.time, completed_at: l.start, by_log: true, log_id: l.id });
+    if (l) res.set(r.id, { ...r, status: 'done', auto_done: false, start: l.start, date: l.date, time: l.time, completed_at: l.start, by_log: true, log_id: l.id });
   }
   for (const r of open) if (!res.has(r.id)) { const c = logs.filter((l) => norm(l.title) === norm(r.title)).map((l) => l.start); if (c.length) res.set(r.id, { ...r, log_candidates: c }); }
   const out = list.filter((x) => !isTaskaDoneLog(x)).map((r) => res.get(r.id) || r);

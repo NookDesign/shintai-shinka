@@ -9,7 +9,7 @@ import { CATS, CAL_TYPES, STATUS_LABEL, catOf, getPrefs, savePrefs, parseInput, 
 const hm = (min) => (min >= 60 ? `${Math.floor(min / 60)}時間${min % 60 ? `${min % 60}分` : ''}` : `${min}分`);
 const rerender = () => window.dispatchEvent(new HashChangeEvent('hashchange'));
 const syncLabel = (iso) => { if (!iso) return '未同期'; const d = new Date(iso); return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
-const badge = (st) => (st === 'done' ? '<span class="badge badge-real">実績</span>' : st === 'past' ? '<span class="badge badge-todo">予定・時刻経過</span>' : '<span class="badge badge-est">予定</span>');
+const badge = (st, auto) => (st === 'done' && auto ? '<span class="badge badge-real">完了（自動）</span>' : st === 'done' ? '<span class="badge badge-real">実績</span>' : st === 'past' ? '<span class="badge badge-todo">予定・時刻経過</span>' : '<span class="badge badge-est">予定</span>');
 const catDot = (id) => { const c = catOf(id); return `<span style="color:${c[2]}">●</span> ${esc(c[1])}`; };
 const midnight = (s) => String(s || '').replace('23:59', '24:00'); // 23:59 は 24:00 の意味で入れている時刻（表示だけ変える）
 const whenLabel = (x) => (x.all_day ? '終日' : `${midnight(x.time)}${x.end && x.end.length > 10 && x.end > x.start ? `〜${x.end.slice(11, 16)}` : ''}`);
@@ -271,7 +271,7 @@ export async function calActivity(body, params = {}) {
     let day = null, box = null;
     for (const x of xs.slice(0, 300)) {
       if (x.date !== day) { day = x.date; L.appendChild(h(`<div class="cs-day">${esc(jpDate(day))}${day.slice(0, 4) !== today().slice(0, 4) ? ` ${day.slice(0, 4)}年` : ''}</div>`)); box = h('<div class="list"></div>'); L.appendChild(box); }
-      const li = h(`<div class="li" style="cursor:pointer"><div class="grow"><div class="t">${esc(x.title)}</div><div class="s">${esc(whenLabel(x))}・${catDot(x.cat)}・${isTaskaDoneLog(x) ? 'Taskaの完了記録' : `${x.kind === 'reminder' ? 'Taskaのタスク' : `カレンダー「${esc(x.calendar)}」`}${x.notes ? '・メモあり' : ''}`}</div></div><div class="v">${badge(x.status)}${x.effMin ? `<div class="small muted">${hm(x.effMin)}</div>` : ''}</div></div>`);
+      const li = h(`<div class="li" style="cursor:pointer"><div class="grow"><div class="t">${esc(x.title)}</div><div class="s">${esc(whenLabel(x))}・${catDot(x.cat)}・${isTaskaDoneLog(x) ? 'Taskaの完了記録' : `${x.kind === 'reminder' ? 'Taskaのタスク' : `カレンダー「${esc(x.calendar)}」`}${x.notes ? '・メモあり' : ''}`}</div></div><div class="v">${badge(x.status, x.auto_done)}${x.effMin ? `<div class="small muted">${hm(x.effMin)}</div>` : ''}</div></div>`);
       li.onclick = () => detail(x, prefs);
       box.appendChild(li);
     }
@@ -348,7 +348,7 @@ export const calDetail = (x) => detail(x);
 // 時間管理の「今日・タスク・予定」に出す1行（Taskaの項目。完了・編集はTaska側で行う）
 export function taskaRow(x, { showDate = false } = {}) {
   style();
-  const el = h(`<div class="kv" style="cursor:pointer;align-items:center"><span>${x.status === 'done' ? '✅' : '◯'} ${esc(x.title)}<br><span class="small ${x.status === 'past' ? 'red' : 'muted'}">Taska・${showDate ? `${esc(jpDate(x.date))} ` : ''}${esc(whenLabel(x))}${x.status === 'past' ? '・期限切れ' : ''}・${catDot(x.cat)}</span></span><span>${badge(x.status)}</span></div>`);
+  const el = h(`<div class="kv" style="cursor:pointer;align-items:center"><span>${x.status === 'done' ? '✅' : '◯'} ${esc(x.title)}<br><span class="small ${x.status === 'past' ? 'red' : 'muted'}">Taska・${showDate ? `${esc(jpDate(x.date))} ` : ''}${esc(whenLabel(x))}${x.status === 'past' ? '・期限切れ' : ''}・${catDot(x.cat)}</span></span><span>${badge(x.status, x.auto_done)}</span></div>`);
   el.onclick = () => detail(x);
   return el;
 }
@@ -357,6 +357,7 @@ function detail(x, prefs) {
     <div class="kv"><span>タスク名</span><span>${esc(x.title)}</span></div>
     <div class="kv"><span>日付</span><span>${esc(jpDate(x.date))} ${esc(whenLabel(x))}</span></div>
     ${x.kind === 'reminder' ? `<div class="kv"><span>種類</span><span>リマインダー（${x.done ? '完了' : '未完了'}）</span></div><div class="kv"><span>期限</span><span>${x.due ? esc(midnight(x.due.replace('T', ' '))) : '<span class="muted">なし</span>'}</span></div><div class="kv"><span>完了日時</span><span>${x.completed_at ? esc(x.completed_at.replace('T', ' ')) : '<span class="muted">—</span>'}</span></div>` : ''}
+    ${x.auto_done ? '<div class="kv"><span>完了の確認</span><span>時刻（期限）を過ぎたので、自動で完了にしています。終わっていない時は、下の「実績／予定（手動）」で「予定（完了していない）」に変えてください</span></div>' : ''}
     ${x.by_log ? '<div class="kv"><span>完了の確認</span><span>リマインダーは未完了ですが、Taskaの完了記録（カレンダー）があるため実績にしています</span></div>' : x.log_id ? '<div class="kv"><span>完了の確認</span><span>Taskaの完了記録（カレンダー）と同じタスクとして1件にまとめています</span></div>' : x.kind === 'reminder' && x.status === 'past' ? `<div class="kv"><span>完了の確認</span><span>${x.log_candidates?.length ? `同じ名前の完了記録（${x.log_candidates.slice(0, 3).map((s) => esc(s.replace('T', ' '))).join('、')}）はありますが、期限の前日〜7日後ではないため当てていません` : 'この期限の前後に、Taskaの完了記録（カレンダー）が届いていません'}</span></div>` : ''}
     <div class="kv"><span>所要時間</span><span>${x.minutes ? `${hm(x.minutes)}${x.effMin ? '' : '<br><span class="small muted">作業時間には使っていません</span>'}` : '<span class="muted">取得できません</span>'}</span></div>
     <div class="kv"><span>カレンダー</span><span>${esc(x.calendar)}</span></div>
