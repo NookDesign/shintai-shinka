@@ -11,7 +11,6 @@ import { eventsBetween } from './views/time.js';
 
 const MEET = 'meet';
 const pad = (n) => String(n).padStart(2, '0');
-const nowMin = () => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); };
 // 1日は5時から（0:00〜4:59 は前日の続き）として並べる。24:00以降の書き方（25:30）にも対応
 export const dayMin = (t) => { const m = /(\d{1,2}):(\d{2})/.exec(t || ''); if (!m) return null; const v = Number(m[1]) * 60 + Number(m[2]); return v < 300 ? v + 1440 : v; };
 // 23:59 は「24時」の代わりに入れている時刻（本人のルール、2026-12-22。Taska に 24:00 が無いため）なので、画面では 24:00 と出す。保存データは変えない
@@ -72,11 +71,19 @@ export function agendaBetween(ag, from, to) {
     if ((!o.t || o.midnight) && x.t && !x.midnight) { o.t = x.t; o.e = x.e; o.midnight = false; } // カレンダー側に具体的な時刻があればそちらを使う
     if (x.src === 'taska') o.taska = x.ref;
   }
-  const t0 = today(), nm = nowMin() < 300 ? nowMin() + 1440 : nowMin();
+  const t0 = today(), now = Date.now();
+  // 終わりの実際の日時（日付＋時刻で比べる。深夜0時〜5時に開いても、同じ日の早朝の予定を「過ぎた」と判定しない）
+  const realMin = (t) => { const m = /(\d{1,2}):(\d{2})/.exec(t || ''); return m ? Number(m[1]) * 60 + Number(m[2]) : null; };
+  const endAt = (p) => {
+    const s = realMin(p.t); let e = realMin(p.e) ?? s;
+    if (e === null) return null;
+    if (s !== null && e < s) e += 1440; // 23:00〜1:00 のように日をまたぐ
+    return new Date(`${p.date}T00:00`).getTime() + e * 60000;
+  };
   for (const p of plans) {
-    const last = dayMin(p.e) ?? dayMin(p.t);
+    const end = endAt(p);
     p.sort = p.t ? dayMin(p.t) : -1;
-    p.state = p.done ? 'done' : p.date < t0 || (p.date === t0 && last !== null && last < nm) ? 'past' : 'plan';
+    p.state = p.done ? 'done' : end === null ? (p.date < t0 ? 'past' : 'plan') : end <= now ? 'past' : 'plan';
     p.color = p.cat === 'none' ? '#78BDE8' : p.cat === 'work' ? '#A6B3C5' : catOf(p.cat)[2]; // 本業の色は枠・時刻には暗いため明るくする
     p.meet = p.cat === MEET;
     if (p.meet && p.with === undefined) p.with = personOf(p.title, ag.people);

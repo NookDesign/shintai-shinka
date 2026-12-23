@@ -313,7 +313,7 @@ export function statusOf(row, prefs, now = new Date()) {
   const dueT = row.all_day ? new Date(toDate(row.start).getTime() + 86400000) : toDate(row.start); // 終日は、その日が終わるまで「予定」
   // 本人ルール（2026-12-23）：自動で読み取った項目は、時刻（期限）を過ぎたら「完了」で終わらせる（autoDone で見分け、手動で「完了していない」に戻せる）
   if (row.kind === 'reminder') return row.status_manual || (row.done ? 'done' : dueT > now ? 'plan' : 'done');
-  const startT = row.all_day ? dueT : toDate(row.start);
+  const startT = row.all_day ? dueT : toDate(row.end && row.end.length > 10 && row.end > row.start ? row.end : row.start); // 終わりの時刻を過ぎるまでは「予定」
   if (startT > now) return 'plan';
   if (row.status_manual) return row.status_manual;
   const type = prefs.calendars[row.calendar]?.type || 'plan';
@@ -325,8 +325,9 @@ export function statusOf(row, prefs, now = new Date()) {
 export function autoDone(row, prefs, now = new Date()) {
   if (row.status_manual) return false;
   const dueT = row.all_day ? new Date(toDate(row.start).getTime() + 86400000) : toDate(row.start);
-  if (dueT > now) return false;
-  if (row.kind === 'reminder') return !row.done;
+  if (row.kind === 'reminder') return dueT <= now && !row.done;
+  const endT = row.all_day ? dueT : toDate(row.end && row.end.length > 10 && row.end > row.start ? row.end : row.start);
+  if (endT > now) return false;
   const type = prefs.calendars[row.calendar]?.type || 'plan';
   const marked = (prefs.doneMarks || []).some((m) => m && row.title.includes(m)) || TASKA_DONE_NOTE.test(row.notes || '');
   return !(type === 'done' || marked);

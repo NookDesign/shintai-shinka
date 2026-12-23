@@ -5,7 +5,7 @@ import { getPlan } from './plan.js';
 import { h, esc } from './util.js';
 import { initAutoUpdate } from './autoUpdate.js';
 
-export const APP_VERSION = '0.25.0';
+export const APP_VERSION = '0.25.1';
 
 // 左メニュー（ホーム・身体管理・事業管理・生活管理・人生設計・思考・自己成長・お金・資産管理・時間管理・設定）。
 // 身体管理（group: 'body'）の画面は、身体管理を開いている間だけ左メニューに小項目として表示する。
