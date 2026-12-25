@@ -130,6 +130,18 @@ export function lastRecord(sessions, exerciseId, { beforeDate = '9999-12-31', ex
   return null;
 }
 
+// 同じ部位で、名前が片方に含まれる別の種目（例：ラットプルとラットプルダウン）の直近記録。
+// 別のマシンのこともあるので記録は統合せず、参考として名前付きで表示するために使う
+export function similarRecords(sessions, exMap, exerciseId, opts = {}) {
+  const key = (n) => String(n || '').normalize('NFKC').replace(/[\s・]/g, '');
+  const me = exMap[exerciseId], a = key(me?.name);
+  if (!a) return [];
+  return Object.values(exMap)
+    .filter((e) => { const b = key(e.name); return e.id !== exerciseId && e.part === me.part && b && (a.includes(b) || b.includes(a)); })
+    .map((e) => ({ name: e.name, ...lastRecord(sessions, e.id, opts) })).filter((x) => x.date)
+    .sort((x, y) => y.date.localeCompare(x.date)).slice(0, 2);
+}
+
 // 自己ベスト（重量・同重量での回数・推定1RM・1回のボリューム）
 export function personalBest(sessions, exerciseId, { excludeId = null } = {}) {
   let best = null;
