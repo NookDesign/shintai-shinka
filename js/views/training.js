@@ -1,5 +1,5 @@
 import * as db from '../db.js';
-import { BODY_PARTS, EQUIPMENT, exerciseMap, lastRecord, personalBest, suggestNext, detectPR, entryVolume, sessionVolume, monthlyStats, partFrequency, lastTrainedByPart, epley, repRange, setRpe } from '../data.js';
+import { BODY_PARTS, EQUIPMENT, exerciseMap, lastRecord, personalBest, similarRecords, suggestNext, detectPR, entryVolume, sessionVolume, monthlyStats, partFrequency, lastTrainedByPart, epley, repRange, setRpe } from '../data.js';
 import { h, esc, today, addDays, jpDate, num, toast, modal, confirmDialog, daysBetween, weekStart, signed } from '../util.js';
 import { periodChart, barList, barChart } from '../charts.js';
 import { todayCards, itemLine, getTodayMenu } from '../todayMenu.js';
@@ -89,6 +89,7 @@ async function overview(c, params) {
 }
 
 // ================= 記録エディタ =================
+const hasSets = (st) => (st?.entries || []).some((e) => (e.sets || []).some((x) => Number(x.reps) > 0));
 const SESSION_FATIGUE = ['とても軽い', '軽い', 'ふつう', 'きつい', '限界'];
 async function editor(c, editId, params = {}) {
   const plan = await getPlan();
@@ -104,7 +105,9 @@ async function editor(c, editId, params = {}) {
   const draft = await db.getSetting(DKEY, null);
   let restored = false;
   if (original) { if (draft && draft.editId === original.id && draft.state) { state = draft.state; restored = true; } }
-  else if (draft && draft.state && draft.state.date === today() && (draft.state.entries || []).length) { state = draft.state; restored = true; }
+  else if (draft && draft.state && (draft.state.entries || []).length && (draft.state.date === today() || hasSets(draft.state))) { state = draft.state; restored = true; }
+  // 「保存する」を押さないまま日付が変わった下書き。捨てずに、その日の記録として保存できるようにする
+  const unsavedPast = restored && !original && state.date !== today();
   let draftTimer = null;
   const writeDraft = () => { clearTimeout(draftTimer); draftTimer = null; return db.setSetting(DKEY, { state, ...(original ? { editId: original.id } : {}), savedAt: new Date().toISOString() }); };
   const saveDraft = () => { clearTimeout(draftTimer); draftTimer = setTimeout(writeDraft, 150); };
@@ -142,8 +145,8 @@ async function editor(c, editId, params = {}) {
 
   c.appendChild(h(`<div class="page-head"><div><h1>${original ? 'トレーニングを編集' : 'トレーニングを記録'}</h1><p>実際に行ったセットだけを記録してください</p></div><a class="btn btn-ghost" href="#training">← 戻る</a></div>`));
   if (restored) {
-    const rb = h(`<div class="card section-gap" style="border-color:rgba(120,189,232,.5)"><div class="row" style="align-items:center;margin:0"><span class="small grow">記録途中の内容を復元しました（${new Date(draft.savedAt).toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' })}保存）</span><button class="btn btn-sm btn-ghost" data-a="discard">破棄して最初から</button></div></div>`);
-    rb.querySelector('[data-a=discard]').onclick = async () => { clearTimeout(draftTimer); draftTimer = null; await db.setSetting(DKEY, null); c.innerHTML = ''; editor(c, editId, params); };
+    const rb = h(`<div class="card section-gap" style="border-color:rgba(120,189,232,.5)"><div class="row" style="align-items:center;margin:0"><span class="small grow">${unsavedPast ? `<b class="warn">${jpDate(state.date)}の記録がまだ保存されていません。</b><br>内容を確認して、一番下の「保存する」を押すと${jpDate(state.date)}の記録になります。` : `記録途中の内容を復元しました（${new Date(draft.savedAt).toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' })}保存）`}</span><button class="btn btn-sm btn-ghost" data-a="discard">破棄して最初から</button></div></div>`);
+    rb.querySelector('[data-a=discard]').onclick = async () => { if (unsavedPast && !(await confirmDialog('保存していない記録を破棄', `${jpDate(state.date)}の入力内容を消します。元に戻せません。`))) return; clearTimeout(draftTimer); draftTimer = null; await db.setSetting(DKEY, null); c.innerHTML = ''; editor(c, editId, params); };
     c.appendChild(rb);
   }
   const nowHM = () => { const d = new Date(); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
@@ -235,11 +238,12 @@ async function editor(c, editId, params = {}) {
       const tg = entry.target || null;
       const ex = tg ? { ...ex0, repLo: tg.repLo, repHi: tg.repHi } : ex0;
       const last = lastRecord(sessions, entry.exerciseId, { beforeDate: state.date, excludeId: original?.id });
+      const similar = last ? [] : similarRecords(sessions, exMap, entry.exerciseId, { beforeDate: state.date, excludeId: original?.id });
       const pb = personalBest(sessions, entry.exerciseId, { excludeId: original?.id });
       const sug = suggestNext(last, ex, { failureOk: plan.intensity !== 'rir' });
       const [rLo, rHi] = repRange(ex);
       const card = h(`<div class="ex-card ${entry.done ? 'done' : ''}"><div class="ex-head">${muscleIcon(ex0)}<span class="name">${esc(tg?.name || ex.name)}${tg?.name && tg.name !== ex.name ? `<small class="muted">（${esc(ex.name)}の記録を引き継ぎ）</small>` : ''}<br><span class="badge">${esc(ex.part)}</span> <span class="badge">${esc(ex.equipment)}</span></span><button type="button" class="done-btn" data-a="done">${entry.done ? '✓ 完了' : '完了'}</button><button class="icon-btn" data-a="rm" aria-label="種目を外す">✕</button></div>
-        <div class="ex-done-sum"></div><div class="ex-body"><div class="ex-info">${last ? `前回（${jpDate(last.date)}）：<b>${last.sets.map((s) => `${s.weight ? s.weight + 'kg' : '自重'}×${s.reps}${setRpe(s) != null ? ` 余力${10 - setRpe(s)}` : ''}`).join(' / ')}</b>` : '前回の記録：なし（初回）'}
+        <div class="ex-done-sum"></div><div class="ex-body"><div class="ex-info">${last ? `前回（${jpDate(last.date)}）：<b>${last.sets.map((s) => `${s.weight ? s.weight + 'kg' : '自重'}×${s.reps}${setRpe(s) != null ? ` 余力${10 - setRpe(s)}` : ''}`).join(' / ')}</b>` : `前回の記録：なし（この種目名での保存はまだありません）${similar.map((x) => `<br>似た名前の種目「${esc(x.name)}」（${jpDate(x.date)}）：<b>${x.sets.map((v) => `${v.weight ? v.weight + 'kg' : '自重'}×${v.reps}`).join(' / ')}</b>`).join('')}`}
         <br>${tg ? `計画：<b>${tg.sets}セット × ${rLo}〜${rHi}回</b>${tg.rest ? `・${REST_TEXT[tg.rest]}` : ''}` : `目標回数：<b>${rLo}〜${rHi}回</b>${ex.repLo ? '' : '<span class="muted">（初期値・種目管理で変更可）</span>'}`}
         ${tg?.warmup ? `<br>ウォームアップ <span class="muted">（本番のセットに数えない）</span>：${esc(tg.warmup)}` : ''}
         ${tg?.note ? `<br><span class="warn">${esc(tg.note)}</span>` : ''}
@@ -310,7 +314,8 @@ async function todayDoneCard(c, sessions, exMap) {
   const ss = sessions.filter((x) => x.date === t && (x.entries || []).length).sort((a, b) => (a.createdAt || '').localeCompare(b.createdAt || ''));
   const last = ss[ss.length - 1];
   const draft = await db.getSetting('trainingDraft', null);
-  const hasDraft = draft?.state?.date === t && (draft.state.entries || []).some((e) => e.sets.some((x) => Number(x.reps) > 0));
+  const hasDraft = hasSets(draft?.state);
+  const pastDraft = hasDraft && draft.state.date !== t;
   const editDraft = await db.getSetting('trainingEditDraft', null);
   const hasEditDraft = editDraft?.editId && ss.some((x) => x.id === editDraft.editId);
   // 種目ごとにまとめる（同じ種目を最後にもう一度やった分も合算して表示）
@@ -320,7 +325,7 @@ async function todayDoneCard(c, sessions, exMap) {
   const vol = ss.reduce((a, x) => a + sessionVolume(x), 0);
   const mins = ss.reduce((a, x) => a + (Number(x.durationMin) || 0), 0);
   const card = h(`<div class="card today-done"><h2><span>今日やった内容｜${jpDate(t)}</span>${ss.length ? `<span class="small muted">${by.size}種目・${totalSets}セット・${Math.round(vol).toLocaleString()}kg${mins ? `・${mins}分` : ''}</span>` : ''}</h2>
-    ${hasDraft ? '<div class="plan-advice"><p>記録途中の内容があります（まだ保存されていません）。<a href="#training?new=1">続きを入力 →</a></p></div>' : ''}
+    ${hasDraft ? `<div class="plan-advice"><p>${pastDraft ? `${jpDate(draft.state.date)}の記録がまだ保存されていません。<a href="#training?new=1">確認して保存 →</a>` : '記録途中の内容があります（まだ保存されていません）。<a href="#training?new=1">続きを入力 →</a>'}</p></div>` : ''}
     ${hasEditDraft ? `<div class="plan-advice"><p>追加・編集の途中の内容があります（まだ保存されていません）。<a href="#training?edit=${editDraft.editId}">続きを入力 →</a></p></div>` : ''}
     ${ss.length ? `<div class="list">${[...by.entries()].map(([id, g]) => { const ex = exMap[id] || { name: '削除された種目' }; const v = g.sets.reduce((a, x) => a + (Number(x.weight) || 0) * (Number(x.reps) || 0), 0);
       return `<div class="li"><div class="grow"><div class="t">${esc(ex.name)} <span class="small muted">${g.sets.length}セット${v ? `・${Math.round(v).toLocaleString()}kg` : ''}</span></div><div class="s td-sets">${g.sets.map((x) => `${x.weight ? x.weight + 'kg' : '自重'}×${x.reps}`).join(' / ')}</div></div><a class="btn btn-sm" href="#training?edit=${g.sid}&addset=${id}">＋1セット</a></div>`; }).join('')}</div>
