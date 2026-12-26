@@ -10,7 +10,7 @@ export const TRASH_DAYS = 30;
 const MAX_ITEM = 1_900_000, CHUNK = 900_000;
 
 // この端末だけのもの：入力途中の下書き、タブの選択、この端末でバックアップした日
-const LOCAL_SETTINGS = new Set(['formDrafts', 'trainingDraft', 'trainingEditDraft', 'mealDraft', 'coachTab', 'coachQuickGroup', 'lastBackupAt']);
+const LOCAL_SETTINGS = new Set(['formDrafts', 'trainingDraft', 'trainingEditDraft', 'trainingDraftTrash', 'mealDraft', 'coachTab', 'coachQuickGroup', 'lastBackupAt']);
 // 中身を1件ずつ合わせる設定（一覧・日付ごとの記録）。それ以外の設定は全体を1つの値として扱う
 const MERGE_SETTINGS = new Set(['meetings', 'bizLogs', 'coachChat', 'trainingPlanLog', 'trainingPlanHistory', 'roadmapLog', 'roadmapPhotos', 'rebuildImports', 'nutritionTargetsHistory',
   'achievementsSeen', 'dayPlans', 'weekModes', 'mealDayComplete', 'calSync']);
