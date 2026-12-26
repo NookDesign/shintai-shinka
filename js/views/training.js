@@ -81,7 +81,7 @@ async function overview(c, params) {
       <div class="v small">${Math.round(sessionVolume(s)).toLocaleString()}kg</div>
       <button class="icon-btn" data-a="e">✎</button><button class="icon-btn" data-a="d">🗑</button></div>`);
     row.querySelector('[data-a=e]').onclick = () => { location.hash = `#training?edit=${s.id}`; };
-    row.querySelector('[data-a=d]').onclick = async () => { if (await confirmDialog('トレーニング記録を削除', `${jpDate(s.date)} の記録（${names}）を削除します。`)) { await db.del('sessions', s.id); toast('削除しました'); c.innerHTML = ''; overview(c, {}); } };
+    row.querySelector('[data-a=d]').onclick = async () => { if (await confirmDialog('トレーニング記録を削除', `${jpDate(s.date)} の記録（${names}）を削除します。`)) { await db.del('sessions', s.id); if ((await db.getSetting('trainingDraft', null))?.state?.id === s.id) await db.setSetting('trainingDraft', null); toast('削除しました'); c.innerHTML = ''; overview(c, {}); } };
     l.appendChild(row);
   });
   g2.appendChild(hist);
@@ -89,9 +89,16 @@ async function overview(c, params) {
 }
 
 // ================= 記録エディタ =================
-const hasSets = (st) => (st?.entries || []).some((e) => (e.sets || []).some((x) => Number(x.reps) > 0));
+const hasReps = (e) => (e.sets || []).some((x) => Number(x.reps) > 0);
+// 回数を入れたのに「完了」も「保存する」も押していない種目があるか（「完了」を押した種目はその時点で記録に入っている）
+const hasUnsaved = (st) => (st?.entries || []).some((e) => hasReps(e) && !(st.id && e.done));
+// 入力中の種目 → 保存する形（回数を入れたセットだけ。画面用の項目は外す）
+const cleanEntry = ({ done, ...e }) => ({ ...e, ...(e.target ? { target: { sets: e.target.sets, repLo: e.target.repLo, repHi: e.target.repHi } } : {}), sets: e.sets.filter((x) => Number(x.reps) > 0).map((x) => ({ weight: Number(x.weight) || 0, reps: Number(x.reps), ...(x.rpe != null ? { rpe: Number(x.rpe) } : {}) })) });
 const SESSION_FATIGUE = ['とても軽い', '軽い', 'ふつう', 'きつい', '限界'];
 async function editor(c, editId, params = {}) {
+  // 「完了」で保存済みの記録に、入力途中の下書きが残っている場合：同じ記録を2か所で編集しない
+  const nd = await db.getSetting('trainingDraft', null);
+  if (editId && nd?.state?.id === editId) { if (hasUnsaved(nd.state)) editId = null; else await db.setSetting('trainingDraft', null); }
   const plan = await getPlan();
   const sessions = await db.getAll('sessions');
   let exMap = await exerciseMap();
@@ -105,15 +112,32 @@ async function editor(c, editId, params = {}) {
   const draft = await db.getSetting(DKEY, null);
   let restored = false;
   if (original) { if (draft && draft.editId === original.id && draft.state) { state = draft.state; restored = true; } }
-  else if (draft && draft.state && (draft.state.entries || []).length && (draft.state.date === today() || hasSets(draft.state))) { state = draft.state; restored = true; }
+  else if (draft && draft.state && (draft.state.entries || []).length && (draft.state.date === today() || hasUnsaved(draft.state))) { state = draft.state; restored = true; }
   // 「保存する」を押さないまま日付が変わった下書き。捨てずに、その日の記録として保存できるようにする
   const unsavedPast = restored && !original && state.date !== today();
   let draftTimer = null;
   const writeDraft = () => { clearTimeout(draftTimer); draftTimer = null; return db.setSetting(DKEY, { state, ...(original ? { editId: original.id } : {}), savedAt: new Date().toISOString() }); };
-  const saveDraft = () => { clearTimeout(draftTimer); draftTimer = setTimeout(writeDraft, 150); };
+  const saveDraft = () => { clearTimeout(draftTimer); draftTimer = setTimeout(writeDraft, 0); };
   // 画面を切り替えた・アプリを閉じた瞬間にも保存（300msの待ちを待たない）
   const flushDraft = () => { if (draftTimer) writeDraft(); };
   window.addEventListener('pagehide', flushDraft); document.addEventListener('visibilitychange', flushDraft); window.addEventListener('hashchange', flushDraft, { once: true });
+  // 「完了」を押した種目をその場で記録に保存する（「保存する」の押し忘れで消えないように）。
+  // 完了していない種目は、前に保存した内容があればそれを残す。removed は記録から外す種目。
+  let saving = Promise.resolve();
+  const autoSave = (removed = null) => (saving = saving.catch(() => {}).then(async () => {
+    const cur = state.id ? await db.get('sessions', state.id) : null;
+    const kept = new Map((cur?.entries || []).filter((e) => e.exerciseId !== removed).map((e) => [e.exerciseId, e]));
+    for (const e of state.entries) if (e.done && hasReps(e)) kept.set(e.exerciseId, cleanEntry(e));
+    const entries = [...kept.values()];
+    if (!entries.length) { if (cur && !original) { await db.del('sessions', cur.id); delete state.id; delete state.createdAt; } return writeDraft(); }
+    const prs = entries.flatMap((e) => detectPR(sessions, e, state.id).map((p) => `${exMap[e.exerciseId]?.name}：${p}`));
+    const rec = { ...state, entries, prs };
+    if (!prs.length) delete rec.prs;
+    if (rec.planDow == null) { delete rec.planDow; delete rec.planTitle; }
+    const saved = await db.put('sessions', rec);
+    state.id = saved.id; state.createdAt = saved.createdAt;
+    return writeDraft();
+  }));
   // 計画メニューを読み込む（未追加の種目だけ。セットは空欄＝実施した分だけ入力して保存）
   const loadPlan = (dow) => {
     const date = state.date;
@@ -122,7 +146,7 @@ async function editor(c, editId, params = {}) {
     let n = 0;
     for (const it of pd.items) {
       if (!exMap[it.exerciseId] || state.entries.some((e) => e.exerciseId === it.exerciseId)) continue;
-      const last = lastRecord(sessions, it.exerciseId, { beforeDate: date, excludeId: original?.id });
+      const last = lastRecord(sessions, it.exerciseId, { beforeDate: date, excludeId: state.id });
       const w = !last && it.startWeight ? it.startWeight : null;
       state.entries.push({ exerciseId: it.exerciseId, target: { name: it.name, sets: it.sets, repLo: it.repLo, repHi: it.repHi, rest: it.rest || null, note: it.note || '', warmup: it.warmup || '' }, sets: Array.from({ length: it.sets }, () => ({ weight: w, reps: null, rpe: null })) });
       n++;
@@ -146,7 +170,7 @@ async function editor(c, editId, params = {}) {
   c.appendChild(h(`<div class="page-head"><div><h1>${original ? 'トレーニングを編集' : 'トレーニングを記録'}</h1><p>実際に行ったセットだけを記録してください</p></div><a class="btn btn-ghost" href="#training">← 戻る</a></div>`));
   if (restored) {
     const rb = h(`<div class="card section-gap" style="border-color:rgba(120,189,232,.5)"><div class="row" style="align-items:center;margin:0"><span class="small grow">${unsavedPast ? `<b class="warn">${jpDate(state.date)}の記録がまだ保存されていません。</b><br>内容を確認して、一番下の「保存する」を押すと${jpDate(state.date)}の記録になります。` : `記録途中の内容を復元しました（${new Date(draft.savedAt).toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' })}保存）`}</span><button class="btn btn-sm btn-ghost" data-a="discard">破棄して最初から</button></div></div>`);
-    rb.querySelector('[data-a=discard]').onclick = async () => { if (unsavedPast && !(await confirmDialog('保存していない記録を破棄', `${jpDate(state.date)}の入力内容を消します。元に戻せません。`))) return; clearTimeout(draftTimer); draftTimer = null; await db.setSetting(DKEY, null); c.innerHTML = ''; editor(c, editId, params); };
+    rb.querySelector('[data-a=discard]').onclick = async () => { if (unsavedPast && !(await confirmDialog('保存していない記録を破棄', `${jpDate(state.date)}の、まだ「完了」していない入力内容を消します。元に戻せません。`))) return; clearTimeout(draftTimer); draftTimer = null; await db.setSetting(DKEY, null); c.innerHTML = ''; editor(c, editId, params); };
     c.appendChild(rb);
   }
   const nowHM = () => { const d = new Date(); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
@@ -190,7 +214,7 @@ async function editor(c, editId, params = {}) {
   planBar.querySelector('.sore-line').innerHTML = `今日の筋肉痛：${sm ? esc(sm) : '未記録'}${todayRec?.fatigue ? `・疲労 ${SORE_LV[Math.min(3, todayRec.fatigue - 1)]}` : ''}　<a href="#home">身体マップで記録 →</a>`;
   planBar.querySelector('[data-a=cpm]').onclick = () => {
     const dow = Number(menuSel.value);
-    const prev = sessions.filter((x) => x.planDow === dow && x.id !== original?.id && x.date <= state.date).sort((a, b) => b.date.localeCompare(a.date) || (b.createdAt || '').localeCompare(a.createdAt || ''))[0];
+    const prev = sessions.filter((x) => x.planDow === dow && x.id !== state.id && x.date <= state.date).sort((a, b) => b.date.localeCompare(a.date) || (b.createdAt || '').localeCompare(a.createdAt || ''))[0];
     if (!prev) return toast('このメニューの前回の記録がありません', 'err');
     let n = 0;
     for (const e of prev.entries || []) {
@@ -227,7 +251,8 @@ async function editor(c, editId, params = {}) {
   c.appendChild(list);
   const actions = h(`<div class="row section-gap"><button class="btn" data-a="add" style="flex:1">＋ 種目を追加</button><button class="btn btn-primary" data-a="save" style="flex:1">保存する</button></div>`);
   c.appendChild(actions);
-  meta.querySelector('[name=date]').onchange = (e) => { state.date = e.target.value; drawPlanBar(); draw(); calcDur(); saveDraft(); };
+  c.appendChild(h('<p class="small muted" style="margin:6px 0 0">種目の「完了」を押すと、その種目はすぐ記録に保存されます。「保存する」で全体を保存して、まとめを表示します。</p>'));
+  meta.querySelector('[name=date]').onchange = (e) => { state.date = e.target.value; drawPlanBar(); draw(); calcDur(); saveDraft(); if (state.id && !original && state.date && state.date <= today()) autoSave(); };
   list.addEventListener('input', saveDraft); list.addEventListener('click', () => setTimeout(saveDraft, 0));
 
   function draw() {
@@ -237,9 +262,9 @@ async function editor(c, editId, params = {}) {
       const ex0 = exMap[entry.exerciseId] || { name: '削除された種目', part: '', equipment: '' };
       const tg = entry.target || null;
       const ex = tg ? { ...ex0, repLo: tg.repLo, repHi: tg.repHi } : ex0;
-      const last = lastRecord(sessions, entry.exerciseId, { beforeDate: state.date, excludeId: original?.id });
-      const similar = last ? [] : similarRecords(sessions, exMap, entry.exerciseId, { beforeDate: state.date, excludeId: original?.id });
-      const pb = personalBest(sessions, entry.exerciseId, { excludeId: original?.id });
+      const last = lastRecord(sessions, entry.exerciseId, { beforeDate: state.date, excludeId: state.id });
+      const similar = last ? [] : similarRecords(sessions, exMap, entry.exerciseId, { beforeDate: state.date, excludeId: state.id });
+      const pb = personalBest(sessions, entry.exerciseId, { excludeId: state.id });
       const sug = suggestNext(last, ex, { failureOk: plan.intensity !== 'rir' });
       const [rLo, rHi] = repRange(ex);
       const card = h(`<div class="ex-card ${entry.done ? 'done' : ''}"><div class="ex-head">${muscleIcon(ex0)}<span class="name">${esc(tg?.name || ex.name)}${tg?.name && tg.name !== ex.name ? `<small class="muted">（${esc(ex.name)}の記録を引き継ぎ）</small>` : ''}<br><span class="badge">${esc(ex.part)}</span> <span class="badge">${esc(ex.equipment)}</span></span><button type="button" class="done-btn" data-a="done">${entry.done ? '✓ 完了' : '完了'}</button><button class="icon-btn" data-a="rm" aria-label="種目を外す">✕</button></div>
@@ -254,7 +279,7 @@ async function editor(c, editId, params = {}) {
         <button class="btn btn-sm btn-ghost" data-a="addset">＋ セット追加</button><span class="small muted vol" style="margin-left:10px"></span>
         <p class="small muted" style="margin:6px 0 0">余力＝あと何回できたか（0＝限界・1＝あと1回・2＝あと2回）。目安は1〜2。任意。</p></div></div>`);
       const doneSum = () => { const ok = entry.sets.filter((x) => Number(x.reps) > 0); card.querySelector('.ex-done-sum').textContent = ok.length ? ok.map((x) => `${x.weight ? x.weight + 'kg' : '自重'}×${x.reps}`).join(' / ') + `（${ok.length}セット）` : 'セット未入力'; };
-      card.querySelector('[data-a=done]').onclick = () => { entry.done = !entry.done; card.classList.toggle('done', entry.done); card.querySelector('[data-a=done]').textContent = entry.done ? '✓ 完了' : '完了'; doneSum(); saveDraft(); if (entry.done) { const nx = card.nextElementSibling; if (nx && !nx.classList.contains('done')) nx.scrollIntoView({ behavior: 'smooth', block: 'start' }); } };
+      card.querySelector('[data-a=done]').onclick = () => { const bad = entry.sets.some((x) => x.rpe != null && (x.rpe < 5 || x.rpe > 10)); if (!entry.done && bad) return toast('余力は0〜5で入力してください', 'err'); entry.done = !entry.done; if (entry.done && hasReps(entry)) autoSave().then(() => toast(`${ex0.name}を記録に保存しました`), () => toast('保存できませんでした。もう一度「完了」を押してください', 'err')); card.classList.toggle('done', entry.done); card.querySelector('[data-a=done]').textContent = entry.done ? '✓ 完了' : '完了'; doneSum(); saveDraft(); if (entry.done) { const nx = card.nextElementSibling; if (nx && !nx.classList.contains('done')) nx.scrollIntoView({ behavior: 'smooth', block: 'start' }); } };
       doneSum();
       const setsEl = card.querySelector('.sets');
       const updVol = () => { card.querySelector('.vol').textContent = `ボリューム ${Math.round(entryVolume(entry)).toLocaleString()}kg`; };
@@ -269,7 +294,7 @@ async function editor(c, editId, params = {}) {
         });
         updVol();
       };
-      card.querySelector('[data-a=rm]').onclick = () => { state.entries.splice(idx, 1); draw(); saveDraft(); };
+      card.querySelector('[data-a=rm]').onclick = () => { state.entries.splice(idx, 1); draw(); saveDraft(); if (state.id && !original) autoSave(entry.exerciseId); };
       card.querySelector('[data-a=addset]').onclick = () => { const p = entry.sets[entry.sets.length - 1]; entry.sets.push(p ? { weight: p.weight, reps: null, rpe: null } : { weight: null, reps: null, rpe: null }); drawSets(); };
       const cp = card.querySelector('[data-a=copy]'); if (cp) cp.onclick = () => { entry.sets = last.sets.map((s) => ({ weight: s.weight, reps: s.reps, rpe: null })); drawSets(); toast('前回の内容をコピーしました'); };
       const sg = card.querySelector('[data-a=sug]'); if (sg) sg.onclick = () => { entry.sets = Array.from({ length: sug.sets }, () => ({ weight: sug.weight, reps: sug.reps })); drawSets(); toast('目安を入力しました。実際の結果に合わせて修正してください'); };
@@ -295,11 +320,14 @@ async function editor(c, editId, params = {}) {
     if (!state.date || state.date > today()) return toast('日付を正しく入力してください', 'err');
     if (state.durationMin !== null && (state.durationMin <= 0 || state.durationMin > 600)) return toast('トレーニング時間を確認してください', 'err');
     for (const e of state.entries) for (const s of e.sets) if (s.rpe != null && (s.rpe < 5 || s.rpe > 10)) return toast('余力は0〜5で入力してください', 'err');
-    const entries = state.entries.map(({ done, ...e }) => ({ ...e, ...(e.target ? { target: { sets: e.target.sets, repLo: e.target.repLo, repHi: e.target.repHi } } : {}), sets: e.sets.filter((s) => Number(s.reps) > 0).map((s) => (s.rpe != null ? { weight: Number(s.weight) || 0, reps: Number(s.reps), rpe: Number(s.rpe) } : { weight: Number(s.weight) || 0, reps: Number(s.reps) })) })).filter((e) => e.sets.length);
+    await saving.catch(() => {});
+    const entries = state.entries.map(cleanEntry).filter((e) => e.sets.length);
     if (!entries.length) return toast('回数が入力されたセットがありません', 'err');
     if (state.planDow == null) { delete state.planDow; delete state.planTitle; }
-    const prs = entries.flatMap((e) => detectPR(sessions, e, original?.id).map((p) => `${exMap[e.exerciseId]?.name}：${p}`));
-    const saved = await db.put('sessions', { ...state, entries, ...(prs.length ? { prs } : {}) });
+    const prs = entries.flatMap((e) => detectPR(sessions, e, state.id).map((p) => `${exMap[e.exerciseId]?.name}：${p}`));
+    const rec = { ...state, entries, prs };
+    if (!prs.length) delete rec.prs;
+    const saved = await db.put('sessions', rec);
     clearTimeout(draftTimer); draftTimer = null; await db.setSetting(DKEY, null);
     if (prs.length) toast(`🏆 自己ベスト更新！ ${prs.join(' / ')}`, 'pr'); else toast('トレーニングを保存しました');
     location.hash = `#training?summary=${saved.id}`;
@@ -314,7 +342,7 @@ async function todayDoneCard(c, sessions, exMap) {
   const ss = sessions.filter((x) => x.date === t && (x.entries || []).length).sort((a, b) => (a.createdAt || '').localeCompare(b.createdAt || ''));
   const last = ss[ss.length - 1];
   const draft = await db.getSetting('trainingDraft', null);
-  const hasDraft = hasSets(draft?.state);
+  const hasDraft = hasUnsaved(draft?.state);
   const pastDraft = hasDraft && draft.state.date !== t;
   const editDraft = await db.getSetting('trainingEditDraft', null);
   const hasEditDraft = editDraft?.editId && ss.some((x) => x.id === editDraft.editId);

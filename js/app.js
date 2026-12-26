@@ -5,7 +5,7 @@ import { getPlan } from './plan.js';
 import { h, esc } from './util.js';
 import { initAutoUpdate } from './autoUpdate.js';
 
-export const APP_VERSION = '0.25.3';
+export const APP_VERSION = '0.25.4';
 
 // 左メニュー（ホーム・身体管理・事業管理・生活管理・人生設計・思考・自己成長・お金・資産管理・時間管理・設定）。
 // 身体管理（group: 'body'）の画面は、身体管理を開いている間だけ左メニューに小項目として表示する。
@@ -121,6 +121,7 @@ async function render() {
 let achTimer = null;
 function scheduleAchievementCheck() {
   clearTimeout(achTimer);
+  if (/^#training\?(.*&)?(new|edit)=/.test(location.hash)) return; // 筋トレの記録中は画面を覆わない（記録画面を出た時に確認する）
   achTimer = setTimeout(() => import('./views/achievements.js').then((m) => m.checkNew()).catch(() => {}), 900);
 }
 window.addEventListener('db-change', (e) => { if (['weights', 'sessions', 'meals', 'recovery'].includes(e.detail?.store)) scheduleAchievementCheck(); });
