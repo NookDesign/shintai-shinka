@@ -232,6 +232,7 @@ async function addTraining({ sets, menuDow }) {
     for (const s of sets) {
       let e = entries.find((x) => x.exerciseId === s.exerciseId);
       if (!e) { e = { exerciseId: s.exerciseId, ...(targetOf(s.exerciseId) ? { target: targetOf(s.exerciseId) } : {}), sets: [] }; entries.push(e); }
+      if (e.done) e.done = false; // 記録途中の種目に足した分は、もう一度「完了」か「保存する」で保存する
       // 下書きの空欄セット（回数未入力）を先に埋め、足りなければ追加
       for (let k = 0; k < s.sets; k++) {
         const blank = e.sets.find((x) => !(Number(x.reps) > 0));

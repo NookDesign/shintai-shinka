@@ -65,7 +65,9 @@ export async function loadChatData(now = new Date()) {
     doneSets[e.exerciseId] = (doneSets[e.exerciseId] || 0) + n;
     const nm = ctx.exMap[e.exerciseId]?.name; if (nm) doneNames[nm] = (doneNames[nm] || 0) + n;
   };
-  todaySessions.forEach((s) => s.entries.forEach(addE));
+  // 「完了」で保存した記録と、その続きの下書きは同じ内容なので、下書きの方だけを数える
+  const notInDraft = (s) => !draft?.id || s.id !== draft.id;
+  todaySessions.filter(notInDraft).forEach((s) => s.entries.forEach(addE));
   (draft?.entries || []).forEach((e) => { addE(e); if (e.done) doneFlag[e.exerciseId] = true; });
   const items = (adv.plan.items || []).map((i) => {
     const names = [itemName(i, ctx.exMap), ...(i.aliases || [])];
@@ -371,7 +373,7 @@ function todayByName(d) {
   const by = new Map();
   const add = (e) => { const ex = d.ctx.exMap[e.exerciseId]; if (!ex) return; const sets = (e.sets || []).filter((x) => Number(x.reps) > 0); if (!sets.length) return;
     const g = by.get(ex.name) || { ex, sets: [] }; g.sets.push(...sets.map((x) => ({ weight: Number(x.weight) || 0, reps: Number(x.reps) }))); by.set(ex.name, g); };
-  d.todaySessions.forEach((s) => s.entries.forEach(add));
+  d.todaySessions.filter((s) => !d.draft?.id || s.id !== d.draft.id).forEach((s) => s.entries.forEach(add));
   (d.draft?.entries || []).forEach(add);
   return by;
 }
