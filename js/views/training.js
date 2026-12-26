@@ -98,11 +98,20 @@ const isPending = (e) => (e.sets || []).some((x) => Number(x.reps) > 0 && !isRea
 const hasUnsaved = (st) => !!st && (st.dirty || !st.id ? (st.entries || []).some(hasReps) : (st.entries || []).some(isPending));
 // 入力中の種目 → 保存する形（回数を入れたセットだけ。画面用の項目は外す）
 const cleanEntry = ({ done, ...e }) => ({ ...e, ...(e.target ? { target: { sets: e.target.sets, repLo: e.target.repLo, repHi: e.target.repHi } } : {}), sets: e.sets.filter((x) => Number(x.reps) > 0).map((x) => ({ weight: Number(x.weight) || 0, reps: Number(x.reps), ...(x.rpe != null ? { rpe: Number(x.rpe) } : {}) })) });
+// 夜0時をまたいだトレーニング：少し前まで入力していた記録は、日付が変わっても同じ記録の続きとして開く
+const CONTINUE_MS = 4 * 3600000;
+const isContinuing = (d) => !!d?.state && (d.state.entries || []).some(hasReps) && Date.now() - Date.parse(d.state.inputAt || d.savedAt || '') < CONTINUE_MS;
+// 昨日の日付で、さっきまで入力していた記録（今日の画面が空の時に、開く場所を知らせる）
+const lateNight = (sessions, exceptId = null) => sessions.filter((x) => x.id !== exceptId && x.date === addDays(today(), -1) && (x.entries || []).length && Date.now() - Date.parse(x.updatedAt || '') < 12 * 3600000).pop() || null;
+const lateNightCard = (x) => h(`<div class="card section-gap" style="border-color:rgba(120,189,232,.5)"><p class="small" style="margin:0 0 10px"><b>${jpDate(x.date)}の記録に、${x.entries.length}種目・${x.entries.reduce((a, e) => a + e.sets.length, 0)}セットが残っています。</b><br>日付が変わったので、昨日の記録に入っています。</p><a class="btn btn-sm btn-primary" href="#training?edit=${x.id}">${jpDate(x.date)}の記録を開く</a></div>`);
+// 「破棄して最初から」で消した入力の控え（7日間）
+const TRASH = 'trainingDraftTrash';
+const trashList = async () => (await db.getSetting(TRASH, [])).filter((x) => Date.now() - Date.parse(x.at) < 7 * 86400000);
 const SESSION_FATIGUE = ['とても軽い', '軽い', 'ふつう', 'きつい', '限界'];
 async function editor(c, editId, params = {}) {
   // 自動保存した記録に、入力途中の下書きが残っている場合：同じ記録を2か所で編集しない
   const nd = await db.getSetting('trainingDraft', null);
-  if (editId && nd?.state?.id === editId) { if (nd.state.date === today() || hasUnsaved(nd.state)) editId = null; else await db.setSetting('trainingDraft', null); }
+  if (editId && nd?.state?.id === editId) { if (nd.state.date === today() || hasUnsaved(nd.state) || isContinuing(nd)) editId = null; else await db.setSetting('trainingDraft', null); }
   const plan = await getPlan();
   const sessions = await db.getAll('sessions');
   let exMap = await exerciseMap();
@@ -116,9 +125,10 @@ async function editor(c, editId, params = {}) {
   const draft = await db.getSetting(DKEY, null);
   let restored = false;
   if (original) { if (draft && draft.editId === original.id && draft.state) { state = draft.state; restored = true; } }
-  else if (draft && draft.state && (draft.state.entries || []).length && (draft.state.date === today() || hasUnsaved(draft.state))) { state = draft.state; restored = true; }
+  else if (draft && draft.state && (draft.state.entries || []).length && (draft.state.date === today() || hasUnsaved(draft.state) || isContinuing(draft))) { state = draft.state; restored = true; }
   // 「保存する」を押さないまま日付が変わった下書き。捨てずに、その日の記録として保存できるようにする
-  const unsavedPast = restored && !original && state.date !== today();
+  const past = restored && !original && state.date !== today();
+  const unsavedPast = past && hasUnsaved(state);
   if (!state.id) state.id = db.uid(); // 自動保存で同じ記録を更新し続けるため、番号は最初に決める
   let draftTimer = null;
   const writeDraft = () => { clearTimeout(draftTimer); draftTimer = null; if (original && !hasUnsaved(state)) return db.setSetting(DKEY, null); return db.setSetting(DKEY, { state, ...(original ? { editId: original.id } : {}), savedAt: new Date().toISOString() }); };
@@ -144,7 +154,7 @@ async function editor(c, editId, params = {}) {
       const entries = [...kept.values()];
       state.dirty = false;
       if (!entries.length) { if (cur && !original) await db.del('sessions', cur.id); return writeDraft(); }
-      const { dirty, ...rec } = { ...state, entries, createdAt: cur?.createdAt || state.createdAt };
+      const { dirty, inputAt, ...rec } = { ...state, entries, createdAt: cur?.createdAt || state.createdAt };
       if (!rec.createdAt) delete rec.createdAt;
       if (!(rec.durationMin > 0 && rec.durationMin <= 600)) rec.durationMin = cur?.durationMin ?? null;
       for (const e of rec.entries) for (const x of e.sets) if (x.rpe != null && (x.rpe < 5 || x.rpe > 10)) delete x.rpe;
@@ -159,7 +169,7 @@ async function editor(c, editId, params = {}) {
     }).catch((e) => { state.dirty = true; status('自動保存できませんでした。「保存する」を押してください'); throw e; }));
   };
   // 変更のたびに呼ぶ：下書きはすぐ、記録は入力が落ち着いてから（途中の「6」を60kgの前に保存し続けないため）
-  const changed = () => { state.dirty = true; saveDraft(); clearTimeout(autoTimer); autoTimer = setTimeout(() => autoSave().catch(() => {}), 700); };
+  const changed = () => { state.dirty = true; state.inputAt = new Date().toISOString(); saveDraft(); clearTimeout(autoTimer); autoTimer = setTimeout(() => autoSave().catch(() => {}), 700); };
   // 計画メニューを読み込む（未追加の種目だけ。セットは空欄＝実施した分だけ入力して保存）
   const loadPlan = (dow) => {
     const date = state.date;
@@ -192,10 +202,12 @@ async function editor(c, editId, params = {}) {
 
   c.appendChild(h(`<div class="page-head"><div><h1>${original ? 'トレーニングを編集' : 'トレーニングを記録'}</h1><p>入力すると自動で保存されます</p><p class="small auto-status" style="color:var(--ok);margin:2px 0 0;min-height:1.4em"></p></div><a class="btn btn-ghost" href="#training">← 戻る</a></div>`));
   if (restored) {
-    const rb = h(`<div class="card section-gap" style="border-color:rgba(120,189,232,.5)"><div class="row" style="align-items:center;margin:0"><span class="small grow">${unsavedPast ? `<b class="warn">${jpDate(state.date)}の記録がまだ保存されていません。</b><br>内容を確認して、一番下の「保存する」を押すと${jpDate(state.date)}の記録になります。` : `記録途中の内容を復元しました（${new Date(draft.savedAt).toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' })}保存）`}</span><button class="btn btn-sm btn-ghost" data-a="discard">破棄して最初から</button></div></div>`);
-    rb.querySelector('[data-a=discard]').onclick = async () => { if (unsavedPast && !(await confirmDialog('保存していない記録を破棄', `${jpDate(state.date)}の、まだ記録に入っていない入力内容を消します。元に戻せません。`))) return; clearTimeout(draftTimer); draftTimer = null; clearTimeout(autoTimer); autoTimer = null; await saving.catch(() => {}); finished = true; await db.setSetting(DKEY, null); c.innerHTML = ''; editor(c, editId, params); };
+    const rb = h(`<div class="card section-gap" style="border-color:rgba(120,189,232,.5)"><div class="row" style="align-items:center;margin:0"><span class="small grow">${unsavedPast ? `<b class="warn">${jpDate(state.date)}の記録がまだ保存されていません。</b><br>内容を確認して、一番下の「保存する」を押すと${jpDate(state.date)}の記録になります。` : past ? `<b>${jpDate(state.date)}の記録の続きです。</b><br>日付が変わっても、このまま入力すれば${jpDate(state.date)}の記録に自動で保存されます。` : `記録途中の内容を復元しました（${new Date(draft.savedAt).toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' })}保存）`}</span><button class="btn btn-sm btn-ghost" data-a="discard">破棄して最初から</button></div></div>`);
+    rb.querySelector('[data-a=discard]').onclick = async () => { if (state.entries.some(hasReps)) { if (!(await confirmDialog('この画面の入力を閉じる', '画面を空にして最初から入力します。自動保存された分は「履歴」に残ります。閉じた入力は、7日間は筋トレ画面から戻せます。', '最初から'))) return; await db.setSetting(TRASH, [{ at: new Date().toISOString(), state: JSON.parse(JSON.stringify(state)) }, ...(await trashList())].slice(0, 5)); } clearTimeout(draftTimer); draftTimer = null; clearTimeout(autoTimer); autoTimer = null; await saving.catch(() => {}); finished = true; await db.setSetting(DKEY, null); c.innerHTML = ''; editor(c, editId, params); };
     c.appendChild(rb);
   }
+  const late = !original && !state.entries.some(hasReps) ? lateNight(sessions, state.id) : null;
+  if (late) c.appendChild(lateNightCard(late));
   const nowHM = () => { const d = new Date(); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
   const meta = h(`<div class="card"><div class="row">
     <div class="field"><label>日付</label><input type="date" name="date" value="${state.date}" max="${today()}"></div></div>
@@ -351,7 +363,7 @@ async function editor(c, editId, params = {}) {
     const prs = entries.flatMap((e) => detectPR(sessions, e, state.id).map((p) => `${exMap[e.exerciseId]?.name}：${p}`));
     const rec = { ...state, entries, prs };
     if (!prs.length) delete rec.prs;
-    delete rec.dirty;
+    delete rec.dirty; delete rec.inputAt;
     const saved = await db.put('sessions', rec);
     clearTimeout(draftTimer); draftTimer = null; await db.setSetting(DKEY, null);
     if (prs.length) toast(`🏆 自己ベスト更新！ ${prs.join(' / ')}`, 'pr'); else toast('トレーニングを保存しました');
@@ -385,7 +397,24 @@ async function todayDoneCard(c, sessions, exMap) {
       return `<div class="li"><div class="grow"><div class="t">${esc(ex.name)} <span class="small muted">${g.sets.length}セット${v ? `・${Math.round(v).toLocaleString()}kg` : ''}</span></div><div class="s td-sets">${g.sets.map((x) => `${x.weight ? x.weight + 'kg' : '自重'}×${x.reps}`).join(' / ')}</div></div><a class="btn btn-sm" href="#training?edit=${g.sid}&addset=${id}">＋1セット</a></div>`; }).join('')}</div>
       <div class="row section-gap" style="margin-bottom:0"><a class="btn btn-sm" href="#training?edit=${last.id}&plan=1">メニューの残りを追加</a><a class="btn btn-sm btn-ghost" href="#training?edit=${last.id}">種目を追加・編集</a><a class="btn btn-sm btn-ghost" href="#training?summary=${last.id}">まとめ</a></div>`
     : `<p class="small muted" style="margin:0 0 10px">まだ今日の記録はありません。</p><a class="btn btn-primary btn-block" href="#training?new=1&plan=1">今日のメニューで記録を始める</a>`}</div>`);
+  const late = !ss.length ? lateNight(sessions) : null;
+  if (late) c.appendChild(lateNightCard(late));
   c.appendChild(card);
+  const tr = (await trashList())[0];
+  if (tr) {
+    const n = tr.state.entries.filter(hasReps);
+    const tc = h(`<div class="card section-gap"><p class="small muted" style="margin:0 0 10px">閉じた入力があります：${jpDate(tr.state.date)}・${esc(n.map((e) => exMap[e.exerciseId]?.name || '種目').join('・'))}</p><div class="row" style="margin:0"><button class="btn btn-sm" data-a="back">入力画面に戻す</button><button class="btn btn-sm btn-ghost" data-a="drop">控えを消す</button></div></div>`);
+    const rest = async () => db.setSetting(TRASH, (await trashList()).filter((x) => x.at !== tr.at));
+    tc.querySelector('[data-a=back]').onclick = async () => {
+      const cur = await db.getSetting('trainingDraft', null);
+      await rest();
+      if (cur?.state && cur.state.id !== tr.state.id && cur.state.entries?.some(hasReps)) await db.setSetting(TRASH, [{ at: new Date().toISOString(), state: cur.state }, ...(await trashList())].slice(0, 5));
+      await db.setSetting('trainingDraft', { state: { ...tr.state, dirty: true, inputAt: new Date().toISOString() }, savedAt: new Date().toISOString() });
+      location.hash = '#training?new=1';
+    };
+    tc.querySelector('[data-a=drop]').onclick = async () => { await rest(); tc.remove(); };
+    c.appendChild(tc);
+  }
 }
 
 function pickExercise(exMap) {

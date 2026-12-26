@@ -48,8 +48,9 @@ async function tryUpdate() {
   clearTimeout(timer); timer = null;
   if (!pending || updating || !visible()) return; // 裏にある間は待ち、戻った時に続ける
   const tried = readTried();
-  if (tried?.version === pending && Date.now() - tried.at < RETRY_MS) { showBar(pending); return; }
-  if (await isBusy()) { showBar(pending); timer = setTimeout(tryUpdate, 3000); return; }
+  if (tried?.version === pending && Date.now() - tried.at < RETRY_MS && !/^#training\?(.*&)?(new|edit)=/.test(location.hash)) { showBar(pending); return; }
+  // 筋トレの記録中は更新のボタンも出さない（記録画面を出た時に更新する）
+  if (await isBusy()) { const { id, params } = getRoute(); if (id === 'training' && (params.new || params.edit)) bar()?.remove(); else showBar(pending); timer = setTimeout(tryUpdate, 3000); return; }
   if (updating || !visible()) return;
   if (!writeTried({ version: pending, at: Date.now() })) { showBar(pending); return; } // 試した印を残せない時は自動で繰り返さない
   updating = true;
