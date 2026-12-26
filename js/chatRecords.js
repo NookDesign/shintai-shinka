@@ -232,7 +232,6 @@ async function addTraining({ sets, menuDow }) {
     for (const s of sets) {
       let e = entries.find((x) => x.exerciseId === s.exerciseId);
       if (!e) { e = { exerciseId: s.exerciseId, ...(targetOf(s.exerciseId) ? { target: targetOf(s.exerciseId) } : {}), sets: [] }; entries.push(e); }
-      if (e.done) e.done = false; // 記録途中の種目に足した分は、もう一度「完了」か「保存する」で保存する
       // 下書きの空欄セット（回数未入力）を先に埋め、足りなければ追加
       for (let k = 0; k < s.sets; k++) {
         const blank = e.sets.find((x) => !(Number(x.reps) > 0));
@@ -241,14 +240,17 @@ async function addTraining({ sets, menuDow }) {
     }
   };
   const draft = await db.getSetting('trainingDraft', null);
+  let id = null;
   if (draft?.state?.date === t && (draft.state.entries || []).length) {
+    // 記録途中：入力画面（下書き）と記録の両方に足す。同じ番号なので二重にはならない
+    id = draft.state.id || (draft.state.id = db.uid());
     addTo(draft.state.entries);
     await db.setSetting('trainingDraft', { ...draft, savedAt: new Date().toISOString() });
-    return 'draft';
   }
   const sessions = (await db.getByDate('sessions', t)).filter((s) => (s.entries || []).length);
-  let s = sessions.find((x) => x.planDow === menuDow) || null;
+  let s = sessions.find((x) => (id ? x.id === id : x.planDow === menuDow)) || null;
   if (!s) s = { date: t, durationMin: null, startTime: null, endTime: null, note: 'コーチ相談から登録', entries: [], ...(pd && isTrainingDay(pd) ? { planDow: menuDow, planTitle: pd.title } : {}) };
+  if (id) s.id = id;
   addTo(s.entries);
   s.entries.forEach((e) => { e.sets = e.sets.filter((x) => Number(x.reps) > 0).map((x) => ({ weight: Number(x.weight) || 0, reps: Number(x.reps), ...(x.rpe != null ? { rpe: x.rpe } : {}) })); });
   await db.put('sessions', s);
