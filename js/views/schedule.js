@@ -9,6 +9,8 @@ import { loadAgenda, agendaOn, agendaBetween, dayMin, clock, syncText, topicOf }
 import { catOf } from '../calendarSync.js';
 
 const KIND_IC = { wake: '☀', gym: '🏋', biz: '💼', prep: '🚪', work: '🍽', meet: '🤝', bed: '☾' };
+// 予定の分類ごとのアイコン（色分けC案と対。完了は ✓）
+const CAT_IC = { meet: '🤝', move: '🚌', trip: '🧳', money: '🛍️', work: '🍽', biz: '💼', train: '🏋', learn: '📚', other: '📌', none: '📌' };
 const pct = (a, b) => (b ? Math.min(100, Math.round((a / b) * 100)) : 0);
 
 // 時刻の選択（0〜26時・5分刻み）。深夜は前日の続きとして「25:00」のように書ける（25:00＝翌1:00）
@@ -113,7 +115,7 @@ async function dayForm(date) {
 // 色の見方（本人決定 2026-12-27 C案）。自動で分け、予定をタップして「色（分類）」で変えられる
 const LEGEND = ['meet', 'move', 'trip', 'money', 'other'];
 export const colorLegend = () => h(`<div class="cat-legend small" style="display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;margin:10px 0 2px;color:var(--muted)">
-  ${LEGEND.map((id) => { const c = catOf(id); return `<span style="white-space:nowrap"><span style="color:${c[2]}">●</span> ${esc(c[1])}</span>`; }).join('')}
+  ${LEGEND.map((id) => { const c = catOf(id); return `<span style="white-space:nowrap">${CAT_IC[id]} <span style="color:${c[2]}">${esc(c[1])}</span></span>`; }).join('')}
   <span style="white-space:nowrap"><span style="color:var(--green)">✓</span> 完了</span>
   <span style="flex-basis:100%">色は自動で分けます。予定をタップして「色（分類）」で変えられます（手で変えた色は同期で戻りません）。</span></div>`);
 // ---- 予定の部品（目立たせる行・詳細を開く） ----
@@ -127,7 +129,7 @@ export function planRow(p, onChange, { dayLabel = false, plain = false, head = f
   const until = head && p.midnight;
   const time = until ? '今日中' : dayLabel && !p.t && p.src === 'taska' && p.ref.kind === 'reminder' ? 'その日中' : planTime(p);
   const el = h(`<button type="button" class="hs-row ${plain ? 'hs-plain' : 'hs-plan'} ${p.state}" style="--c:${p.color}">
-    <span class="hs-t">${time}</span><span class="hs-ic">${p.state === 'done' ? '✓' : p.meet ? KIND_IC.meet : '●'}</span>
+    <span class="hs-t">${time}</span><span class="hs-ic">${p.state === 'done' ? '✓' : CAT_IC[p.cat] || '📌'}</span>
     <span class="hs-l">${esc(p.title)}<small>${planSub(p)}${until && !p.done ? '・期限 24:00' : ''}</small></span><span class="hs-go">›</span></button>`);
   el.onclick = (e) => { e.stopPropagation(); openPlan(p, onChange); };
   return el;
