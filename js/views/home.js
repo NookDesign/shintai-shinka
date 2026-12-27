@@ -4,7 +4,7 @@
 import * as db from '../db.js';
 import { exerciseMap, personalBest, nutritionForDate } from '../data.js';
 import { today, trainToday, h, esc, fmt, toast, jpDate, jpDateFull } from '../util.js';
-import { weightForm, sizeForm } from '../forms.js';
+import { weightForm, sizeForm, suppTargetForm } from '../forms.js';
 import { loadTrainerContext, dailyCard } from '../trainerUI.js';
 import { recoveryForm } from './recovery.js';
 import { todayCards } from '../todayMenu.js';
@@ -13,7 +13,7 @@ import { domainSummary } from './homeOverview.js';
 import { hm } from '../life.js';
 import { soreFold } from '../soremap.js';
 import { getHomeLayout, homeLayoutForm } from '../homeLayout.js';
-import { KINDS, STEP, isQuick, quickTotals, tapQuick } from '../quickSupp.js';
+import { KINDS, STEP, isQuick, quickTotals, tapQuick, targetText, targetState, getTargets } from '../quickSupp.js';
 
 export async function renderHome(c) {
   const t = today();
@@ -37,8 +37,10 @@ export async function renderHome(c) {
   // 下のカードを読み込んでいる間もタップできるよう、まだ無いカード（mealEl・tw）は更新を飛ばす
   const supp = h(`<div class="card full home-supp"><h2><span>飲んだらタップ</span><span class="small muted">1タップ＝粉末${STEP}g</span></h2>
     <div class="hsp-grid">${Object.entries(KINDS).map(([k, v]) => `<div class="hsp" data-k="${k}">
-      <button type="button" class="hsp-add" aria-label="${v.name}を${STEP}g追加"><span class="hsp-n">${v.name}</span><b class="hsp-g" aria-live="polite"></b><span class="hsp-p">＋${STEP}g</span></button>
-      <button type="button" class="btn btn-sm hsp-sub" aria-label="${v.name}を${STEP}g戻す">−${STEP}g 戻す</button></div>`).join('')}</div></div>`);
+      <button type="button" class="hsp-add" aria-label="${v.name}を${STEP}g追加"><span class="hsp-n">${v.name}</span><b class="hsp-g" aria-live="polite"></b><span class="hsp-t"></span><span class="progress hsp-bar"><div></div></span><span class="hsp-s"></span><span class="hsp-p">＋${STEP}g</span></button>
+      <button type="button" class="btn btn-sm hsp-sub" aria-label="${v.name}を${STEP}g戻す">−${STEP}g 戻す</button></div>`).join('')}</div>
+    <button type="button" class="btn btn-sm btn-ghost hsp-edit">目標を変更</button></div>`);
+  let targets = await getTargets();
   const showSupp = (meals) => {
     const g = quickTotals(meals);
     supp.querySelectorAll('.hsp').forEach((el) => {
@@ -46,6 +48,12 @@ export async function renderHome(c) {
       el.classList.toggle('on', v > 0);
       el.querySelector('.hsp-g').innerHTML = v > 0 ? `<small>今日</small>${v}<small>g</small>` : '<small>今日は未記録</small>';
       el.querySelector('.hsp-sub').disabled = !(v > 0);
+      const tg = targets[el.dataset.k], st = targetState(v, tg);
+      el.querySelector('.hsp-t').textContent = targetText(tg);
+      el.querySelector('.hsp-bar').hidden = !st;
+      el.querySelector('.hsp-bar > div').style.width = `${st?.pct || 0}%`;
+      el.querySelector('.hsp-s').textContent = st?.text || '';
+      el.querySelector('.hsp-s').className = `hsp-s ${st?.cls || ''}`;
     });
   };
   showSupp(todayMeals);
@@ -62,6 +70,9 @@ export async function renderHome(c) {
     el.querySelector('.hsp-add').onclick = () => tap(el.dataset.k, 1);
     el.querySelector('.hsp-sub').onclick = () => tap(el.dataset.k, -1);
   });
+  supp.querySelector('.hsp-edit').onclick = async () => {
+    if (await suppTargetForm(targets)) { targets = await getTargets(); showSupp(await db.getByDate('meals', t)); }
+  };
   c.appendChild(supp);
 
   // ① あいさつ・今日の達成状況（最重要。未完了をタップすると入力へ）
