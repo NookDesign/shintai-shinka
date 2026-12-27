@@ -3,7 +3,7 @@
 // ホームでは何も新しく保存しない。各画面の正本を読んで要点だけ表示し、詳細は各画面へ移動する。
 import * as db from '../db.js';
 import { exerciseMap, personalBest, nutritionForDate } from '../data.js';
-import { today, h, esc, fmt, jpDate, jpDateFull, weekStart } from '../util.js';
+import { today, trainToday, h, esc, fmt, jpDate, jpDateFull, weekStart } from '../util.js';
 import { weightForm, sizeForm } from '../forms.js';
 import { loadTrainerContext, dailyCard } from '../trainerUI.js';
 import { recoveryForm } from './recovery.js';
@@ -34,7 +34,7 @@ export async function renderHome(c) {
   const hello = hr < 11 ? 'おはよう' : hr < 18 ? 'お疲れさま' : 'こんばんは';
   const checks = [
     ['weight', '体重', weights.some((w) => w.date === t)],
-    ['training', '筋トレ', sessions.some((s) => s.date === t && (s.entries || []).length)],
+    ['training', '筋トレ', sessions.some((s) => s.date === trainToday() && (s.entries || []).length)],
     ['meal', '食事', !!nut],
     ['sleep', '睡眠・体調', !!rec],
     ['size', '身体測定', todayMeas.length > 0],

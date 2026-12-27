@@ -5,7 +5,7 @@
 // ・answer() が返すのは吹き出しの配列 [{ text, link?: { href, label } }]。会話の履歴は setting coachChat に保存。
 import * as db from './db.js';
 import { lastRecord, suggestNext, getGoals, requiredPace } from './data.js';
-import { today, addDays, weekStart, jpDate, avg } from './util.js';
+import { today, trainToday, addDays, weekStart, jpDate, avg } from './util.js';
 import { loadTrainerContext } from './trainerUI.js';
 import { evaluateDay, dayNutrition } from './trainer.js';
 import { getPlan, todayAdvice, isTrainingDay, itemName, weekReport, DOW_JP, REST_TEXT, dowOf } from './plan.js';
@@ -47,15 +47,15 @@ export const QUICK = [
 export async function loadChatData(now = new Date()) {
   const ctx = await loadTrainerContext();
   const plan = await getPlan();
-  const t = today();
-  const rec = ctx.recoveryBy[t] || null;
+  const t = today(), tt = trainToday(); // tt：筋トレの日付（朝5時までは前日）
+  const rec = ctx.recoveryBy[t] || ctx.recoveryBy[tt] || null;
   const latestW = ctx.weights[ctx.weights.length - 1] || null;
   const draftRaw = await db.getSetting('trainingDraft', null);
-  const draft = draftRaw?.state?.date === t ? draftRaw.state : null;
-  const todaySessions = (ctx.sessionsBy[t] || []).filter((s) => (s.entries || []).length);
+  const draft = draftRaw?.state?.date === tt ? draftRaw.state : null;
+  const todaySessions = (ctx.sessionsBy[tt] || []).filter((s) => (s.entries || []).length);
   // 今日のメニュー：ホームで選んだもの → 記録途中・保存済みの記録のメニュー → 曜日の予定
-  const menuDow = (await getTodayMenu(plan, t)) ?? draft?.planDow ?? todaySessions.find((s) => s.planDow != null)?.planDow ?? null;
-  const adv = todayAdvice(plan, t, { rec, sessions: ctx.sessions, exMap: ctx.exMap, latestWeight: latestW?.weight ?? null, menuDow });
+  const menuDow = (await getTodayMenu(plan, tt)) ?? draft?.planDow ?? todaySessions.find((s) => s.planDow != null)?.planDow ?? null;
+  const adv = todayAdvice(plan, tt, { rec, sessions: ctx.sessions, exMap: ctx.exMap, latestWeight: latestW?.weight ?? null, menuDow });
   // 種目ごとの今日の実施セット数（保存済み＋記録途中）
   const doneSets = {}, doneFlag = {};
   // 種目IDに加えて種目名でも数える（同じ名前の種目が別IDで登録されていても漏らさない）
@@ -74,16 +74,16 @@ export async function loadChatData(now = new Date()) {
     const done = Math.max(doneSets[i.exerciseId] || 0, ...names.map((n) => doneNames[n] || 0));
     const complete = !!doneFlag[i.exerciseId] || done >= i.sets;
     const ex = ctx.exMap[i.exerciseId];
-    const sug = suggestNext(lastRecord(ctx.sessions, i.exerciseId, { beforeDate: addDays(t, -1) }), ex ? { ...ex, repLo: i.repLo, repHi: i.repHi } : null, { failureOk: plan.intensity !== 'rir' });
+    const sug = suggestNext(lastRecord(ctx.sessions, i.exerciseId, { beforeDate: addDays(tt, -1) }), ex ? { ...ex, repLo: i.repLo, repHi: i.repHi } : null, { failureOk: plan.intensity !== 'rir' });
     return { ...i, name: itemName(i, ctx.exMap), done, left: complete ? 0 : Math.max(0, i.sets - done), complete, sug };
   });
   const day = evaluateDay(ctx, t, { final: false });
   const nut = dayNutrition(ctx.mealsBy[t] || []);
   const doneList = Object.entries(doneNames).filter(([, n]) => n > 0).map(([n, k]) => `${n} ${k}セット`);
   const life = await loadLifeData();
-  const sched = daySchedule(life, plan, t);
+  const sched = daySchedule(life, plan, tt);
   const goals = await getGoals();
-  return { ctx, plan, t, now, menuDow, life, sched, goals, doneList, hour: now.getHours(), rec, adv, draft, todaySessions, items, day, nut, latestW,
+  return { ctx, plan, t, tt, now, menuDow, life, sched, goals, doneList, hour: now.getHours(), rec, adv, draft, todaySessions, items, day, nut, latestW,
     started: todaySessions.length > 0 || Object.values(doneSets).some((n) => n > 0),
     trainingDay: isTrainingDay(adv.plan) };
 }
@@ -147,13 +147,13 @@ function trainingStatus(d) {
   if (stop) { out.push(B(stop)); return { out, state: 'stop' }; }
   if (!d.trainingDay) {
     if (d.started) out.push(B('今日は休息日の予定だが、もうトレーニングを記録している。これ以上は追加しない。休息日は回復のためにある。'));
-    else out.push(B(`今日は休息日（${DOW_JP[dowOf(d.t)]}）。追加のトレーニングはしない。筋肉は休んでいる間に育つ。`));
+    else out.push(B(`今日は休息日（${DOW_JP[dowOf(d.tt)]}）。追加のトレーニングはしない。筋肉は休んでいる間に育つ。`));
     return { out, state: 'rest' };
   }
   const left = items.filter((i) => i.left > 0);
   const leftSets = left.reduce((a, i) => a + i.left, 0);
   const lighten = adv.level === 'lighten' ? adv.notes.filter((x) => !x.startsWith('今日の予定「')) : [];
-  const recHref = `#training?new=1&plan=1&menu=${d.menuDow ?? dowOf(d.t)}`;
+  const recHref = `#training?new=1&plan=1&menu=${d.menuDow ?? dowOf(d.tt)}`;
   if (!d.started) {
     out.push(B(`やるべきだ。今日の「${adv.plan.title}」はまだ1セットも記録がない。${items.length}種目・${leftSets}セット、全部やる。`, { href: recHref, label: 'このメニューで記録する' }));
     if (lighten.length) out.push(B(`ただし今日は軽減する。\n${lighten.map((x) => '・' + x).join('\n')}`));
@@ -236,8 +236,8 @@ function ansRecommend(d) {
 function ansMenu(d) {
   const { adv, items } = d;
   if (!d.trainingDay) return [B(`今日は休息日（${adv.plan.purpose || '回復を優先'}）。メニューはない。`)];
-  if (!d.sched.train && d.menuDow == null && !d.started) return [B(`【結論】今日（${DOW_JP[dowOf(d.t)]}）の筋トレは${d.sched.trainWhy}。予定メニューは「${adv.plan.title}」だが、今日はやらない。`), B(d.sched.notes.join('\n') || (adv.plan.optional ? '今週は週4回の設定。余裕があれば「生活スケジュール」で週5回に切り替えれば土曜も予定に入る。' : '休んだ分は翌日に詰め込まない。'), { href: '#schedule', label: '生活スケジュール' })];
-  const out = [B(`今日のメニューは「${adv.plan.title}」。\n${items.map((i) => `・${i.name} ${i.sets}セット×${i.repLo}〜${i.repHi}回${i.rest ? `（${REST_TEXT[i.rest]}）` : ''}${i.done ? `　済${Math.min(i.done, i.sets)}/${i.sets}` : ''}`).join('\n')}`, { href: `#training?new=1&plan=1&menu=${d.menuDow ?? dowOf(d.t)}`, label: '記録する' })];
+  if (!d.sched.train && d.menuDow == null && !d.started) return [B(`【結論】今日（${DOW_JP[dowOf(d.tt)]}）の筋トレは${d.sched.trainWhy}。予定メニューは「${adv.plan.title}」だが、今日はやらない。`), B(d.sched.notes.join('\n') || (adv.plan.optional ? '今週は週4回の設定。余裕があれば「生活スケジュール」で週5回に切り替えれば土曜も予定に入る。' : '休んだ分は翌日に詰め込まない。'), { href: '#schedule', label: '生活スケジュール' })];
+  const out = [B(`今日のメニューは「${adv.plan.title}」。\n${items.map((i) => `・${i.name} ${i.sets}セット×${i.repLo}〜${i.repHi}回${i.rest ? `（${REST_TEXT[i.rest]}）` : ''}${i.done ? `　済${Math.min(i.done, i.sets)}/${i.sets}` : ''}`).join('\n')}`, { href: `#training?new=1&plan=1&menu=${d.menuDow ?? dowOf(d.tt)}`, label: '記録する' })];
   const notes = adv.notes.filter((x) => !x.startsWith('今日の予定「'));
   if (notes.length) out.push(B(notes.map((x) => '・' + x).join('\n')));
   return out;
@@ -320,10 +320,10 @@ function ansSleep(d) {
 }
 
 function ansWeek(d) {
-  const wk = weekReport(d.plan, d.ctx.sessions, d.ctx.exMap, weekStart(d.t), d.t);
-  const ws2 = weekSummary(d.life, d.plan, d.t, d.t);
+  const wk = weekReport(d.plan, d.ctx.sessions, d.ctx.exMap, weekStart(d.tt), d.tt);
+  const ws2 = weekSummary(d.life, d.plan, d.tt, d.tt);
   const target = ws2.mode, min = 4;
-  const remaining = ws2.days.filter((x) => x.date >= d.t && x.train && !x.actual.trained).length;
+  const remaining = ws2.days.filter((x) => x.date >= d.tt && x.train && !x.actual.trained).length;
   wk.remaining = remaining;
   const out = [B(`今週は${wk.count}回（目標 週${target}回）。残りの予定日は${remaining}日。`)];
   if (wk.startsMid) out.push(B('今週は計画の開始週だ。回数の判定は来週から。'));
@@ -380,12 +380,12 @@ function todayByName(d) {
 const setsText = (sets) => sets.map((x) => `${x.weight ? x.weight + 'kg' : '自重'}×${x.reps}`).join(' / ');
 // 1種目の今日の記録を、前回と比べて評価する（記録された数字だけで）
 function judgeExercise(d, g) {
-  const prev = lastRecord(d.ctx.sessions, g.ex.id, { beforeDate: addDays(d.t, -1) });
+  const prev = lastRecord(d.ctx.sessions, g.ex.id, { beforeDate: addDays(d.tt, -1) });
   const topW = Math.max(...g.sets.map((x) => x.weight));
   const reps = g.sets.reduce((a, x) => a + x.reps, 0);
   const item = d.items.find((i) => i.name === g.ex.name);
   const exR = item ? { ...g.ex, repLo: item.repLo, repHi: item.repHi } : g.ex;
-  const sug = suggestNext({ date: d.t, sets: g.sets }, exR, { failureOk: d.plan.intensity !== 'rir' });
+  const sug = suggestNext({ date: d.tt, sets: g.sets }, exR, { failureOk: d.plan.intensity !== 'rir' });
   let verdict;
   if (!prev) verdict = '初回の記録だ。これが基準になる。次からはこの数字を超えにいく。';
   else {
@@ -456,7 +456,7 @@ async function route(text) {
 }
 // 種目の重量を上げていいか（記録を確認してから答える）
 function ansLift(d, ex) {
-  const pr = adv.exerciseProgress(d.ctx, ex.id, d.t);
+  const pr = adv.exerciseProgress(d.ctx, ex.id, d.tt);
   const item = adv.PART_WORDS && d.items.find((i) => i.exerciseId === ex.id) || Object.values(d.plan.days).flatMap((x) => x.items || []).find((i) => i.exerciseId === ex.id);
   if (!pr.n) return [B(`【結論】${ex.name}の記録がまだないので判断できない。前回の重量・回数・セット数を教えてくれ（例：「${ex.name} 20kg 10回 3セットやった」）。`), B(ex.name.includes('ベンチ') ? 'ベンチプレスは20kg（バーのみ）でフォームを固めるところから。セーフティは必ず設定する。' : 'フォームを保って目標回数の範囲に収まる重量から始める。')];
   const lo = item?.repLo || ex.repLo || 8, hi = item?.repHi || ex.repHi || 12;

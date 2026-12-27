@@ -152,7 +152,7 @@ export async function ansOverall(d, { focus = null, lead = null } = {}) {
     out.push(B(`【優先順位】${probs.slice(0, 3).map((x, i) => `${i + 1}位 ${x.area}`).join('／')}${probs.some((x) => x.area === '睡眠') ? '\n睡眠は削らない。足りない時は筋トレより回復が先。' : ''}`));
   }
   const next = [];
-  const sch = daySchedule(g.life, d.plan, d.t);
+  const sch = daySchedule(g.life, d.plan, d.tt);
   if (sch.train && !d.started) next.push(`今日の「${sch.pd.title}」をやる（あと1〜2回残す・フォームが崩れたら終了）`);
   else if (!sch.train) next.push(`今日の筋トレは${sch.trainWhy || '休養'}。休んだ分は詰め込まない`);
   if (probs[0]) next.push(probs[0].action.split('。')[0]);
@@ -171,7 +171,7 @@ export function ansPart(d, label, g) {
   const items = mainItems(plan).filter((i) => keys.includes(ctx.exMap[i.exerciseId]?.part || i.part));
   const pW = keys.reduce((x, k) => x + (g.planned[k]?.direct || 0), 0), pI = keys.reduce((x, k) => x + (g.planned[k]?.indirect || 0), 0);
   const aW = keys.reduce((x, k) => x + (g.actual[k]?.direct || 0), 0);
-  const prog = items.map((i) => ({ i, p: exerciseProgress(ctx, i.exerciseId, d.t) }));
+  const prog = items.map((i) => ({ i, p: exerciseProgress(ctx, i.exerciseId, d.tt) }));
   const recorded = prog.filter((x) => x.p.n);
   const out = [];
   out.push(B(`【結論】${label}は${label === '肩' ? '優先順位1位' : label === '胸' ? '優先順位2位' : label === '腕' ? '優先順位3位' : '優先順位4位'}。今のメニューで週${pW}セット（直接）${pI ? `＋間接${pI}` : ''}。量は筋肥大の目安（1部位 週10〜20セット前後・一般的な目安）の範囲${pW >= 10 ? 'に入っている' : 'に近い'}。増やすより「予定どおりやって、重量・回数を伸ばす」が先。`));
@@ -249,7 +249,7 @@ export function ansShort(d, minutes = null) {
   const warm = d.started ? 0 : 5;
   const budget = Math.max(10, minutes || 30);
   const avail = budget - warm;
-  if (full <= avail) return [B(`【結論】${budget}分あれば、今日の残り（約${full}分＋ウォームアップ${warm}分）は全部できる。削らずにやれ。`, { href: `#training?new=1&plan=1&menu=${d.menuDow ?? dowOf(d.t)}`, label: 'このメニューで記録する' })];
+  if (full <= avail) return [B(`【結論】${budget}分あれば、今日の残り（約${full}分＋ウォームアップ${warm}分）は全部できる。削らずにやれ。`, { href: `#training?new=1&plan=1&menu=${d.menuDow ?? dowOf(d.tt)}`, label: 'このメニューで記録する' })];
   const pick = left.map((i) => ({ i, n: 0 }));
   let used = 0;
   const tryAdd = (x, upto) => { while (x.n < Math.min(upto, x.i.left) && used + est(x.i, 1) <= avail) { x.n++; used += est(x.i, 1); } };
@@ -260,7 +260,7 @@ export function ansShort(d, minutes = null) {
   const doIt = pick.filter((x) => x.n > 0), cut = pick.filter((x) => x.n < x.i.left);
   if (!doIt.length) { const f = left[0]; return [B(`【結論】${budget}分ではウォームアップを入れると1セットも組めない。やるなら「${itemName(f, d.ctx.exMap)}」だけを2セット。時間を作れる日に回し、今日は食事と睡眠を優先しろ。`)]; }
   const sets = doIt.reduce((a, x) => a + x.n, 0), plannedSets = left.reduce((a, i) => a + i.left, 0);
-  const out = [B(`【結論】${budget}分ならこれをやる（推定 約${Math.round(used)}分${warm ? `＋ウォームアップ${warm}分` : ''}、計画の${plannedSets}セット中${sets}セット）。\n${doIt.map((x) => `・${itemName(x.i, d.ctx.exMap)} ${x.n}セット×${x.i.repLo}〜${x.i.repHi}回（${REST_TEXT[x.i.rest] || ''}）${x.i.sug ? `\n　→ ${x.i.sug.text}` : x.i.startWeight ? `\n　→ 初回は${x.i.startWeight}kgから` : ''}`).join('\n')}`, { href: `#training?new=1&plan=1&menu=${d.menuDow ?? dowOf(d.t)}`, label: 'このメニューで記録する' })];
+  const out = [B(`【結論】${budget}分ならこれをやる（推定 約${Math.round(used)}分${warm ? `＋ウォームアップ${warm}分` : ''}、計画の${plannedSets}セット中${sets}セット）。\n${doIt.map((x) => `・${itemName(x.i, d.ctx.exMap)} ${x.n}セット×${x.i.repLo}〜${x.i.repHi}回（${REST_TEXT[x.i.rest] || ''}）${x.i.sug ? `\n　→ ${x.i.sug.text}` : x.i.startWeight ? `\n　→ 初回は${x.i.startWeight}kgから` : ''}`).join('\n')}`, { href: `#training?new=1&plan=1&menu=${d.menuDow ?? dowOf(d.tt)}`, label: 'このメニューで記録する' })];
   if (cut.length) out.push(B(`【今日は削る】\n${cut.map((x) => `・${itemName(x.i, d.ctx.exMap)}：${x.n ? `${x.i.left - x.n}セット減らす` : 'やらない'}`).join('\n')}\n削った分は翌日に詰め込まない。次の同じメニューの日に戻せばいい。`));
   out.push(B('【守ること】削るのはセット数と補助種目だけ。ウォームアップ・休憩・フォームは削らない（休憩を削ると回数が落ちて、結局記録が伸びない）。強度は計画どおり、あと1〜2回できる所（余力1〜2回）まで。記録は短縮した内容のまま正直に残せ。'));
   return out;
@@ -268,7 +268,7 @@ export function ansShort(d, minutes = null) {
 
 // 部位のトレーニングを今日やりたい
 export function ansTrainPart(d, label) {
-  const { plan, ctx, t } = d;
+  const { plan, ctx, tt: t } = d;
   const keys = PART_MAP[label];
   const dow = dowOf(t);
   const cands = menuChoices(plan).filter((m) => m.items.some((i) => keys.includes(ctx.exMap[i.exerciseId]?.part || i.part)));
@@ -288,7 +288,7 @@ export function ansTrainPart(d, label) {
 
 // 前回比較・成長
 export function ansGrowth(d, { worried = false } = {}) {
-  const { ctx, plan, t } = d;
+  const { ctx, plan, tt: t } = d;
   const rows = mainItems(plan).map((i) => ({ i, p: exerciseProgress(ctx, i.exerciseId, t) })).filter((x) => x.p.n);
   if (!rows.length) return [B('【結論】筋トレの記録がまだないので、成長は判定できない。記録すれば前回比較を出す。', { href: '#training', label: '筋トレ記録へ' })];
   const up = rows.filter((x) => x.p.up), down = rows.filter((x) => x.p.down), flat = rows.filter((x) => x.p.n >= 2 && !x.p.up && !x.p.down);

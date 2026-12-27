@@ -2,13 +2,13 @@
 // 選んだメニューは setting todayMenu {date, dow} に保存（その日だけ有効。日付が変われば予定のメニューに戻る）。
 import * as db from './db.js';
 import { exerciseMap } from './data.js';
-import { h, esc, today } from './util.js';
+import { h, esc, today, trainToday, jpDate } from './util.js';
 import { getPlan, todayAdvice, isTrainingDay, itemName, menuChoices, dowOf, DOW_JP, REST_TEXT } from './plan.js';
 import { soreMapCard } from './soremap.js';
 
 export const itemLine = (i, exMap, done = false) => `<div class="li plan-item"><div class="grow"><div class="t">${esc(itemName(i, exMap))}${done ? ' <span class="green small">✓ 済</span>' : ''}</div><div class="s">${i.sets}セット × ${i.repLo}〜${i.repHi}回${i.rest ? `・${REST_TEXT[i.rest] || ''}` : ''}${i.startWeight ? `・基準 ${i.startWeight}kg` : ''}</div>${i.warmup ? `<div class="s plan-note">ウォームアップ：${esc(i.warmup)}（本番に数えない）</div>` : ''}${i.note ? `<div class="s plan-note">${esc(i.note)}</div>` : ''}</div></div>`;
 
-export async function getTodayMenu(plan, t = today()) {
+export async function getTodayMenu(plan, t = trainToday()) {
   const s = await db.getSetting('todayMenu', null);
   return s && s.date === t && isTrainingDay(plan.days[s.dow] || {}) ? s.dow : null;
 }
@@ -16,7 +16,7 @@ export async function getTodayMenu(plan, t = today()) {
 // 戻り値：{ menu: 今日のメニューのカード, sore: 身体マップのカード }
 // embed: true でカードの枠なし（ホームの「今日の予定」の中に入れる）
 export async function todayCards({ compact = false, summary = compact, embed = false } = {}) {
-  const t = today();
+  const t = trainToday(); // 朝5時までは前日のメニュー
   const plan = await getPlan();
   const [exMap, sessions, weights] = [await exerciseMap(), await db.getAll('sessions'), await db.getAll('weights')];
   let rec = (await db.getByDate('recovery', t))[0] || null;
@@ -36,7 +36,7 @@ export async function todayCards({ compact = false, summary = compact, embed = f
     const items = p.items || [];
     const short = (s) => s.replace(/（.*?）/g, '').replace(/筋/g, '');
     const notes = compact ? adv.notes.filter((x) => !x.startsWith('今日の予定「')).slice(0, 2) : adv.notes;
-    const n = h(`<div class="${embed ? 'tm-embed' : 'card'} today-menu ${compact ? 'tm-compact' : ''}">${embed ? `<div class="tm-embed-h"><b>今日の筋トレメニュー</b>${levelBadge}</div>` : `<h2><span>今日のメニュー｜${DOW_JP[sched]}</span>${levelBadge}</h2>`}
+    const n = h(`<div class="${embed ? 'tm-embed' : 'card'} today-menu ${compact ? 'tm-compact' : ''}">${embed ? `<div class="tm-embed-h"><b>今日の筋トレメニュー${t !== today() ? `<small class="muted">（${jpDate(t)}の分）</small>` : ''}</b>${levelBadge}</div>` : `<h2><span>今日のメニュー｜${DOW_JP[sched]}</span>${levelBadge}</h2>`}
       <div class="menu-pick">${compact ? '' : '<span class="small muted">今日やるメニュー（タップで変更）</span>'}<div class="chips">${menuChoices(plan).map((m) => `<button type="button" class="chip ${m.dow === selDow ? 'active' : ''}" data-m="${m.dow}">${esc(compact ? short(m.title) : m.title)}${m.dow === sched ? (compact ? '<small>・予定</small>' : '<small>（予定）</small>') : ''}</button>`).join('')}</div></div>
       ${compact ? `<div class="tm-head"><div class="plan-title">${esc(p.title)}</div>${isTrainingDay(p) ? `<a class="btn btn-primary btn-sm" href="${recHref}">${doneToday ? '追加で記録' : '記録する'} ›</a>` : ''}</div>` : `<div class="plan-title">${esc(p.title)}</div><p class="small muted" style="margin:2px 0 8px">${esc(p.purpose || '')}</p>`}
       ${notes.length ? `<div class="plan-advice">${notes.map((x) => `<p>${esc(x)}</p>`).join('')}</div>` : ''}

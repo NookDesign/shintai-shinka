@@ -1,6 +1,6 @@
 // 今日の予定（ホームと時間管理「今日」で同じカード）、時間管理の「予定」（一覧・週間）、面談・事業作業の入力
 import * as db from '../db.js';
-import { h, esc, today, addDays, weekStart, jpDate, toast, modal, confirmDialog, fmt } from '../util.js';
+import { h, esc, today, trainToday, addDays, weekStart, jpDate, toast, modal, confirmDialog, fmt } from '../util.js';
 import { getPlan, DOW_JP, dowOf, isTrainingDay, trainedTitle, menuDoneDate } from '../plan.js';
 import { exerciseMap } from '../data.js';
 import { loadLifeData, daySchedule, weekSummary, daysUntil, setDayPlan, setWeekMode, addBizLog, deleteBizLog, saveMeeting, deleteMeeting, hm, hShort, slotOf, SLOT_JP, FLOW_ITEMS, flowTimes, flowLabel, flowHidden, saveFlowItem, resetFlowItem, getLife, saveLife, toMin } from '../life.js';
@@ -162,7 +162,7 @@ export async function todayPlanCard(onChange, { menuEl = null, home = false } = 
       <span class="hs-l">${esc(b.label)}${st.note ? `<small>${st.note}</small>` : ''}</span><span class="hs-go">›</span></button>`);
     el.onclick = async () => {
       if (b.kind === 'wake' || (b.kind === 'bed' && !rec)) { if (await recoveryForm(rec || null)) onChange(); return; }
-      if (b.kind === 'gym') { location.hash = s.actual.trained ? '#training' : '#training?new=1&plan=1'; return; }
+      if (b.kind === 'gym') { location.hash = s.actual.trained || t !== trainToday() ? '#training' : '#training?new=1&plan=1'; return; }
       if (b.kind === 'bed') { location.hash = '#recovery'; return; }
       if (b.kind === 'biz') { if (await bizForm(t)) onChange(); return; }
       if (await dayForm(t)) onChange();
@@ -203,7 +203,7 @@ export async function todayPlanCard(onChange, { menuEl = null, home = false } = 
 // ---- 時間管理「予定・タスク」：予定・面談・タスクの一覧と、週間スケジュール ----
 export async function renderPlanTab(c, params = {}) {
   const t = today();
-  const ws = weekStart(/^\d{4}-\d{2}-\d{2}$/.test(params.w || '') ? params.w : t);
+  const ws = weekStart(/^\d{4}-\d{2}-\d{2}$/.test(params.w || '') ? params.w : trainToday());
   const [d, plan, ag] = await Promise.all([loadLifeData(), getPlan(), loadAgenda()]);
   const w = weekSummary(d, plan, ws, t);
   const rerender = () => { c.innerHTML = ''; renderPlanTab(c, params); };
@@ -288,12 +288,13 @@ export async function renderPlanTab(c, params = {}) {
   for (const s of w.days) {
     const rec = s.actual.rec;
     const past = s.date < t, isT = s.date === t;
+    const tt = trainToday(); // 筋トレの「未実施」と今日の枠は、朝5時までは前日のまま
     // 実施した日は、予定ではなく実際にやったメニューを出す。予定と違う時は予定も小さく添える
     const didTitle = trainedTitle(d.sessions, s.date, exMap);
     const movedTo = !didTitle && isTrainingDay(s.pd) ? menuDoneDate(d.sessions, s.date, s.dow) : null;
     const trainTxt = didTitle ? `<span class="green">✓ ${esc(didTitle)}</span>${didTitle !== s.pd.title ? `<small class="muted wd-sub">予定：${esc(s.pd.title)}</small>` : ''}`
-      : movedTo ? `${esc(s.pd.title)} <small class="muted wd-sub">${DOW_JP[dowOf(movedTo)]}曜に実施</small>` : s.train ? `${esc(s.pd.title)}${past ? ' <span class="red small">未実施</span>' : ''}` : `<span class="muted">${esc(s.trainWhy || '休養')}</span>`;
-    const row = h(`<div role="button" tabindex="0" class="wk-day ${isT ? 'today' : ''} ${past ? 'past' : ''}">
+      : movedTo ? `${esc(s.pd.title)} <small class="muted wd-sub">${DOW_JP[dowOf(movedTo)]}曜に実施</small>` : s.train ? `${esc(s.pd.title)}${s.date < tt ? ' <span class="red small">未実施</span>' : ''}` : `<span class="muted">${esc(s.trainWhy || '休養')}</span>`;
+    const row = h(`<div role="button" tabindex="0" class="wk-day ${s.date === tt ? 'today' : ''} ${s.date < tt ? 'past' : ''}">
       <div class="wd"><b>${DOW_JP[s.dow]}</b><small>${s.date.slice(5).replace('-', '/')}</small></div>
       <div class="wd-body"><div class="wd-plans"></div>${s.inPeriod ? `
         <div class="wd-l"><span class="k">本業</span>${s.work ? '勤務' : '<span class="blue">休み</span>'}</div>
