@@ -1,14 +1,14 @@
 // 端末の同期（iPhone ⇔ iPad）の画面。マイページのカードと、設定ページ（#sync）
 import * as sync from '../sync.js';
 import { getPrefs } from '../calendarSync.js';
-import { h, esc, toast, modal, confirmDialog, download } from '../util.js';
+import { h, esc, toast, modal, confirmDialog, download, today, dayOf, dayTime, dayStamp } from '../util.js';
 import { tableLabel } from '../rebuild.js';
 
 const WORKER_URL = new URL('../../server/calendar-inbox/worker.js', import.meta.url).href;
 const rerender = () => window.dispatchEvent(new HashChangeEvent('hashchange'));
 const isApple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
 const inBrowserTab = () => isApple && !(navigator.standalone || matchMedia('(display-mode: standalone)').matches);
-const when = (iso) => { if (!iso) return 'まだ'; const d = new Date(iso), t = `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`; return d.toDateString() === new Date().toDateString() ? `今日 ${t}` : `${d.getMonth() + 1}/${d.getDate()} ${t}`; };
+const when = (iso) => (!iso ? 'まだ' : dayOf(iso) === today() ? `今日 ${dayTime(iso)}` : dayStamp(iso));
 async function copy(text, msg) { try { await navigator.clipboard.writeText(text); toast(msg); return true; } catch (_) { toast('コピーできませんでした', 'err'); return false; } }
 
 const stateLine = (st) => (st.running ? '同期しています…' : st.conf.lastError ? `同期できていません：${st.conf.lastError.message}` : st.conf.joining ? '最初の同期の途中です' : st.pending ? `まだ送っていない変更 ${st.pending}件` : 'すべて同期済み');
@@ -71,7 +71,7 @@ async function renderOn(g, st) {
   g.appendChild(add);
 
   const more = h('<div class="card full"><h2><span>控えと解除</span></h2><div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn" data-a="snap">つなぐ前の控えを書き出す</button><button class="btn btn-ghost" data-a="off">この端末の同期をやめる</button></div><p class="small muted" style="margin:10px 0 0">「控え」は、同期を始める直前のこの端末の全記録です。やめても、この端末の記録は消えません。</p></div>');
-  more.querySelector('[data-a=snap]').onclick = async () => { const s = await sync.getSnapshot(); if (!s) return toast('控えがありません', 'err'); download(`jiko-toushi-before-sync-${s.at.slice(0, 10)}.json`, s.json); };
+  more.querySelector('[data-a=snap]').onclick = async () => { const s = await sync.getSnapshot(); if (!s) return toast('控えがありません', 'err'); download(`jiko-toushi-before-sync-${dayOf(s.at)}.json`, s.json); };
   more.querySelector('[data-a=off]').onclick = async () => {
     if (!(await confirmDialog('この端末の同期をやめる', '今後この端末の変更は、もう1台に送られません。記録はどちらの端末にも残ります。', 'やめる'))) return;
     await sync.leave(); toast('同期をやめました'); rerender();

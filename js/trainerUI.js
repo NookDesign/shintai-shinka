@@ -1,7 +1,7 @@
 // 専属トレーナー — データ読み込み・判定履歴の保存・表示部品
 import * as db from './db.js';
 import { buildContext, evaluateDay, evaluateWeek, GRADE_LABEL, STATUS_LABEL, evidenceDate } from './trainer.js';
-import { h, esc, today, addDays, jpDate, jpDateFull, weekStart, signed, toast } from './util.js';
+import { h, esc, today, addDays, jpDate, jpDateFull, weekStart, signed, toast, dayHour } from './util.js';
 
 export async function loadTrainerContext() {
   const [weights, meals, sessions, recovery, measurements, exercises, templates, logs] = await Promise.all(
@@ -26,7 +26,7 @@ async function saveLog(ctx, res) {
 // ホームで表示する日：評価確定時刻（初期23時・仕事終わりの仮定）以降、または今日の食事を「記録完了」したら今日。それ以外は昨日（確定）。
 export function defaultEvalDate(ctx) {
   const t = today();
-  return new Date().getHours() >= ctx.ts.evalHour || ctx.complete[t] ? t : addDays(t, -1);
+  return dayHour() >= ctx.ts.evalHour || ctx.complete[t] ? t : addDays(t, -1);
 }
 
 const gradeCls = { excellent: 'green', good: 'blue', improve: 'warn', fail: 'red', na: 'muted', pending: 'muted' };
@@ -37,7 +37,7 @@ const hm = (m) => (m == null ? '—' : `${Math.floor(m / 60)}h${String(Math.roun
 export async function dailyCard(ctx, date, { compact = false } = {}) {
   const t = today();
   const isToday = date === t;
-  const final = !isToday || ctx.complete[t] || new Date().getHours() >= ctx.ts.evalHour;
+  const final = !isToday || ctx.complete[t] || dayHour() >= ctx.ts.evalHour;
   const r = evaluateDay(ctx, date, { final });
   await saveLog(ctx, r).catch(() => {});
   const it = r.items;

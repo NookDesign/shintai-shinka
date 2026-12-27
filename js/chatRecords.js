@@ -5,7 +5,7 @@
 // ・推定値（ご飯の栄養・量の書かれていないプロテイン1杯）は source: 'estimate' で保存し、表示でも「推定」と明記する。
 import * as db from './db.js';
 import { exerciseMap } from './data.js';
-import { today, trainToday, addDays } from './util.js';
+import { today, addDays, dayHour, dayClock } from './util.js';
 import { getPlan, isTrainingDay, itemName, dowOf } from './plan.js';
 import { getTodayMenu } from './todayMenu.js';
 import { deriveSoreness, MAP_PARTS } from './soremap.js';
@@ -22,7 +22,7 @@ const COND_LBL = ['', '悪い', 'やや悪い', 'ふつう', '良い', 'とて�
 const SORE_LBL = ['なし', '軽い', '中', '強い'];
 
 function guessMealType() {
-  const h = new Date().getHours();
+  const h = dayHour();
   if (h < 10) return '朝食';
   if (h < 15) return '昼食';
   if (h < 17) return '間食';
@@ -123,7 +123,7 @@ export async function extractRecords(text) {
   if (sl && isReport(sentenceAt(raw, sl.index))) {
     const bh = Number(sl[1]) % 24, bm = sl[2] ? Number(sl[2]) : sl[3] ? 30 : 0, wh = Number(sl[4]) % 24, wmn = sl[5] ? Number(sl[5]) : sl[6] ? 30 : 0;
     let min = (wh * 60 + wmn) - (bh * 60 + bm); if (min <= 0) min += 1440;
-    if (min <= 16 * 60) { recPatch.bedTime = `${pad(bh)}:${pad(bm)}`; recPatch.wakeTime = `${pad(wh)}:${pad(wmn)}`; recPatch.sleepMin = min; recLabels.push(`睡眠 ${recPatch.bedTime}〜${recPatch.wakeTime}（${Math.floor(min / 60)}時間${min % 60 ? `${min % 60}分` : ''}）`); }
+    if (min <= 16 * 60) { recPatch.bedTime = `${pad(bh)}:${pad(bm)}`; recPatch.wakeTime = `${pad(wh)}:${pad(wmn)}`; recPatch.sleepMin = min; recLabels.push(`睡眠 ${dayClock(recPatch.bedTime)}〜${dayClock(recPatch.wakeTime)}（${Math.floor(min / 60)}時間${min % 60 ? `${min % 60}分` : ''}）`); }
   } else if (sh && isReport(sentenceAt(raw, sh.index)) && !/仮眠/.test(raw.slice(Math.max(0, sh.index - 4), sh.index + sh[0].length))) {
     const min = Math.round(Number(sh[1]) * 60 + (sh[2] ? Number(sh[2]) : 0));
     if (min > 0 && min <= 16 * 60) { recPatch.sleepMin = min; recLabels.push(`夜の睡眠 ${Math.floor(min / 60)}時間${min % 60 ? `${min % 60}分` : ''}（就寝・起床の時刻は未記録）`); }
@@ -176,7 +176,7 @@ export async function extractRecords(text) {
   const plan = await getPlan();
   const exMap = await exerciseMap();
   const exList = Object.values(exMap);
-  const menuDow = (await getTodayMenu(plan)) ?? dowOf(trainToday());
+  const menuDow = (await getTodayMenu(plan)) ?? dowOf(today());
   const menuItems = (plan.days[menuDow]?.items) || [];
   const menuNames = menuItems.map((i) => itemName(i, exMap));
   const sets = [];
@@ -224,7 +224,7 @@ export async function saveRecords(items) {
 
 // 筋トレ：記録途中（下書き）があればそこへ、なければ今日の記録（同じメニュー）へ追加。どちらもなければ新しく作る。
 async function addTraining({ sets, menuDow }) {
-  const t = trainToday();
+  const t = today();
   const plan = await getPlan();
   const pd = plan.days[menuDow] || null;
   const targetOf = (exId) => { const i = (pd?.items || []).find((x) => x.exerciseId === exId); return i ? { sets: i.sets, repLo: i.repLo, repHi: i.repHi } : null; };

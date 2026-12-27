@@ -1,7 +1,7 @@
 // 回復・体調（PHASE 6）：夜の睡眠・仮眠（別記録）・疲労感・筋肉痛・体調・意欲・痛み
 import * as db from '../db.js';
 import { BODY_PARTS, lastTrainedByPart } from '../data.js';
-import { h, esc, today, jpDate, jpDateFull, toast, modal, confirmDialog, num, avg, addDays, daysBetween } from '../util.js';
+import { h, esc, today, jpDate, jpDateFull, toast, modal, confirmDialog, num, avg, addDays, daysBetween, dayClock, to24, timeSel, bindTimeSel } from '../util.js';
 import { SCALE, sleepMinutes, DEFAULT_TRAINER_SETTINGS, safetyRules } from '../trainer.js';
 import { loadTrainerContext } from '../trainerUI.js';
 import { periodChart } from '../charts.js';
@@ -61,7 +61,7 @@ export async function renderRecovery(c, params = {}) {
   list.slice().reverse().slice(0, 60).forEach((r) => {
     const tags = [r.fatigue && `疲労${r.fatigue}`, r.soreness && `筋肉痛${r.soreness}`, r.condition && `体調${r.condition}`, r.motivation && `意欲${r.motivation}`].filter(Boolean).join('・');
     const row = h(`<div class="li"><div class="grow"><div class="t">${jpDate(r.date)}　夜 ${hm(r.sleepMin)}${r.napMin ? `＋仮眠${r.napMin}分` : ''}${r.pain ? ' <span class="badge" style="color:var(--red);border-color:var(--red)">痛み</span>' : ''}${r.sick ? ' <span class="badge" style="color:var(--red);border-color:var(--red)">体調不良</span>' : ''}</div>
-      <div class="s">${r.bedTime && r.wakeTime ? `${r.bedTime}→${r.wakeTime}　` : ''}${tags || '体調は未記録'}${r.note ? `　${esc(r.note)}` : ''}</div></div>
+      <div class="s">${r.bedTime && r.wakeTime ? `${dayClock(r.bedTime)}→${dayClock(r.wakeTime)}　` : ''}${tags || '体調は未記録'}${r.note ? `　${esc(r.note)}` : ''}</div></div>
       <button class="icon-btn" data-a="e">✎</button><button class="icon-btn" data-a="d">🗑</button></div>`);
     row.querySelector('[data-a=e]').onclick = async () => { if (await recoveryForm(r)) rerender(c); };
     row.querySelector('[data-a=d]').onclick = async () => { if (await confirmDialog('記録を削除', `${jpDateFull(r.date)}の睡眠・体調の記録を削除します。`)) { await db.del('recovery', r.id); toast('削除しました'); rerender(c); } };
@@ -84,9 +84,10 @@ export async function recoveryForm(existing = null) {
   const body = h(`<div class="compact rc-form">
     <div class="row" style="gap:8px"><div class="field" style="flex:1.3 1 0"><label>日付（起床した日）</label><input type="date" name="date" value="${esc(r.date)}" max="${today()}"></div>
     <div class="field" style="flex:1 1 0"><label>仮眠（分）</label><input type="number" inputmode="numeric" name="nap" placeholder="例 40" value="${r.napMin ?? ''}"></div></div>
-    <div class="row" style="gap:8px"><div class="field" style="flex:1 1 0"><label>就寝</label><input type="time" name="bed" value="${esc(r.bedTime || '')}"></div>
-    <div class="field" style="flex:1 1 0"><label>起床</label><input type="time" name="wake" value="${esc(r.wakeTime || '')}"></div>
-    <div class="field" style="flex:0.8 1 0"><label>夜の睡眠</label><div class="calc" data-calc>—</div></div></div>
+    <div class="row rc-time" style="gap:8px"><div class="field" style="flex:1 1 0"><label>就寝</label>${timeSel('bed', r.bedTime, { empty: true, end: true })}</div>
+    <div class="field" style="flex:1 1 0"><label>起床</label>${timeSel('wake', r.wakeTime, { empty: true })}</div>
+    <div class="field" style="flex:0.6 1 0"><label>夜の睡眠</label><div class="calc" data-calc>—</div></div></div>
+    <p class="small muted" style="margin:0 0 6px">1日は5:00〜29:00です。夜0時以降に寝た時は 24〜28 時（翌1:30 は 25:30）を選びます。</p>
     ${scaleRow('fatigue', '疲労', r.fatigue)}${useMap ? `<div class="rc-row"><span class="rc-lbl">筋肉痛</span><span class="small muted rc-map">身体マップ：${esc(Object.entries(r.soreMap).filter(([, v]) => v >= 1).map(([k, v]) => `${k} ${LEVELS[v]}`).join('・') || 'なし')}</span></div>` : `${scaleRow('soreness', '筋肉痛', r.soreness)}
     <div class="field sore-parts" style="${r.soreness >= 2 ? '' : 'display:none'}"><label>筋肉痛の部位</label>${partChips('soreParts', r.soreParts)}</div>`}
     ${scaleRow('condition', '体調', r.condition)}${scaleRow('motivation', '意欲', r.motivation)}
@@ -95,6 +96,7 @@ export async function recoveryForm(existing = null) {
     <div class="rc-row"><span class="rc-lbl">メモ</span><input class="inp" name="note" value="${esc(r.note || '')}" placeholder="任意（空欄の項目は未記録）"></div>
     <p class="small red form-err" style="display:none;margin:4px 0 0"></p></div>`);
   const vals = { fatigue: r.fatigue ?? null, soreness: r.soreness ?? null, condition: r.condition ?? null, motivation: r.motivation ?? null };
+  bindTimeSel(body);
   const calc = () => { const m = sleepMinutes(body.querySelector('[name=bed]').value, body.querySelector('[name=wake]').value); body.querySelector('[data-calc]').textContent = m == null ? '—' : hm(m); return m; };
   body.querySelectorAll('[name=bed],[name=wake]').forEach((i) => i.addEventListener('input', calc)); calc();
   body.querySelectorAll('.scale').forEach((seg) => seg.querySelectorAll('button').forEach((b) => b.onclick = () => {
@@ -111,7 +113,7 @@ export async function recoveryForm(existing = null) {
     actions: [{ label: 'キャンセル', value: null }, { label: '保存', cls: 'btn-primary', value: true, onClick: async (w) => {
       const date = w.querySelector('[name=date]').value;
       if (!date || date > today()) return err(w, '日付を正しく入力してください');
-      const bed = w.querySelector('[name=bed]').value || null, wake = w.querySelector('[name=wake]').value || null;
+      const bed = to24(w.querySelector('[name=bed]').value) || null, wake = to24(w.querySelector('[name=wake]').value) || null;
       if ((bed && !wake) || (!bed && wake)) return err(w, '就寝と起床は両方入力してください（片方だけでは睡眠時間を計算できません）');
       const sleepMin = sleepMinutes(bed, wake);
       if (sleepMin != null && sleepMin > 16 * 60) return err(w, `睡眠時間が${hm(sleepMin)}になります。時刻を確認してください`);

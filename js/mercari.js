@@ -7,6 +7,7 @@
 // 自動取得はしない（公式APIなし・規約・iOSの制約）。入力された値だけを使い、無い値は「未入力」として扱う。
 import * as db from './db.js';
 import { costOf } from './bizData.js';
+import { dayOf } from './util.js';
 
 export const M_STATUS = { preparing: '出品準備中', listed: '出品中', trading: '取引中', sold: '売却済み', stopped: '出品停止' };
 export const M_ORDER = ['preparing', 'listed', 'trading', 'sold', 'stopped'];
@@ -231,7 +232,7 @@ export function report(items, start, end, t0, prefs, catName = {}) {
   diag.forEach(({ r }) => r.items.forEach((x) => { counts[x.title] = counts[x.title] || { n: 0, hint: x.hint }; counts[x.title].n++; }));
   const improve = Object.entries(counts).sort((a, b) => b[1].n - a[1].n).map(([t, v]) => `${t}：${v.n}点 → ${v.hint}`);
   const next = [];
-  const stale = items.filter((i) => mStatus(i) === 'listed' && (!latestStats(i) || dayDiff(latestStats(i).at.slice(0, 10), t0) >= prefs.statsDays));
+  const stale = items.filter((i) => mStatus(i) === 'listed' && (!latestStats(i) || dayDiff(dayOf(latestStats(i).at), t0) >= prefs.statsDays));
   if (stale.length) next.push(`出品中 ${stale.length}点の閲覧数・いいね数を更新する（${prefs.statsDays}日以上未更新）`);
   const prep = items.filter((i) => mStatus(i) === 'preparing').length;
   if (prep) next.push(`出品準備中の ${prep}点を出品する`);

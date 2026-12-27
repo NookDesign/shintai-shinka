@@ -680,7 +680,9 @@ input, select, textarea { font-size: max(16px, 1em); }
 .ex-card.done .done-btn { border-color: var(--green); color: var(--green); background: rgba(120,189,232,.12); }
 .ex-done-sum { display: none; font-size: 13px; color: var(--muted); margin-top: 6px; }
 .ex-card.done .ex-done-sum { display: block; }
-.time-row { display: grid; grid-template-columns: 1fr 1fr 0.9fr; gap: 8px; }
+.time-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.time-row .field:last-child { grid-column: 1 / -1; }
+.time-row .dur-box { height: auto; min-height: 24px; }
 .time-row .field { margin-bottom: 6px; }
 .time-now { font-size: 11px; color: var(--blue); background: none; border: 0; padding: 0 0 0 6px; cursor: pointer; }
 .dur-box { height: 48px; display: flex; flex-direction: column; justify-content: center; font-weight: 700; color: var(--blue); line-height: 1.2; }
@@ -772,7 +774,8 @@ input, select, textarea { font-size: max(16px, 1em); }
 .sched-stack > .page-head { margin-bottom: 6px; }
 .sched-stack > .card, .sched-stack > .grid { margin: 0; }
 .tsel { display: flex; align-items: center; gap: 4px; }
-.tsel select { flex: 1 1 0; min-width: 0; font-size: 16px; }
+.tsel select { flex: 1 1 0; min-width: 0; font-size: 16px; padding-left: 8px; padding-right: 4px; text-align: center; }
+@media (max-width: 520px) { .rc-time { flex-wrap: wrap; } .rc-time .field { flex: 1 1 40% !important; } .rc-time .field:last-child { flex: 1 1 100% !important; } }
 .tsel span { color: var(--muted); font-weight: 700; }
 
 /* v0.9.0：左メニュー8項目＋身体管理の小項目（身体管理を開いている間だけ表示） */

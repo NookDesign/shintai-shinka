@@ -2,7 +2,7 @@
 // 作品の登録・作品別の起動（計測開始）・計測中の確定・聴取時間の集計・聴取履歴・設定
 import { GENRES, STATUS, BASIS_LABEL, addBook, saveBook, removeBook, learningRows, sumMinutes, updateLearning, removeLearning } from '../books.js';
 import { parseShared, launchUrl, LAUNCH, prefs, savePrefs, getTimer, startTimer, finishDialog, elapsedSec, audibleBooks, minutesLabel as hm, clearTimer } from '../audible.js';
-import { h, esc, today, addDays, weekStart, jpDate, modal, toast, confirmDialog } from '../util.js';
+import { h, esc, today, addDays, weekStart, jpDate, modal, toast, confirmDialog, dayOf, dayTime } from '../util.js';
 
 function style() {
   if (document.getElementById('aud-style')) return;
@@ -51,7 +51,7 @@ export async function renderAudibleTab(c, re) {
   // 計測中
   if (timer) {
     const tc = h(`<div class="card aud-timer" style="margin-bottom:14px"><h2><span>計測中</span><span class="badge badge-est">推定</span></h2>
-      <div class="row" style="align-items:center"><div style="flex:1;min-width:0"><div class="t" style="font-weight:700;overflow-wrap:anywhere">${esc(timer.title)}</div><div class="small muted">開始 ${new Date(timer.start).toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' })}</div></div><div class="big" data-el="el"></div></div>
+      <div class="row" style="align-items:center"><div style="flex:1;min-width:0"><div class="t" style="font-weight:700;overflow-wrap:anywhere">${esc(timer.title)}</div><div class="small muted">開始 ${dayTime(timer.start)}</div></div><div class="big" data-el="el"></div></div>
       <div class="row" style="margin-top:10px"><button class="btn btn-primary" data-a="fin">聴き終わった・記録する</button></div></div>`);
     const el = tc.querySelector('[data-el=el]');
     const upd = () => { const s = elapsedSec(timer); el.textContent = `${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`; };
@@ -110,7 +110,7 @@ export async function renderAudibleTab(c, re) {
 }
 
 function logItem(x, re) {
-  const li = h(`<div class="li" style="cursor:pointer"><div class="grow"><div class="t">${esc(x.title)}</div><div class="s">${esc(jpDate(x.date))}${x.started_at ? ' ' + new Date(x.started_at).toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' }) : ''}・<span class="badge ${x.time_basis === 'elapsed' ? 'badge-est' : 'badge-real'}">${esc(BASIS_LABEL[x.time_basis] || '本人入力')}</span></div></div><div class="v">${esc(hm(x.seconds ? x.seconds / 60 : x.minutes))}</div></div>`);
+  const li = h(`<div class="li" style="cursor:pointer"><div class="grow"><div class="t">${esc(x.title)}</div><div class="s">${esc(jpDate(x.date))}${x.started_at ? ' ' + (dayOf(x.started_at) === x.date ? dayTime(x.started_at) : new Date(x.started_at).toTimeString().slice(0, 5)) : ''}・<span class="badge ${x.time_basis === 'elapsed' ? 'badge-est' : 'badge-real'}">${esc(BASIS_LABEL[x.time_basis] || '本人入力')}</span></div></div><div class="v">${esc(hm(x.seconds ? x.seconds / 60 : x.minutes))}</div></div>`);
   li.onclick = () => logEdit(x, re);
   return li;
 }

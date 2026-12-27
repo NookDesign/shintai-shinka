@@ -7,7 +7,7 @@ import { listBooks, getBook, addBook, saveBook, removeBook, findDuplicate, logLe
 import { parseBook, sha256, ACCEPT, FORMATS } from '../bookParse.js';
 import * as tts from '../bookTts.js';
 import * as player from '../bookPlayer.js';
-import { h, esc, today, modal, toast, confirmDialog } from '../util.js';
+import { h, esc, today, modal, toast, confirmDialog, dayOf } from '../util.js';
 
 const SHORTCUT_NAME = '自己投資 読み上げ';
 const RATES = [0.8, 1, 1.2, 1.4, 1.6, 1.8, 2];
@@ -385,14 +385,14 @@ async function renderReader(c, id) {
     nt.querySelector('summary').textContent = `メモ（${notes.length}）`;
     const ml = mk.querySelector('div'); ml.innerHTML = marks.length ? '' : '<p class="small muted">まだありません。読んでいる位置で「しおりを挟む」を押すと残ります。</p>';
     marks.slice().sort((a, b) => a.ch - b.ch || a.idx - b.idx).forEach((m) => {
-      const el = h(`<div class="bk-note"><div class="s">${esc(chapters?.[m.ch]?.title || book.chapters?.[m.ch]?.title || '')}・${esc(m.at ? m.at.slice(0, 10) : '')}</div><div class="row" style="align-items:center;flex-wrap:nowrap"><div class="x" style="flex:1">${esc(m.label)}</div><button class="btn btn-sm" data-a="go">移動</button><button class="icon-btn" data-a="x" aria-label="削除">🗑</button></div></div>`);
+      const el = h(`<div class="bk-note"><div class="s">${esc(chapters?.[m.ch]?.title || book.chapters?.[m.ch]?.title || '')}・${esc(m.at ? dayOf(m.at) : '')}</div><div class="row" style="align-items:center;flex-wrap:nowrap"><div class="x" style="flex:1">${esc(m.label)}</div><button class="btn btn-sm" data-a="go">移動</button><button class="icon-btn" data-a="x" aria-label="削除">🗑</button></div></div>`);
       el.querySelector('[data-a=go]').onclick = () => { if (file) gotoChapter(m.ch, m.idx); };
       el.querySelector('[data-a=x]').onclick = async () => { await persist({ bookmarks: (book.bookmarks || []).filter((x) => x !== m && !(x.ch === m.ch && x.idx === m.idx && x.at === m.at)) }); drawMarks(); if (file) drawText(); };
       ml.appendChild(el);
     });
     const nl = nt.querySelector('div'); nl.innerHTML = notes.length ? '' : '<p class="small muted">学んだこと・気づき・やることを残せます。</p>';
     notes.slice().reverse().forEach((n) => {
-      const el = h(`<div class="bk-note"><div class="s">${esc(n.at ? n.at.slice(0, 10) : '')}${n.ch !== null && n.ch !== undefined ? '・' + esc(chapters?.[n.ch]?.title || book.chapters?.[n.ch]?.title || '') : ''}</div><div class="row" style="align-items:flex-start;flex-wrap:nowrap"><div class="x" style="flex:1">${esc(n.text)}</div><button class="icon-btn" data-a="e" aria-label="編集">✎</button><button class="icon-btn" data-a="x" aria-label="削除">🗑</button></div></div>`);
+      const el = h(`<div class="bk-note"><div class="s">${esc(n.at ? dayOf(n.at) : '')}${n.ch !== null && n.ch !== undefined ? '・' + esc(chapters?.[n.ch]?.title || book.chapters?.[n.ch]?.title || '') : ''}</div><div class="row" style="align-items:flex-start;flex-wrap:nowrap"><div class="x" style="flex:1">${esc(n.text)}</div><button class="icon-btn" data-a="e" aria-label="編集">✎</button><button class="icon-btn" data-a="x" aria-label="削除">🗑</button></div></div>`);
       el.querySelector('[data-a=e]').onclick = () => noteForm(n);
       el.querySelector('[data-a=x]').onclick = async () => { if (await confirmDialog('メモを削除', 'このメモを削除します。')) { await persist({ notes: (book.notes || []).filter((x) => x.id !== n.id) }); drawMarks(); } };
       nl.appendChild(el);

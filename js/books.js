@@ -4,7 +4,7 @@
 //   learning_logs … 既存の「学び・読書」の表に、聴いた・読んだ1回を1行で追加（思考・自己成長がそのまま集計）
 // 学習時間は learning_logs だけに保存し、時間管理・日報・ホームはここから合計する（time_logs へは複製しない＝二重計上しない）。
 import { rows, saveRow, removeRow } from './rebuild.js';
-import { today } from './util.js';
+import { today, dayOf } from './util.js';
 
 export const GENRES = ['ビジネス', '経営', 'お金', '投資', '起業', 'マーケティング', '自己啓発', '習慣', 'マインド', '成功哲学', '心理学', '人間関係', 'リーダーシップ', '時間管理', 'その他'];
 export const STATUS = { unread: '未読', reading: '読書中', done: '読了' };
@@ -64,8 +64,7 @@ export async function updateLearning(row, patch) {
 }
 export const removeLearning = (row) => removeRow('learning_logs', row);
 
-const pad = (n) => String(n).padStart(2, '0');
-export const localDate = (iso) => { const t = new Date(iso); return `${t.getFullYear()}-${pad(t.getMonth() + 1)}-${pad(t.getDate())}`; };
+export const localDate = dayOf; // 開始時刻が属する日付（1日は 5:00〜29:00）
 // 期間内（from〜to、どちらも YYYY-MM-DD を含む）の学習記録。source を指定すると絞り込み
 export async function learningRows({ from = '0000-00-00', to = '9999-12-31', source = null, bookId = null } = {}) {
   return (await rows('learning_logs')).filter((x) => x.date >= from && x.date <= to && Number(x.minutes) > 0

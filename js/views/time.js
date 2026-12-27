@@ -2,7 +2,7 @@
 // 今日の流れ・予定の一覧・週間は schedule.js、カレンダー（Taska）の記録は calSync.js の部品を表示する。
 // タスク・予定・習慣は REBUILD と同じ表（tasks / events / habits / habit_logs）に保存する（二重管理しない）。
 import { rows, saveRow, removeRow } from '../rebuild.js';
-import { h, esc, today, addDays, jpDate, toast, modal, confirmDialog, parseDate } from '../util.js';
+import { h, esc, today, addDays, jpDate, toast, modal, confirmDialog, parseDate, dayClock, timeSel, bindTimeSel } from '../util.js';
 
 const TABS = [['today', '今日'], ['plan', '予定・タスク'], ['habits', '習慣'], ['report', '日報・目標'], ['log', '記録']];
 // 以前のタブ名のリンクも開けるようにする
@@ -12,7 +12,7 @@ const REPEAT_LABEL = { daily: '毎日', weekdays: '平日', weekly: '毎週', bi
 const DOW = ['月', '火', '水', '木', '金', '土', '日'];
 const weekdayBit = (d) => 1 << ((parseDate(d).getDay() + 6) % 7); // 月=bit0 … 日=bit6（REBUILD と同じ）
 const parseRepeat = (r) => { if (!r) return null; try { return typeof r === 'string' ? JSON.parse(r) : r; } catch (_) { return null; } };
-const timeLabel = (t) => { if (!t) return ''; const hh = Number(t.slice(0, 2)); return hh >= 24 ? `翌${hh - 24}:${t.slice(3)}` : t; };
+const timeLabel = (t) => dayClock(t);
 const rerender = () => window.dispatchEvent(new HashChangeEvent('hashchange'));
 
 // ---------- 繰り返し（REBUILD shared/day.ts と同じ規則） ----------
@@ -151,18 +151,15 @@ function repeatFields(rep) {
   return `<div class="field"><label>繰り返し</label><select name="rep"><option value="">しない</option>${Object.entries(REPEAT_LABEL).filter(([k]) => !['days', 'weeks'].includes(k)).map(([k, l]) => `<option value="${k}" ${rep?.freq === k ? 'selected' : ''}>${l}</option>`).join('')}${rep && ['days', 'weeks'].includes(rep.freq) ? `<option value="${rep.freq}" selected>${rep.n}${rep.freq === 'days' ? '日' : '週'}ごと</option>` : ''}</select></div>`;
 }
 const readRepeat = (body, old) => { const v = body.querySelector('[name=rep]').value; if (!v) return null; if (old && old.freq === v) return JSON.stringify(old); return JSON.stringify({ freq: v }); };
-const timeOk = (t) => !t || /^([01]\d|2[0-8]):[0-5]\d$/.test(t);
-// 0:00〜4:59 は前日の 24:00〜28:59 として保存（REBUILD の「1日は5時から」）
-const toDayTime = (t) => { if (!t) return null; const hh = Number(t.slice(0, 2)); return hh < 5 ? `${String(hh + 24).padStart(2, '0')}${t.slice(2)}` : t; };
-const toInputTime = (t) => { if (!t) return ''; const hh = Number(t.slice(0, 2)); return hh >= 24 ? `${String(hh - 24).padStart(2, '0')}${t.slice(2)}` : t; };
 
 export async function taskForm(x) {
   const t = x || { title: '', priority: 2, due_date: '', due_time: '', memo: '', repeat: null };
   const rep = parseRepeat(t.repeat);
   const body = h(`<div><div class="field"><label>タスク</label><input name="title" value="${esc(t.title)}" maxlength="100"></div>
-    <div class="row"><div class="field" style="flex:1"><label>期限（任意）</label><input name="due" type="date" value="${esc(t.due_date || '')}"></div><div class="field" style="flex:1"><label>時刻（任意）</label><input name="time" type="time" value="${esc(toInputTime(t.due_time))}"></div></div>
+    <div class="row"><div class="field" style="flex:1"><label>期限（任意）</label><input name="due" type="date" value="${esc(t.due_date || '')}"></div><div class="field" style="flex:1"><label>時刻（任意）</label>${timeSel('time', t.due_time, { empty: true, end: true })}</div></div>
     <div class="row"><div class="field" style="flex:1"><label>優先度</label><select name="pr">${[1, 2, 3].map((p) => `<option value="${p}" ${t.priority === p ? 'selected' : ''}>${PRIORITY[p]}</option>`).join('')}</select></div><div style="flex:1">${repeatFields(rep)}</div></div>
     <div class="field"><label>メモ（任意）</label><textarea name="memo" rows="2">${esc(t.memo || '')}</textarea></div><p class="small red form-err" style="display:none"></p></div>`);
+  bindTimeSel(body);
   const actions = [{ label: 'キャンセル', value: false }];
   if (x) actions.push({ label: '削除', cls: 'btn-danger', value: 'del' });
   actions.push({ label: '保存', cls: 'btn-primary', value: true, onClick: async () => {
@@ -172,7 +169,7 @@ export async function taskForm(x) {
     const repeat = readRepeat(body, rep);
     if (repeat && !v('due')) return err('繰り返すときは期限の日付も入れてください');
     await saveRow('tasks', { ...(x || { domain_code: null, category_id: null, goal_id: null, milestone_id: null, status: 'todo', done_on: null, deleted_at: null, source: 'manual' }),
-      title: v('title'), due_date: v('due') || null, due_time: toDayTime(v('time')), priority: Number(v('pr')), repeat, memo: v('memo') || null });
+      title: v('title'), due_date: v('due') || null, due_time: v('time') || null, priority: Number(v('pr')), repeat, memo: v('memo') || null });
     return true;
   } });
   const r = await modal({ title: x ? 'タスクを編集' : 'タスクを追加', body, actions });
@@ -186,18 +183,18 @@ export async function eventForm(x, date) {
   const rep = parseRepeat(e.repeat);
   const body = h(`<div><div class="field"><label>予定</label><input name="title" value="${esc(e.title)}" maxlength="100"></div>
     <div class="field"><label>日付${rep ? '（繰り返しの開始日）' : ''}</label><input name="date" type="date" value="${esc(e.date)}"></div>
-    <div class="row"><div class="field" style="flex:1"><label>開始（任意）</label><input name="st" type="time" value="${esc(toInputTime(e.start_time))}"></div><div class="field" style="flex:1"><label>終了（任意）</label><input name="et" type="time" value="${esc(toInputTime(e.end_time))}"></div></div>
+    <div class="row"><div class="field" style="flex:1"><label>開始（任意）</label>${timeSel('st', e.start_time, { empty: true })}</div><div class="field" style="flex:1"><label>終了（任意）</label>${timeSel('et', e.end_time, { empty: true, end: true })}</div></div>
     ${repeatFields(rep)}
-    <div class="field"><label>メモ（任意）</label><textarea name="memo" rows="2">${esc(e.memo || '')}</textarea></div><p class="small muted">0:00〜4:59 は前の日の続き（深夜）として記録します。</p><p class="small red form-err" style="display:none"></p></div>`);
+    <div class="field"><label>メモ（任意）</label><textarea name="memo" rows="2">${esc(e.memo || '')}</textarea></div><p class="small muted">1日は5:00〜29:00です。深夜は 24〜29 時（翌1:00 は 25:00）を選びます。</p><p class="small red form-err" style="display:none"></p></div>`);
+  bindTimeSel(body);
   const actions = [{ label: 'キャンセル', value: false }];
   if (x) actions.push({ label: '削除', cls: 'btn-danger', value: 'del' });
   actions.push({ label: '保存', cls: 'btn-primary', value: true, onClick: async () => {
     const v = (n) => body.querySelector(`[name=${n}]`).value.trim();
     const er = body.querySelector('.form-err'); const err = (s) => { er.textContent = s; er.style.display = ''; return false; };
-    const st = toDayTime(v('st')), et = toDayTime(v('et'));
+    const st = v('st') || null, et = v('et') || null;
     if (!v('title')) return err('予定の名前を入れてください');
     if (!/^\d{4}-\d{2}-\d{2}$/.test(v('date'))) return err('日付を入れてください');
-    if (!timeOk(st) || !timeOk(et)) return err('時刻が正しくありません');
     if (et && !st) return err('終了だけを入れるときは開始も入れてください');
     if (et && et < st) return err('終了は開始より後にしてください');
     await saveRow('events', { ...(x || { task_id: null, deleted_at: null }), title: v('title'), date: v('date'), start_time: st, end_time: et, repeat: readRepeat(body, rep), memo: v('memo') || null });

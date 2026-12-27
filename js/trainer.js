@@ -3,7 +3,7 @@
 // ・判定は「記録された実績」だけで行う。未記録は未記録（0や未達成にしない）。
 // ・しきい値は settings.trainerSettings（設定画面で変更可）。判定履歴に当時の設定を保存し、後から設定を変えても過去の判定は変わらない。
 // ・evaluateDay / evaluateWeek は ctx（読み込み済みデータ）だけを使う純粋関数。DOMやDBに触れない。
-import { addDays, parseDate, weekStart, avg, daysBetween } from './util.js';
+import { addDays, parseDate, weekStart, avg, daysBetween, dayOf, dayClock } from './util.js';
 
 export const DEFAULT_TRAINER_SETTINGS = {
   kcalAchievePct: 95, kcalMinPct: 85,          // カロリー：達成 / 最低ライン（%・推測）
@@ -174,7 +174,7 @@ export function evaluateDay(ctx, date, { final = true } = {}) {
   const nut = dayNutrition(meals);
   const tg = ctx.targets;
   const wRef = refWeight(ctx, date);
-  const isToday = date === fmtLocal(ctx.now);
+  const isToday = date === dayOf(ctx.now);
   // 食事は「記録完了」または翌日以降で確定。今日の未完了は集計中。
   const nutFinal = !!nut && (ctx.complete[date] || !isToday || final);
   const items = {};
@@ -236,7 +236,6 @@ export function evaluateDay(ctx, date, { final = true } = {}) {
   return res;
 }
 export const GRADE_LABEL = { excellent: '優', good: '良', improve: '要改善', fail: '不合格', na: '判定不可', pending: '集計中' };
-function fmtLocal(d) { return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }
 
 // 不足を埋める候補（お気に入り・よく食べるメニューの登録値から）
 function fillCandidates(ctx, needP, needKcal) {
@@ -321,8 +320,8 @@ function dayText(ctx, r) {
   if ((it.sleep.status === 'short' || it.sleep.status === 'min') && it.sleep.wake) {
     const bed = toMin(it.sleep.wake) - r.settings.sleepTargetH * 60, bedN = ((bed % 1440) + 1440) % 1440;
     const workEnd = r.settings.evalHour * 60; // 仕事終わりの想定時刻（評価確定時刻と同じ値を使う）
-    if (bedN >= 12 * 60 && bedN < workEnd + 30) tomorrow.push(`起床${it.sleep.wake}から逆算すると就寝${fromMin(bed)}だが、仕事終わり（${r.settings.evalHour}時想定）より前で現実的でない。帰宅後すぐ寝る・起床を遅らせる・休憩の仮眠を確保する、で夜の睡眠を延ばす`);
-    else tomorrow.push(`就寝 ${fromMin(bed)} まで（起床${it.sleep.wake}から${r.settings.sleepTargetH}時間を逆算）`);
+    if (bedN >= 12 * 60 && bedN < workEnd + 30) tomorrow.push(`起床${it.sleep.wake}から逆算すると就寝${dayClock(fromMin(bed), true)}だが、仕事終わり（${r.settings.evalHour}時想定）より前で現実的でない。帰宅後すぐ寝る・起床を遅らせる・休憩の仮眠を確保する、で夜の睡眠を延ばす`);
+    else tomorrow.push(`就寝 ${dayClock(fromMin(bed), true)} まで（起床${it.sleep.wake}から${r.settings.sleepTargetH}時間を逆算）`);
   }
   if (r.grade === 'excellent') tomorrow.push('今日と同じ水準を維持する。無理な上積みはしない。');
 
@@ -349,7 +348,7 @@ const jpShort = (s) => { const d = parseDate(s); return `${d.getMonth() + 1}/${d
 export function evaluateWeek(ctx, wkStart) {
   const ts = settingsFor(ctx, addDays(wkStart, 6));
   const days = Array.from({ length: 7 }, (_, i) => addDays(wkStart, i));
-  const todayStr = fmtLocal(ctx.now);
+  const todayStr = dayOf(ctx.now);
   const elapsed = days.filter((d) => d <= todayStr);
   const wVals = (ds) => ds.map((d) => (ctx.weightsBy[d] || [])[0]?.weight).filter((x) => x != null);
   const thisW = wVals(days), prevW = wVals(days.map((d) => addDays(d, -7))), prev2W = wVals(days.map((d) => addDays(d, -14)));

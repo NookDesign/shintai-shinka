@@ -5,6 +5,7 @@
 //  - 同じ名前の長期目標・中期目標・短期目標が既にあれば作らない
 //  - 同じ名前のBIG GOALSが既にあれば、本人指定の目標予算・カテゴリーだけを反映する（積立の記録などはそのまま）
 // 金額・期限・優先度が指示書で決まっていないものは未設定（null）のまま登録する。
+import { dayOf } from './util.js';
 import * as db from './db.js';
 import * as rb from './rebuild.js';
 
@@ -126,7 +127,7 @@ const WISHES = [
 
 const norm = (s) => String(s || '').replace(/[\s、,・|｜]/g, '');
 const p2 = (n) => String(n).padStart(2, '0');
-function localDate(d = new Date()) { return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`; }
+function localDate(d) { return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`; }
 function mondayOf(s) { const [y, m, d] = s.split('-').map(Number); const x = new Date(y, m - 1, d); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return localDate(x); }
 
 let running = null;
@@ -138,7 +139,7 @@ export function seedLifePlan() {
 async function run() {
   if (await db.getSetting(SEED_FLAG, null)) { await fixes(); return; }
   const now = new Date().toISOString();
-  const today = localDate();
+  const today = dayOf(new Date());
   const settings = await rb.rows('settings');
   for (const [key, text] of TEXTS) {
     const cur = settings.find((s) => s.key === key);

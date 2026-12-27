@@ -1,6 +1,6 @@
 // ドメインロジック（目標・体重統計・筋トレ集計）
 import * as db from './db.js';
-import { today, trainToday, addDays, monthKey, avg, parseDate, weekStart } from './util.js';
+import { today, addDays, monthKey, avg, parseDate, weekStart } from './util.js';
 
 // ---- 初期設定値（ユーザー提供。実測記録ではない） ----
 export const DEFAULT_PROFILE = { heightCm: 177, startWeight: 52.1, startDate: '2026-12-06' };
@@ -225,7 +225,7 @@ export function suggestNext(last, ex, opts = {}) {
   return { text: `${topW}kg のまま、各セット ${minReps + 1}回を目指す（目標${lo}〜${hi}回・${n}セット）${rpeNote}`, weight: topW, reps: minReps + 1, sets: n };
 }
 
-export async function monthlyStats(ym = monthKey(trainToday())) {
+export async function monthlyStats(ym = monthKey(today())) {
   const sessions = (await db.getAll('sessions')).filter((s) => monthKey(s.date) === ym);
   const days = new Set(sessions.map((s) => s.date));
   return { count: days.size, sessions, volume: sessions.reduce((a, s) => a + sessionVolume(s), 0) };

@@ -1,10 +1,22 @@
 // 共通ユーティリティ
 const pad = (n) => String(n).padStart(2, '0');
 export const fmtDate = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-export const today = () => fmtDate(new Date());
-// 筋トレの「今日」：仕事終わりの深夜に行くことが多いので、朝5時までは前日として扱う（体重・食事・睡眠・予定は暦の today のまま）
-export const TRAIN_DAY_START = 5;
-export const trainToday = () => { const d = new Date(); if (d.getHours() < TRAIN_DAY_START) d.setDate(d.getDate() - 1); return fmtDate(d); };
+// ---- 1日は 5:00〜29:00（翌朝5:00）。本人指示（2026-12-27）で、全ての記録の日付・時刻の表示・時刻の入力をこれに統一 ----
+// 0:00〜4:59 は前の日の 24:00〜28:59。日付の判定は必ず today() / dayOf() を使う（new Date() から暦の日付を作らない）
+export const DAY_START = 5;
+// 実際の日時 → その時刻が属する日付。日付だけの文字列はそのまま返す
+export const dayOf = (v) => { if (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v)) return v; const d = new Date(v); if (d.getHours() < DAY_START) d.setDate(d.getDate() - 1); return fmtDate(d); };
+export const today = () => dayOf(new Date());
+export const calendarToday = () => fmtDate(new Date()); // 暦の今日（0時区切り）。案内の表示にだけ使う
+export const dayHour = (d = new Date()) => { const x = d.getHours(); return x < DAY_START ? x + 24 : x; }; // 5〜28
+// 時刻の文字列 → その日の何分目か（300〜1740）。end：終わりの時刻は 5:00 を 29:00 として読む
+export const dayMin = (t, end = false) => { const m = /(\d{1,2}):(\d{2})/.exec(t || ''); if (!m) return null; const v = Number(m[1]) * 60 + Number(m[2]); return v < DAY_START * 60 || (end && v === DAY_START * 60) ? v + 1440 : v; };
+// 表示用：1:30 → 25:30
+export const dayClock = (t, end = false) => { if (!/^\d{1,2}:\d{2}$/.test(t || '')) return t || ''; const v = dayMin(t, end); return `${Math.floor(v / 60)}:${pad(v % 60)}`; };
+export const dayTime = (v) => { const d = new Date(v); return `${dayHour(d)}:${pad(d.getMinutes())}`; }; // 実際の日時 → 25:30
+export const dayStamp = (v) => { const [, m, d] = dayOf(v).split('-').map(Number); return `${m}/${d} ${dayTime(v)}`; }; // 12/27 25:30
+// 24時間表記で保存している項目（睡眠・筋トレの開始と終了・毎日の流れ）へ戻す：25:30 → 01:30
+export const to24 = (t) => { const m = /^(\d{1,2}):(\d{2})$/.exec(t || ''); return m ? `${pad(Number(m[1]) % 24)}:${m[2]}` : ''; };
 export const parseDate = (s) => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
 export const addDays = (s, n) => { const d = parseDate(s); d.setDate(d.getDate() + n); return fmtDate(d); };
 export const daysBetween = (a, b) => Math.round((parseDate(b) - parseDate(a)) / 86400000);
@@ -24,6 +36,34 @@ export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&a
 
 // DOM ヘルパ
 export function h(html) { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild; }
+
+// 時刻の入力（5:00〜29:00・5分刻み。記録済みの半端な分もそのまま選べる）。値は name の隠し入力に 25:30 の形で入る
+export function timeSel(name, value = '', { empty = false, end = false } = {}) {
+  const v = dayMin(value, end), hh = v == null ? null : Math.floor(v / 60), mm = v == null ? null : v % 60;
+  const mins = Array.from({ length: 12 }, (_, i) => i * 5);
+  if (mm != null && !mins.includes(mm)) { mins.push(mm); mins.sort((a, b) => a - b); }
+  return `<div class="tsel" data-end="${end ? 1 : ''}"><select data-h aria-label="時">${empty || hh == null ? `<option value="" ${hh == null ? 'selected' : ''}>--</option>` : ''}${Array.from({ length: 25 }, (_, i) => i + DAY_START).map((x) => `<option value="${x}" ${x === hh ? 'selected' : ''}>${x}</option>`).join('')}</select><span>:</span><select data-m aria-label="分">${mins.map((x) => `<option value="${x}" ${x === mm ? 'selected' : ''}>${pad(x)}</option>`).join('')}</select><input type="hidden" name="${name}" value="${v == null ? '' : `${pad(hh)}:${pad(mm)}`}"></div>`;
+}
+export function bindTimeSel(root) {
+  root.querySelectorAll('.tsel').forEach((t) => {
+    const hs = t.querySelector('[data-h]'), ms = t.querySelector('[data-m]'), inp = t.querySelector('input');
+    const upd = (e) => {
+      e?.stopPropagation(); // 選択欄そのものの変更は伝えず、隠し入力の input だけを知らせる
+      if (hs.value === '29') ms.value = '0'; // 1日の終わりは 29:00 まで
+      inp.value = hs.value === '' ? '' : `${pad(hs.value)}:${pad(ms.value)}`; inp.dispatchEvent(new Event('input', { bubbles: true }));
+    };
+    hs.onchange = upd; ms.onchange = upd;
+    // 下書きの復元や「今」ボタンで値が入った時（change）は、選択欄を値に合わせる
+    inp.addEventListener('change', () => {
+      const v = dayMin(inp.value, !!t.dataset.end);
+      hs.value = v == null ? '' : String(Math.floor(v / 60));
+      if (v != null && ![...ms.options].some((o) => Number(o.value) === v % 60)) ms.add(new Option(pad(v % 60), String(v % 60)), [...ms.options].findIndex((o) => Number(o.value) > v % 60));
+      ms.value = v == null ? '0' : String(v % 60);
+      inp.value = v == null ? '' : `${pad(Math.floor(v / 60))}:${pad(v % 60)}`;
+    });
+  });
+}
+export function setTimeSel(root, name, value) { const i = root.querySelector(`.tsel input[name="${name}"]`); i.value = value; i.dispatchEvent(new Event('change', { bubbles: true })); }
 
 // トースト
 export function toast(msg, type = 'ok') {
@@ -52,7 +92,7 @@ export function modal({ title, body, actions = [], draftKey = null }) {
       draft = await attachDraft(bodyEl, draftKey);
       if (draft.restored) {
         const t = new Date(draft.restored);
-        const note = h(`<div class="draft-note"><span>入力途中の内容を復元しました（${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}）</span><button type="button" class="btn btn-sm btn-ghost">消す</button></div>`);
+        const note = h(`<div class="draft-note"><span>入力途中の内容を復元しました（${dayTime(t)}）</span><button type="button" class="btn btn-sm btn-ghost">消す</button></div>`);
         note.querySelector('button').onclick = async () => { const d = draft; await d.clear(); d.discardAndReset(); note.remove(); draft = await attachDraft(bodyEl, draftKey); };
         bodyEl.prepend(note);
       }

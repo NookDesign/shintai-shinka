@@ -5,16 +5,13 @@
 // 同じ予定が複数の場所にある時は1件にまとめる（面談 ＞ アプリの予定 ＞ Taska の順に優先し、完了の状態は引き継ぐ）。
 import { rows } from './rebuild.js';
 import { getSetting } from './db.js';
-import { today } from './util.js';
+import { today, dayOf, dayMin, dayClock, dayStamp } from './util.js';
 import { loadEvents, isTaskaDoneLog, normTitle, classify, catOf, isStale } from './calendarSync.js';
 import { eventsBetween } from './views/time.js';
 
 const MEET = 'meet';
-const pad = (n) => String(n).padStart(2, '0');
-// 1日は5時から（0:00〜4:59 は前日の続き）として並べる。24:00以降の書き方（25:30）にも対応
-export const dayMin = (t) => { const m = /(\d{1,2}):(\d{2})/.exec(t || ''); if (!m) return null; const v = Number(m[1]) * 60 + Number(m[2]); return v < 300 ? v + 1440 : v; };
 // 23:59 は「24時」の代わりに入れている時刻（本人のルール、2026-12-22。Taska に 24:00 が無いため）なので、画面では 24:00 と出す。保存データは変えない
-export const clock = (t) => { if (t === '23:59' || t === '24:00') return '24:00'; const m = /^(\d{1,2}):(\d{2})$/.exec(t || ''); if (!m) return t || ''; const hh = Number(m[1]); return hh >= 24 ? `翌${hh - 24}:${m[2]}` : `${hh}:${m[2]}`; };
+export const clock = (t, end = false) => (t === '23:59' ? '24:00' : dayClock(t, end));
 const bare = (s) => normTitle(s).replace(/(さん|様|くん|ちゃん)$/, '');
 
 // タスク名から面談の相手を取り出す（登録済みの相手の名前 → （ ）の中 の順。分からなければ空のまま）
@@ -37,7 +34,7 @@ function fromTaska(x) {
   const dayOnly = !time || (rem && time === '00:00');
   const end = !rem && x.end && x.end.length > 10 && x.end > x.start ? x.end.slice(11, 16) : null;
   return {
-    src: 'taska', id: `cal:${x.id}`, date: when.slice(0, 10), t: dayOnly ? null : time === '23:59' ? '24:00' : time, e: end, midnight: rem && time === '23:59',
+    src: 'taska', id: `cal:${x.id}`, date: dayOnly ? when.slice(0, 10) : dayOf(when), t: dayOnly ? null : time === '23:59' ? '24:00' : time, e: end, midnight: rem && time === '23:59',
     title: x.title, cat: x.cat, done: x.status === 'done', ref: x,
     todo: !!x.due_assumed || isTaskaDoneLog(x) || (rem && !x.due),
   };
@@ -77,7 +74,7 @@ function expandRange(p) {
   for (let i = 0; i <= r.days; i++) {
     const d = new Date(`${r.start}T00:00`); d.setDate(d.getDate() + i);
     const date = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-    out.push({ ...p, id: `${p.id}:${date}`, date, title: r.title, range: label, t: date === p.date ? p.t : null, e: date === p.date ? p.e : null, done: realDone || d.getTime() + 86400000 <= now });
+    out.push({ ...p, id: `${p.id}:${date}`, date, title: r.title, range: label, t: date === p.date ? p.t : null, e: date === p.date ? p.e : null, done: realDone || d.getTime() + 29 * 3600000 <= now });
   }
   return out;
 }
@@ -111,12 +108,11 @@ export function agendaBetween(ag, from, to) {
     if (x.src === 'taska') o.taska = x.ref;
   }
   const t0 = today(), now = Date.now();
-  // 終わりの実際の日時（日付＋時刻で比べる。深夜0時〜5時に開いても、同じ日の早朝の予定を「過ぎた」と判定しない）
-  const realMin = (t) => { const m = /(\d{1,2}):(\d{2})/.exec(t || ''); return m ? Number(m[1]) * 60 + Number(m[2]) : null; };
+  // 終わりの実際の日時（0:00〜4:59 はその日の 24:00〜28:59 なので、翌日の未明になる）
   const endAt = (p) => {
-    const s = realMin(p.t); let e = realMin(p.e) ?? s;
+    const s = dayMin(p.t); let e = dayMin(p.e, true) ?? s;
     if (e === null) return null;
-    if (s !== null && e < s) e += 1440; // 23:00〜1:00 のように日をまたぐ
+    if (s !== null && e < s) e += 1440; // 23:00〜6:00 のように朝5時もまたぐ
     return new Date(`${p.date}T00:00`).getTime() + e * 60000;
   };
   for (const p of plans) {
@@ -131,4 +127,4 @@ export function agendaBetween(ag, from, to) {
   return { plans, todo: tk.filter((y) => y.todo).map((y) => y.ref) };
 }
 export const agendaOn = (ag, date) => agendaBetween(ag, date, date);
-export const syncText = (iso) => { if (!iso) return 'まだ同期していません'; const d = new Date(iso); return `${d.getMonth() + 1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+export const syncText = (iso) => (iso ? dayStamp(iso) : 'まだ同期していません');

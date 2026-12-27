@@ -1,6 +1,6 @@
 import * as db from '../db.js';
 import { BODY_PARTS, EQUIPMENT, exerciseMap, lastRecord, personalBest, similarRecords, suggestNext, detectPR, entryVolume, sessionVolume, monthlyStats, partFrequency, lastTrainedByPart, epley, repRange, setRpe } from '../data.js';
-import { h, esc, today, trainToday, TRAIN_DAY_START, addDays, jpDate, num, toast, modal, confirmDialog, daysBetween, weekStart, signed, groupTabs } from '../util.js';
+import { h, esc, today, addDays, jpDate, num, toast, modal, confirmDialog, daysBetween, weekStart, signed, groupTabs, calendarToday, dayTime, dayClock, to24, timeSel, bindTimeSel, setTimeSel } from '../util.js';
 import { soreFold } from '../soremap.js';
 import { periodChart, barList, barChart } from '../charts.js';
 import { todayCards, itemLine, getTodayMenu } from '../todayMenu.js';
@@ -22,7 +22,7 @@ async function overview(c, params) {
   const exMap = await exerciseMap();
   const tab = ['stats', 'hist'].includes(params.tab) ? params.tab : params.ex ? 'stats' : 'today'; // 今日 / 分析 / 履歴（v0.27.0）
   const month = await monthlyStats();
-  const freq = await partFrequency(addDays(trainToday(), -30));
+  const freq = await partFrequency(addDays(today(), -30));
   const lastPart = await lastTrainedByPart();
   const timeGoal = await db.getSetting('trainingTimeGoalMin', null);
 
@@ -42,7 +42,7 @@ async function overview(c, params) {
   g.appendChild(h(`<div class="card stat"><div class="label">今月のトレーニング</div><div class="value">${month.count}<small>回</small></div><div class="sub">総ボリューム ${Math.round(month.volume).toLocaleString()}kg</div></div>`));
   g.appendChild(h(`<div class="card stat"><div class="label">今月のトレーニング時間（実績）</div><div class="value">${monthMin}<small>分</small></div>
     <div class="sub">${timeGoal ? `1回の目標 ${timeGoal}分` : '目標時間：未設定（設定から変更可）'}</div></div>`));
-  const partsHtml = BODY_PARTS.filter((p) => p !== '全身').map((p) => { const d = lastPart[p] ? daysBetween(lastPart[p], trainToday()) : null; return `<div class="kv"><span>${p}</span><span class="${d === null ? 'muted' : d <= 1 ? 'purple' : d <= 3 ? '' : 'green'}">${d === null ? '記録なし' : d === 0 ? '今日' : `${d}日前`}</span></div>`; }).join('');
+  const partsHtml = BODY_PARTS.filter((p) => p !== '全身').map((p) => { const d = lastPart[p] ? daysBetween(lastPart[p], today()) : null; return `<div class="kv"><span>${p}</span><span class="${d === null ? 'muted' : d <= 1 ? 'purple' : d <= 3 ? '' : 'green'}">${d === null ? '記録なし' : d === 0 ? '今日' : `${d}日前`}</span></div>`; }).join('');
   g.appendChild(h(`<div class="card g3-last-full"><h2><span>部位別 最終トレーニング</span></h2><div class="parts-cols">${partsHtml}</div><p class="small muted" style="margin:6px 0 0">目安：同じ部位は48〜72時間空けると回復しやすい</p></div>`));
   c.appendChild(g);
   { const slot = h('<div class="section-gap"></div>'); c.appendChild(slot);
@@ -106,11 +106,11 @@ const isPending = (e) => (e.sets || []).some((x) => Number(x.reps) > 0 && !isRea
 const hasUnsaved = (st) => !!st && (st.dirty || !st.id ? (st.entries || []).some(hasReps) : (st.entries || []).some(isPending));
 // 入力中の種目 → 保存する形（回数を入れたセットだけ。画面用の項目は外す）
 const cleanEntry = ({ done, ...e }) => ({ ...e, ...(e.target ? { target: { sets: e.target.sets, repLo: e.target.repLo, repHi: e.target.repHi } } : {}), sets: e.sets.filter((x) => Number(x.reps) > 0).map((x) => ({ weight: Number(x.weight) || 0, reps: Number(x.reps), ...(x.rpe != null ? { rpe: Number(x.rpe) } : {}) })) });
-// 日付の区切り（朝5時）をまたいだトレーニング：少し前まで入力していた記録は、日付が変わっても同じ記録の続きとして開く
+// 1日の区切り（朝5時＝29:00）をまたいだトレーニング：少し前まで入力していた記録は、日付が変わっても同じ記録の続きとして開く
 const CONTINUE_MS = 4 * 3600000;
 const isContinuing = (d) => !!d?.state && (d.state.entries || []).some(hasReps) && Date.now() - Date.parse(d.state.inputAt || d.savedAt || '') < CONTINUE_MS;
 // 別の日付（昨日、または区切りを朝5時にする前の版が暦の日付で保存したもの）で、さっきまで入力していた記録（今日の画面が空の時に、開く場所を知らせる）
-const lateNight = (sessions, exceptId = null) => sessions.filter((x) => x.id !== exceptId && x.date !== trainToday() && x.date >= addDays(trainToday(), -1) && (x.entries || []).length && Date.now() - Date.parse(x.updatedAt || '') < 6 * 3600000).pop() || null;
+const lateNight = (sessions, exceptId = null) => sessions.filter((x) => x.id !== exceptId && x.date !== today() && x.date >= addDays(today(), -1) && (x.entries || []).length && Date.now() - Date.parse(x.updatedAt || '') < 6 * 3600000).pop() || null;
 const lateNightCard = (x) => h(`<div class="card section-gap" style="border-color:rgba(120,189,232,.5)"><p class="small" style="margin:0 0 10px"><b>${jpDate(x.date)}の記録に、${x.entries.length}種目・${x.entries.reduce((a, e) => a + e.sets.length, 0)}セットが残っています。</b></p><a class="btn btn-sm btn-primary" href="#training?edit=${x.id}">${jpDate(x.date)}の記録を開く</a></div>`);
 // 「破棄して最初から」で消した入力の控え（7日間）
 const TRASH = 'trainingDraftTrash';
@@ -119,23 +119,23 @@ const SESSION_FATIGUE = ['とても軽い', '軽い', 'ふつう', 'きつい', 
 async function editor(c, editId, params = {}) {
   // 自動保存した記録に、入力途中の下書きが残っている場合：同じ記録を2か所で編集しない
   const nd = await db.getSetting('trainingDraft', null);
-  if (editId && nd?.state?.id === editId) { if (nd.state.date >= trainToday() || hasUnsaved(nd.state) || isContinuing(nd)) editId = null; else await db.setSetting('trainingDraft', null); }
+  if (editId && nd?.state?.id === editId) { if (nd.state.date >= today() || hasUnsaved(nd.state) || isContinuing(nd)) editId = null; else await db.setSetting('trainingDraft', null); }
   const plan = await getPlan();
   const sessions = await db.getAll('sessions');
   let exMap = await exerciseMap();
   const original = editId ? sessions.find((s) => s.id === editId) : null;
   if (editId && !original) { c.innerHTML = '<div class="card">記録が見つかりません。<a href="#training">戻る</a></div>'; return; }
   exMap = await exerciseMap();
-  let state = original ? JSON.parse(JSON.stringify(original)) : { date: trainToday(), durationMin: null, startTime: null, endTime: null, note: '', entries: [] };
+  let state = original ? JSON.parse(JSON.stringify(original)) : { date: today(), durationMin: null, startTime: null, endTime: null, note: '', entries: [] };
   // 記録途中の下書き（ジムで画面を離れても・アプリを閉じても消えない）
   // 新規記録は trainingDraft、保存済みの記録の編集（＋1セット等）は trainingEditDraft（記録IDごと）
   const DKEY = original ? 'trainingEditDraft' : 'trainingDraft';
   const draft = await db.getSetting(DKEY, null);
   let restored = false;
   if (original) { if (draft && draft.editId === original.id && draft.state) { state = draft.state; restored = true; } }
-  else if (draft && draft.state && (draft.state.entries || []).length && (draft.state.date >= trainToday() || hasUnsaved(draft.state) || isContinuing(draft))) { state = draft.state; restored = true; }
+  else if (draft && draft.state && (draft.state.entries || []).length && (draft.state.date >= today() || hasUnsaved(draft.state) || isContinuing(draft))) { state = draft.state; restored = true; }
   // 「保存する」を押さないまま日付が変わった下書き。捨てずに、その日の記録として保存できるようにする
-  const past = restored && !original && state.date < trainToday();
+  const past = restored && !original && state.date < today();
   const unsavedPast = past && hasUnsaved(state);
   if (!state.id) state.id = db.uid(); // 自動保存で同じ記録を更新し続けるため、番号は最初に決める
   let draftTimer = null;
@@ -172,7 +172,7 @@ async function editor(c, editId, params = {}) {
       if (prs.length) rec.prs = prs; else delete rec.prs;
       const plain = ({ updatedAt, ...x }) => JSON.stringify(Object.entries(x).filter(([, v]) => v != null && v !== '').sort(([a], [b]) => a.localeCompare(b)));
       if (!cur || plain(cur) !== plain(rec)) state.createdAt = (await db.put('sessions', rec)).createdAt;
-      status(`自動で保存しました（${new Date().toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' })}）`);
+      status(`自動で保存しました（${dayTime(new Date())}）`);
       return writeDraft();
     }).catch((e) => { state.dirty = true; status('自動保存できませんでした。「保存する」を押してください'); throw e; }));
   };
@@ -197,7 +197,7 @@ async function editor(c, editId, params = {}) {
   };
   const choices = menuChoices(plan);
   const pmenu = params.menu != null && params.menu !== '' ? Number(params.menu) : null;
-  const tm = state.date === trainToday() ? await getTodayMenu(plan) : null;
+  const tm = state.date === today() ? await getTodayMenu(plan) : null;
   let selDow = state.planDow ?? (choices.some((m) => m.dow === pmenu) ? pmenu : tm ?? dowOf(state.date));
   if (!restored && params.plan && isTrainingDay(plan.days[selDow] || {})) loadPlan(selDow);
   // 「もう1セット」：指定の種目に1セット追加（なければ種目ごと追加）して、その種目へ移動
@@ -210,18 +210,17 @@ async function editor(c, editId, params = {}) {
 
   c.appendChild(h(`<div class="page-head"><div><h1>${original ? 'トレーニングを編集' : 'トレーニングを記録'}</h1><p>入力すると自動で保存されます</p><p class="small auto-status" style="color:var(--ok);margin:2px 0 0;min-height:1.4em"></p></div><a class="btn btn-ghost" href="#training">← 戻る</a></div>`));
   if (restored) {
-    const rb = h(`<div class="card section-gap" style="border-color:rgba(120,189,232,.5)"><div class="row" style="align-items:center;margin:0"><span class="small grow">${unsavedPast ? `<b class="warn">${jpDate(state.date)}の記録がまだ保存されていません。</b><br>内容を確認して、一番下の「保存する」を押すと${jpDate(state.date)}の記録になります。` : past ? `<b>${jpDate(state.date)}の記録の続きです。</b><br>日付が変わっても、このまま入力すれば${jpDate(state.date)}の記録に自動で保存されます。` : `記録途中の内容を復元しました（${new Date(draft.savedAt).toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' })}保存）`}</span><button class="btn btn-sm btn-ghost" data-a="discard">破棄して最初から</button></div></div>`);
+    const rb = h(`<div class="card section-gap" style="border-color:rgba(120,189,232,.5)"><div class="row" style="align-items:center;margin:0"><span class="small grow">${unsavedPast ? `<b class="warn">${jpDate(state.date)}の記録がまだ保存されていません。</b><br>内容を確認して、一番下の「保存する」を押すと${jpDate(state.date)}の記録になります。` : past ? `<b>${jpDate(state.date)}の記録の続きです。</b><br>日付が変わっても、このまま入力すれば${jpDate(state.date)}の記録に自動で保存されます。` : `記録途中の内容を復元しました（${dayTime(draft.savedAt)}保存）`}</span><button class="btn btn-sm btn-ghost" data-a="discard">破棄して最初から</button></div></div>`);
     rb.querySelector('[data-a=discard]').onclick = async () => { if (state.entries.some(hasReps)) { if (!(await confirmDialog('この画面の入力を閉じる', '画面を空にして最初から入力します。自動保存された分は「履歴」に残ります。閉じた入力は、7日間は筋トレ画面から戻せます。', '最初から'))) return; await db.setSetting(TRASH, [{ at: new Date().toISOString(), state: JSON.parse(JSON.stringify(state)) }, ...(await trashList())].slice(0, 5)); } clearTimeout(draftTimer); draftTimer = null; clearTimeout(autoTimer); autoTimer = null; await saving.catch(() => {}); finished = true; await db.setSetting(DKEY, null); c.innerHTML = ''; editor(c, editId, params); };
     c.appendChild(rb);
   }
   const late = !original && !state.entries.some(hasReps) ? lateNight(sessions, state.id) : null;
   if (late) c.appendChild(lateNightCard(late));
-  const nowHM = () => { const d = new Date(); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
   const meta = h(`<div class="card"><div class="row">
     <div class="field"><label>日付</label><input type="date" name="date" value="${state.date}" max="${today()}"></div></div>
-    ${!original && state.date === trainToday() && state.date !== today() ? `<p class="small muted" style="margin:0 0 8px">朝${TRAIN_DAY_START}時までは${jpDate(state.date)}の記録になります。</p>` : ''}
-    <div class="time-row"><div class="field"><label>開始<button type="button" class="time-now" data-now="start">今</button></label><input type="time" name="start" value="${esc(state.startTime || '')}"></div>
-    <div class="field"><label>終了<button type="button" class="time-now" data-now="end">今</button></label><input type="time" name="end" value="${esc(state.endTime || '')}"></div>
+    ${!original && state.date === today() && state.date !== calendarToday() ? `<p class="small muted" style="margin:0 0 8px">1日は5:00〜29:00なので、翌朝5時までは${jpDate(state.date)}の記録になります。</p>` : ''}
+    <div class="time-row"><div class="field"><label>開始<button type="button" class="time-now" data-now="start">今</button></label>${timeSel('start', state.startTime, { empty: true })}</div>
+    <div class="field"><label>終了<button type="button" class="time-now" data-now="end">今</button></label>${timeSel('end', state.endTime, { empty: true, end: true })}</div>
     <div class="field"><label>所要時間</label><div class="dur-box"></div></div></div>
     <div class="field manual-dur" style="display:none"><label>所要時間（分・開始と終了がない場合）</label><input type="number" inputmode="numeric" name="dur" placeholder="未入力可" value="${state.durationMin ?? ''}"></div>
     <p class="small muted plan-time" style="margin:0 0 8px"></p>
@@ -229,9 +228,10 @@ async function editor(c, editId, params = {}) {
     <div class="field" style="flex:1.4 1 0;margin:0"><label>身体の違和感（任意）</label><input name="disc" value="${esc(state.discomfort || '')}" placeholder="例 右肩・プレスで少し"></div></div>
     <div class="field" style="margin:0"><label>メモ（任意）</label><input name="note" value="${esc(state.note || '')}" placeholder="例 調子良い"></div></div>`);
   c.appendChild(meta);
+  bindTimeSel(meta);
   const calcDur = () => {
     const st = meta.querySelector('[name=start]').value, en = meta.querySelector('[name=end]').value;
-    state.startTime = st || null; state.endTime = en || null;
+    state.startTime = to24(st) || null; state.endTime = to24(en) || null; // 保存は24時間表記のまま
     let d = null;
     if (st && en) { const [a, b] = [st, en].map((x) => { const [hh, mm] = x.split(':').map(Number); return hh * 60 + mm; }); d = b - a; if (d <= 0) d += 1440; }
     const manual = meta.querySelector('.manual-dur');
@@ -242,7 +242,7 @@ async function editor(c, editId, params = {}) {
     meta.querySelector('.dur-box').innerHTML = state.durationMin != null ? `${state.durationMin}分${planned ? `<small>予定${planned}分との差 ${state.durationMin - planned >= 0 ? '+' : '−'}${Math.abs(state.durationMin - planned)}分</small>` : ''}` : (st ? '<small>終了時に「今」を押す</small>' : '<small>開始時に「今」を押す</small>');
     meta.querySelector('.plan-time').textContent = pd?.time ? `${timeText(pd)}。時間内に終わらない時はフォームや休憩を削らず、補助種目を減らして調整。` : '';
   };
-  meta.querySelectorAll('[data-now]').forEach((b) => { b.onclick = () => { meta.querySelector(`[name=${b.dataset.now}]`).value = nowHM(); calcDur(); changed(); }; });
+  meta.querySelectorAll('[data-now]').forEach((b) => { b.onclick = () => { setTimeSel(meta, b.dataset.now, dayTime(new Date())); calcDur(); changed(); }; });
   meta.querySelectorAll('[name=start],[name=end],[name=dur],[name=note]').forEach((i) => i.addEventListener('input', () => { calcDur(); state.note = meta.querySelector('[name=note]').value; changed(); }));
   meta.querySelector('[name=sfat]').onchange = (e) => { state.fatigue = e.target.value ? Number(e.target.value) : null; changed(); };
   meta.querySelector('[name=disc]').oninput = (e) => { state.discomfort = e.target.value; changed(); };
@@ -385,7 +385,7 @@ async function editor(c, editId, params = {}) {
 
 // ================= 今日やった内容（筋トレ画面の一番上） =================
 async function todayDoneCard(c, sessions, exMap) {
-  const t = trainToday();
+  const t = today();
   const ss = sessions.filter((x) => x.date === t && (x.entries || []).length).sort((a, b) => (a.createdAt || '').localeCompare(b.createdAt || ''));
   const last = ss[ss.length - 1];
   const draft = await db.getSetting('trainingDraft', null);
@@ -500,7 +500,7 @@ const STATUS_TXT = { done: ['済', 'green'], today: ['今日', 'blue'], future: 
 async function planSection(c, sessions, exMap, params = {}, tab = 'today') {
   const plan = await getPlan();
   exMap = await exerciseMap(); // 計画で追加された種目を含める
-  const t = trainToday();
+  const t = today();
   const weights = await db.getAll('weights');
   // URL（#training?menu=N）で来た場合はその日のメニューとして保存
   if (params.menu != null && params.menu !== '' && isTrainingDay(plan.days[Number(params.menu)] || {})) await db.setSetting('todayMenu', Number(params.menu) === dowOf(t) ? null : { date: t, dow: Number(params.menu) });
@@ -576,12 +576,12 @@ async function planView(c) {
   c.appendChild(h(`<div class="page-head"><div><h1>週間メニュー</h1><p>${esc(plan.name)}・${jpDate(plan.adoptedAt)}採用${plan.updatedAt ? '' : ''}</p></div>
     <div class="row"><a class="btn btn-ghost" href="#training">← 戻る</a><a class="btn btn-primary" href="#training?view=plan&edit_plan=1">メニューを編集</a></div></div>`));
   const rvw = (plan.reviewWeeks || [4])[0] * 7;
-  let rvNext = addDays(plan.adoptedAt, rvw); while (rvNext < trainToday()) rvNext = addDays(rvNext, rvw);
+  let rvNext = addDays(plan.adoptedAt, rvw); while (rvNext < today()) rvNext = addDays(rvNext, rvw);
   const rvNo = Math.round(daysBetween(plan.adoptedAt, rvNext) / rvw);
   c.appendChild(h(`<div class="card"><h2><span>方針</span></h2><p style="margin:0 0 6px">重点：${plan.focus.map(esc).join(' → ')}。</p>
     <p style="margin:0 0 6px">強度：<b>${esc((INTENSITY[plan.intensity] || INTENSITY.rir).label)}</b></p>
     <p class="small muted" style="margin:0">週${plan.weeklyMin}回（${[6, 0, 1, 2, 3, 4, 5].filter((d) => isTrainingDay(plan.days[d] || {})).map((d) => `${DOW_JP[d]} ${esc(plan.days[d].short || plan.days[d].title)}`).join('・')}）。曜日の変更は本人の指示がある時だけ。ジム利用は最大${plan.plannedMin || 60}分。時間は記録のみで、達成率は評価しない。</p>
-    <p class="small" style="margin:8px 0 0">次のプログラム評価：<b>${jpDate(rvNext)}</b>（${rvNo}回目・${(plan.reviewWeeks || [4])[0]}週間ごと）。評価の基準はルールの最後の項目。${daysBetween(trainToday(), rvNext) <= 3 ? '<span class="warn">評価の時期が近い。</span>' : ''}</p></div>`));
+    <p class="small" style="margin:8px 0 0">次のプログラム評価：<b>${jpDate(rvNext)}</b>（${rvNo}回目・${(plan.reviewWeeks || [4])[0]}週間ごと）。評価の基準はルールの最後の項目。${daysBetween(today(), rvNext) <= 3 ? '<span class="warn">評価の時期が近い。</span>' : ''}</p></div>`));
   const ps = plannedSetsByPart(plan, await exerciseMap());
   c.appendChild(h(`<details class="card section-gap plan-hist"><summary><b>このメニューの根拠</b> <span class="small muted">研究・専門機関・AIの提案を区別</span></summary>
     <p class="small"><b>分割法の比較</b>（火・水が連続するのが決め手）</p><ul class="plan-rules small">
@@ -600,7 +600,7 @@ async function planView(c) {
     <li>各部位 週約11セットから開始（初心者の上半身として）。腕の直接セットは少なめだが、胸・背中の種目の間接刺激を含めると同水準。</li>
     <li>時間は1セット約45秒＋休憩で推定し、各日 約56〜58分。ベンチ台・ロープ等のアタッチメントは現地確認。</li></ul></details>`));
   const g = h('<div class="grid g2 section-gap"></div>');
-  const t = trainToday();
+  const t = today();
   for (const d of (plan.version >= 4 ? [6, 0, 1, 2, 3, 4, 5] : WEEK_ORDER)) {
     const day = plan.days[d];
     g.appendChild(h(`<div class="card ${dowOf(t) === d ? 'plan-today' : ''}"><h2><span>${DOW_JP[d]}曜日｜${esc(day.title)}</span>${day.rest ? '<span class="badge">休息</span>' : day.optional ? '<span class="badge">追加（休み可）</span>' : ''}</h2>
@@ -712,7 +712,7 @@ async function summaryView(c, id) {
     <div><b>${s.durationMin != null ? s.durationMin + '<small>分</small>' : '—'}</b><span>${s.durationMin != null && planned ? `予定${planned}分との差 ${s.durationMin - planned >= 0 ? '+' : '−'}${Math.abs(s.durationMin - planned)}分` : s.durationMin != null ? '所要時間' : '時間は未記録'}</span></div>
     <div><b>${sets}<small>セット</small></b><span>${(s.entries || []).length}種目</span></div>
     <div><b>${Math.round(vol).toLocaleString()}<small>kg</small></b><span>総ボリューム</span></div></div>
-    ${s.startTime && s.endTime ? `<p class="small muted" style="margin:10px 0 0;text-align:center">${esc(s.startTime)}〜${esc(s.endTime)}</p>` : ''}
+    ${s.startTime && s.endTime ? `<p class="small muted" style="margin:10px 0 0;text-align:center">${dayClock(s.startTime)}〜${dayClock(s.endTime, true)}</p>` : ''}
     ${s.fatigue || s.discomfort ? `<p class="small" style="margin:8px 0 0;text-align:center">${s.fatigue ? `疲労度 <b>${s.fatigue}</b>（${SESSION_FATIGUE[s.fatigue - 1]}）` : ''}${s.fatigue && s.discomfort ? '・' : ''}${s.discomfort ? `<span class="warn">違和感：${esc(s.discomfort)}</span>` : ''}</p>` : ''}
     ${prs.length ? `<div class="plan-advice" style="margin-top:12px;border-color:rgba(120,189,232,.5);background:rgba(120,189,232,.08)"><p>🏆 自己ベスト更新 ${prs.length}件：${esc(prs.join(' / '))}</p></div>` : ''}</div>`));
   const list = h('<div class="card section-gap"><h2><span>種目ごとの結果</span><span class="small muted">前回との比較</span></h2><div class="list"></div></div>');

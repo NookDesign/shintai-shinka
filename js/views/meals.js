@@ -5,7 +5,7 @@
 //  - 各値に source: 'label'(食品表示の実値) | 'estimate'(推定) を持たせる。
 //  - 記録は「保存」を押したときだけ作成する。コピーやお気に入りはフォームに入れるだけ。
 import { getAll, getByDate, put, del, uid, getSetting, setSetting } from '../db.js';
-import { today } from '../util.js';
+import { today, dayHour, dayTime } from '../util.js';
 import { quickFromForm } from '../quickSupp.js';
 
 const MEAL_TYPES = ['朝食', '昼食', '夕食', '間食', 'その他'];
@@ -90,7 +90,7 @@ function emptyForm() {
   };
 }
 function guessMealType() {
-  const h = new Date().getHours();
+  const h = dayHour();
   if (h < 10) return '朝食';
   if (h < 15) return '昼食';
   if (h < 17) return '間食';
@@ -288,7 +288,7 @@ function formCard() {
         <button class="${f.mode === 'detail' ? 'on' : ''}" data-act="mode" data-v="detail">詳細入力</button>
       </div>
     </div>
-    ${state.restoredAt ? `<p class="ml-muted draft-line">入力途中の内容を復元しました（${new Date(state.restoredAt).toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' })}）。不要なら下の「クリア」（編集中は「キャンセル」）で消せます。</p>` : ''}
+    ${state.restoredAt ? `<p class="ml-muted draft-line">入力途中の内容を復元しました（${dayTime(state.restoredAt)}）。不要なら下の「クリア」（編集中は「キャンセル」）で消せます。</p>` : ''}
     <div class="ml-chips">${MEAL_TYPES.map((m) => `<button type="button" class="${f.mealType === m ? 'on' : ''}" data-act="mealType" data-v="${m}">${m}</button>`).join('')}</div>
     ${riceRow()}
     ${state.editingId ? '' : `<div class="ml-quick">

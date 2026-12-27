@@ -1,5 +1,5 @@
 // 成長ロードマップ画面（バルクアップ70）
-import { h, esc, jpDate, jpDateFull, modal, toast, today, num } from '../util.js';
+import { h, esc, jpDate, jpDateFull, modal, toast, today, num, dayOf, dayTime } from '../util.js';
 import { progressTabs } from './progressTabs.js';
 import { getRoadmap, saveRoadmap, syncCompletion, getLog, addLog, getPhotos, setPhoto, weekRange, CRITERIA, defaultRoadmap, isValidDate } from '../roadmap.js';
 
@@ -216,4 +216,4 @@ async function logDialog() {
   const body = h(`<div class="rm-log">${log.length ? log.map((e) => `<div class="kv"><span>${esc(e.text)}${e.snapshot ? `<br><small class="muted">${esc(e.snapshot)}</small>` : ''}</span><span class="muted small">${esc(localTime(e.at))}</span></div>`).join('') : '<p class="muted">履歴はまだありません。</p>'}</div>`);
   modal({ title: '進捗の変更履歴', body, actions: [{ label: '閉じる', value: null }] });
 }
-function localTime(iso) { const d = new Date(iso); const p = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}/${p(d.getMonth() + 1)}/${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`; }
+function localTime(iso) { return `${dayOf(iso).replace(/-/g, '/')} ${dayTime(iso)}`; }

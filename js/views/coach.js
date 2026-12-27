@@ -1,7 +1,7 @@
 // 専属トレーナー専用画面（下部ナビ「コーチ」）：今日の評価・筋トレ指導・評価の履歴（週次分析は成長・進捗の画面）
 import * as db from '../db.js';
 import { BODY_PARTS, lastRecord, suggestNext, setRpe } from '../data.js';
-import { h, esc, today, addDays, jpDate, daysBetween } from '../util.js';
+import { h, esc, today, addDays, jpDate, daysBetween, dayOf, dayTime } from '../util.js';
 import { evaluateDay, trainingOfDay, settingsFor, GRADE_LABEL } from '../trainer.js';
 import { loadTrainerContext, dailyCard } from '../trainerUI.js';
 import { answer, looksLikeQuestion, QUICK_GROUPS, GREETING, CHAT_KEY, CHAT_MAX, proactive } from '../coachChat.js';
@@ -105,8 +105,7 @@ function historyCard(ctx, t, onPick) {
 }
 
 // ================= 相談（チャット） =================
-const hhmm = (iso) => { const d = new Date(iso); return `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`; };
-const dayOf = (iso) => { const d = new Date(iso); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+const hhmm = dayTime;
 // v0.7.0の「記録の続きへ」（新規記録画面）は、今日の記録（筋トレ画面の一番上）へ飛ばす
 const linkOf = (l) => (l && l.label === '記録の続きへ' ? { href: '#training', label: '今日の記録を開く' } : l);
 const bubbleHtml = (m0) => { const m = { ...m0, link: linkOf(m0.link) };
