@@ -644,13 +644,13 @@ input, select, textarea { font-size: max(16px, 1em); }
 .sm-compact .sm-list { margin-top: 4px; min-height: 0; }
 .sm-compact .fig-legend { margin-top: 4px; }
 .sm-compact .sm-actions { margin-top: 6px; }
-.tm-compact .chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; padding-bottom: 2px; }
+.tm-compact .chips { flex-wrap: wrap; gap: 6px; padding-bottom: 2px; } /* 本人要望（2026-12-27）：切れないように折り返す */
 .tm-compact .chips::-webkit-scrollbar { display: none; }
 .tm-compact .chip { flex: 0 0 auto; white-space: nowrap; }
-.tm-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 4px; }
-.tm-head .plan-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tm-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 4px; flex-wrap: wrap; }
+.tm-head .plan-title { min-width: 0; overflow-wrap: anywhere; line-height: 1.3; }
 .tm-head .btn { flex: 0 0 auto; }
-.tm-compact .tm-items { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.tm-compact .tm-items { overflow-wrap: anywhere; }
 .sm-compact .fig-svg { max-height: 170px; }
 .sm-compact .sm-figs { max-width: 220px; }
 .sm-compact .fig-legend { font-size: 10.5px; gap: 2px 8px; }

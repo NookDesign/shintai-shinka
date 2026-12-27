@@ -117,7 +117,7 @@ const LEGEND = ['meet', 'move', 'trip', 'money', 'other'];
 export const colorLegend = () => h(`<div class="cat-legend small" style="display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;margin:10px 0 2px;color:var(--muted)">
   ${LEGEND.map((id) => { const c = catOf(id); return `<span style="white-space:nowrap">${CAT_IC[id]} <span style="color:${c[2]}">${esc(c[1])}</span></span>`; }).join('')}
   <span style="white-space:nowrap"><span style="color:var(--green)">✓</span> 完了</span>
-  <span style="flex-basis:100%">色は自動で分けます。予定をタップして「色（分類）」で変えられます（手で変えた色は同期で戻りません）。</span></div>`);
+  <span style="flex-basis:100%">色は自動。予定をタップすると変えられます。</span></div>`);
 // ---- 予定の部品（目立たせる行・詳細を開く） ----
 const planTime = (p) => (p.t ? `${esc(clock(p.t))}${p.e ? `<small>〜${esc(clock(p.e))}</small>` : ''}` : '終日');
 const planSub = (p) => [
@@ -194,7 +194,28 @@ export async function todayPlanCard(onChange, { menuEl = null, home = false } = 
     <div class="small muted hs-foot">${left >= 0 ? `<span>4/30まで残り${left}日</span>` : ''}<a href="#calendar" ${ag.stale ? 'class="stale"' : ''}>Taskaの最終同期 ${esc(syncText(ag.lastSyncAt))} ›</a></div></div>`);
   const list = card.querySelector('.hs-list');
   rows.forEach((r) => list.appendChild(r.el));
-  if (plans.length) card.insertBefore(colorLegend(), card.querySelector('.hs-foot'));
+  if (plans.length || home) card.insertBefore(colorLegend(), card.querySelector('.hs-foot'));
+  // ホーム：今日・今週・今後をワンタップで切り替え（画面は移らない。本人要望 2026-12-27）
+  if (home) {
+    const dayNodes = [...list.children];
+    const seg = h('<div class="seg hs-range" style="margin:0 0 10px"><button type="button" data-r="day" class="active">今日</button><button type="button" data-r="week">今週</button><button type="button" data-r="later">今後</button></div>');
+    card.insertBefore(seg, list);
+    const show = (r) => {
+      seg.querySelectorAll('button').forEach((b) => b.classList.toggle('active', b.dataset.r === r));
+      card.querySelector('.hs-todo-slot').style.display = r === 'day' ? '' : 'none';
+      list.innerHTML = '';
+      if (r === 'day') { dayNodes.forEach((n) => list.appendChild(n)); return; }
+      const from = r === 'week' ? t : addDays(t, 1), to = r === 'week' ? addDays(t, 6) : addDays(t, 60);
+      const ps = agendaBetween(ag, from, to).plans;
+      if (!ps.length) { list.appendChild(h(`<p class="small muted" style="margin:6px 0">${r === 'week' ? '今週' : 'これから60日'}の予定はありません。</p>`)); return; }
+      let day = null;
+      for (const p of ps) {
+        if (p.date !== day) { day = p.date; list.appendChild(h(`<div class="hs-day ${day === t ? 'today' : ''}">${esc(jpDate(day))}${day === t ? '・今日' : day === addDays(t, 1) ? '・明日' : ''}</div>`)); }
+        list.appendChild(planRow(p, onChange, { dayLabel: true }));
+      }
+    };
+    seg.querySelectorAll('button').forEach((b) => { b.onclick = (e) => { e.stopPropagation(); show(b.dataset.r); }; });
+  }
   if (home && todo.length) {
     const { taskaRow } = await import('./calSync.js');
     const det = h(`<details class="hs-todo"><summary><span>今日中のタスク</span><b>${todo.filter((x) => x.status === 'done').length} / ${todo.length} 完了</b></summary><div></div></details>`);
