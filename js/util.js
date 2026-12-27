@@ -2,6 +2,9 @@
 const pad = (n) => String(n).padStart(2, '0');
 export const fmtDate = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 export const today = () => fmtDate(new Date());
+// 筋トレの「今日」：仕事終わりの深夜に行くことが多いので、朝5時までは前日として扱う（体重・食事・睡眠・予定は暦の today のまま）
+export const TRAIN_DAY_START = 5;
+export const trainToday = () => { const d = new Date(); if (d.getHours() < TRAIN_DAY_START) d.setDate(d.getDate() - 1); return fmtDate(d); };
 export const parseDate = (s) => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
 export const addDays = (s, n) => { const d = parseDate(s); d.setDate(d.getDate() + n); return fmtDate(d); };
 export const daysBetween = (a, b) => Math.round((parseDate(b) - parseDate(a)) / 86400000);

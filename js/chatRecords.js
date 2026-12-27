@@ -5,7 +5,7 @@
 // ・推定値（ご飯の栄養・量の書かれていないプロテイン1杯）は source: 'estimate' で保存し、表示でも「推定」と明記する。
 import * as db from './db.js';
 import { exerciseMap } from './data.js';
-import { today, addDays } from './util.js';
+import { today, trainToday, addDays } from './util.js';
 import { getPlan, isTrainingDay, itemName, dowOf } from './plan.js';
 import { getTodayMenu } from './todayMenu.js';
 import { deriveSoreness, MAP_PARTS } from './soremap.js';
@@ -176,7 +176,7 @@ export async function extractRecords(text) {
   const plan = await getPlan();
   const exMap = await exerciseMap();
   const exList = Object.values(exMap);
-  const menuDow = (await getTodayMenu(plan, t)) ?? dowOf(t);
+  const menuDow = (await getTodayMenu(plan)) ?? dowOf(trainToday());
   const menuItems = (plan.days[menuDow]?.items) || [];
   const menuNames = menuItems.map((i) => itemName(i, exMap));
   const sets = [];
@@ -224,7 +224,7 @@ export async function saveRecords(items) {
 
 // 筋トレ：記録途中（下書き）があればそこへ、なければ今日の記録（同じメニュー）へ追加。どちらもなければ新しく作る。
 async function addTraining({ sets, menuDow }) {
-  const t = today();
+  const t = trainToday();
   const plan = await getPlan();
   const pd = plan.days[menuDow] || null;
   const targetOf = (exId) => { const i = (pd?.items || []).find((x) => x.exerciseId === exId); return i ? { sets: i.sets, repLo: i.repLo, repHi: i.repHi } : null; };
