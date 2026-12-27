@@ -2,7 +2,7 @@
 // 出品は本人がメルカリで行い、ここでは出品後の商品管理・販売記録・分析・改善提案を行う。
 // 商品は事業管理と同じ biz_items に保存（売上・経費・利益・在庫は事業管理の集計と1本。二重計上しない）。
 // 自動取得はしない：数値は本人が入力し、入力日時と一緒に保存する。
-import { h, esc, today, jpDate, toast, modal, confirmDialog, weekStart, addDays } from '../util.js';
+import { h, esc, today, jpDate, toast, modal, confirmDialog, weekStart, addDays, dayOf, dayStamp } from '../util.js';
 import { rows as rbRows } from '../rebuild.js';
 import { saveRow, removeRow, costOf, inventory, ensureCategory, yen } from '../bizData.js';
 import {
@@ -14,7 +14,7 @@ export const ACCOUNT = { name: '古着屋 縁｜EN', id: '821731886', url: 'http
 const VIEWS = [['list', '出品商品一覧'], ['update', '販売状況の一括入力'], ['analysis', '販売・利益分析'], ['suggest', '改善提案'], ['history', '販売履歴'], ['report', '週次・月次レポート'], ['status', '取得方法・設定']];
 const intOrNull = (v) => { const s = String(v ?? '').replace(/[,，\s円¥]/g, ''); if (s === '') return null; const x = Number(s); return Number.isFinite(x) ? Math.round(x) : NaN; };
 const pctTxt = (v) => (v == null ? '—' : `${v.toFixed(1)}%`);
-const dt = (iso) => { if (!iso) return '—'; const d = new Date(iso); return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+const dt = (iso) => (iso ? dayStamp(iso) : '—');
 const ST_COLOR = { preparing: 'var(--muted)', listed: 'var(--accent)', trading: 'var(--warn)', sold: 'var(--ok)', stopped: 'var(--dim)' };
 const stBadge = (st) => `<span class="badge" style="color:${ST_COLOR[st]};border-color:${ST_COLOR[st]}">${M_STATUS[st]}</span>`;
 
@@ -288,7 +288,7 @@ async function sellForm(mc, i) {
 async function update(c, mc) {
   const { items, t0, prefs, params } = mc;
   const showAll = params.all === '1';
-  const ageDays = (i) => { const s = latestStats(i); return s ? Math.round((new Date(t0) - new Date(s.at.slice(0, 10))) / 86400000) : null; };
+  const ageDays = (i) => { const s = latestStats(i); return s ? Math.round((new Date(t0) - new Date(dayOf(s.at))) / 86400000) : null; };
   const need = (i) => { const st = mStatus(i); if (st === 'trading' || st === 'preparing') return true; if (st !== 'listed') return false; const a = ageDays(i); return a == null || a >= prefs.statsDays; };
   const pool = items.filter((i) => mStatus(i) !== 'sold');
   const L = (showAll ? pool : pool.filter(need)).sort((a, b) => M_ORDER.indexOf(mStatus(a)) - M_ORDER.indexOf(mStatus(b)) || String(a.mgmt_no).localeCompare(String(b.mgmt_no)));

@@ -1,6 +1,6 @@
 // 人生設計画面（#life）— 人生ビジョン・理念、長期・中期・短期の目標、ビッグゴール、将来の計画
 // 記録は REBUILD と同じ形で rebuild ストアに保存（js/lifeDesign.js）。デザインはアプリ共通の部品（ネオングラス）を使う。
-import { h, esc, today, jpDateFull, daysBetween, toast, modal, confirmDialog, groupTabs } from '../util.js';
+import { h, esc, today, jpDateFull, daysBetween, toast, modal, confirmDialog, groupTabs, dayOf } from '../util.js';
 import { refresh } from '../app.js';
 import { weightStats } from '../data.js';
 import {
@@ -212,7 +212,7 @@ function renderVision(c, L) {
     const v = L.texts[key];
     const listy = ['life.values', 'life.rules', 'life.money_policy'].includes(key);
     const card = h(`<div class="card ${['life.vision', 'life.philosophy'].includes(key) ? 'full' : ''}"><h2><span>${esc(label)}</span><button class="btn btn-sm">${v ? '編集' : '書く'}</button></h2>
-      ${v ? `${listy ? formatText(v.text) : formatPlain(v.text)}<p class="ld-note">${v.updatedAt ? `最終更新 ${esc(jpDateFull(v.updatedAt.slice(0, 10)))}` : ''}${v.fromReport ? '・REBUILDの日報から記録' : ''}</p>`
+      ${v ? `${listy ? formatText(v.text) : formatPlain(v.text)}<p class="ld-note">${v.updatedAt ? `最終更新 ${esc(jpDateFull(dayOf(v.updatedAt)))}` : ''}${v.fromReport ? '・REBUILDの日報から記録' : ''}</p>`
         : `<p class="muted small" style="margin:0">${esc(hint)}</p>`}</div>`);
     card.querySelector('button').onclick = () => editText(key, label, hint, v);
     g.appendChild(card);

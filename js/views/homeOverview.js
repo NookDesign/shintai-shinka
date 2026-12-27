@@ -2,7 +2,7 @@
 // ここでは何も保存しない。各分野の正本（身体管理・事業管理・本棚・お金・時間管理）を読んで、要点の数字だけを出す。
 // 記録が無い分野は「未記録」「データなし」と出し、数値を作らない。カード全体をタップすると各画面へ移動する。
 import * as db from '../db.js';
-import { h, esc, today, jpDate, jpDateFull, addDays, weekStart, signed, daysBetween } from '../util.js';
+import { h, esc, today, jpDate, jpDateFull, addDays, weekStart, signed, daysBetween, dayStamp } from '../util.js';
 import { weightStats, monthlyStats } from '../data.js';
 import { moneyHomeData } from './money.js';
 import { yen } from '../money.js';
@@ -114,7 +114,7 @@ export async function domainSummary(show) {
       const doneMonth = books.filter((b) => b.status === 'done' && String(b.finished_on || '').slice(0, 7) === ym).length;
       const pct = cur && cur.b.progress != null ? Math.round(Number(cur.b.progress) * 100) : null;
       const at = cur?.at ? new Date(cur.at) : null;
-      body = `${cur ? `<div class="hd-book"><div class="hd-book-t">${esc(cur.b.title || '（書名なし）')}</div><div class="hd-sub">${cur.b.author ? `${esc(cur.b.author)}・` : ''}${pct != null ? `${pct}%` : ''}${at && !isNaN(at) ? `・${at.getMonth() + 1}/${at.getDate()} ${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}` : ''}</div>${bar(pct)}</div>`
+      body = `${cur ? `<div class="hd-book"><div class="hd-book-t">${esc(cur.b.title || '（書名なし）')}</div><div class="hd-sub">${cur.b.author ? `${esc(cur.b.author)}・` : ''}${pct != null ? `${pct}%` : ''}${at && !isNaN(at) ? `・${dayStamp(at)}` : ''}</div>${bar(pct)}</div>`
         : `<div class="hd-sub">${books.length ? '読書中の本はありません' : '本棚に本がありません'}</div>`}
         ${more(line('登録書籍', `${books.length}冊`))}
         ${line('今月の読書', bookMin ? hmin(bookMin) : muted('記録なし'))}

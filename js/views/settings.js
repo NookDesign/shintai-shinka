@@ -1,6 +1,8 @@
 import * as db from '../db.js';
 import { getProfile, getGoals, exerciseMap } from '../data.js';
-import { h, esc, num, toast, jpDateFull, download, today, modal, confirmDialog, foldCard } from '../util.js';
+import { h, esc, num, toast, jpDateFull, download, today, modal, confirmDialog, foldCard, dayOf, dayTime } from '../util.js';
+
+const dateTime = (iso) => `${dayOf(iso).replace(/-/g, '/')} ${dayTime(iso)}`;
 import { homeLayoutForm } from '../homeLayout.js';
 import { SIZE_FIELDS } from '../forms.js';
 import { APP_VERSION } from '../app.js';
@@ -83,7 +85,7 @@ export async function renderSettings(c) {
     const out = {};
     for (const k of Object.keys(SETTING_LABELS)) { const v = num(trc.querySelector(`[name=${k}]`).value); if (v === null || v < 0) return toast(`${SETTING_LABELS[k][0]}を確認してください`, 'err'); out[k] = v; }
     if (out.kcalMinPct > out.kcalAchievePct || out.proteinMinGPerKg > out.proteinTargetGPerKg || out.sleepMinH > out.sleepTargetH || out.paceMinPct > out.paceMaxPct) return toast('最低ラインが目標を上回っています', 'err');
-    if (out.evalHour > 24) return toast('時刻は0〜24で入力してください', 'err');
+    if (out.evalHour < 5 || out.evalHour > 28) return toast('確定する時刻は5〜28で入力してください（25＝翌1時）', 'err');
     await db.setSetting('trainerSettings', out); toast('判定基準を保存しました');
   };
   trc.querySelector('[data-a=reset]').onclick = async () => { await db.setSetting('trainerSettings', { ...DEFAULT_TRAINER_SETTINGS }); toast('初期値に戻しました'); rerender(c); };
@@ -103,7 +105,7 @@ export async function renderSettings(c) {
   // バックアップ
   const days = lastBackup ? Math.floor((Date.now() - new Date(lastBackup)) / 86400000) : null;
   const bc = h(`<div class="card"><h2><span>バックアップ・復元</span></h2>
-    <p class="small ${days === null || days > 7 ? 'red' : 'muted'}">最終バックアップ：${lastBackup ? `${new Date(lastBackup).toLocaleString('ja-JP')}（${days}日前）` : 'まだ一度もありません'}</p>
+    <p class="small ${days === null || days > 7 ? 'red' : 'muted'}">最終バックアップ：${lastBackup ? `${dateTime(lastBackup)}（${days}日前）` : 'まだ一度もありません'}</p>
     <p class="small muted">${syncOn ? 'データはこの端末と、同期している端末に保存されています。' : 'データはこの端末のブラウザ内にだけ保存されます。'}機種変更やブラウザのデータ消去に備えて、週1回はJSONを書き出し、ファイルアプリやiCloud Driveに保存してください。</p>
     <div class="row"><button class="btn btn-primary" data-a="json">JSONで書き出す</button><button class="btn" data-a="csv">CSVで書き出す</button><label class="btn">JSONから復元<input type="file" accept="application/json,.json" hidden></label></div>
     <p class="small muted" style="margin-bottom:0">復元は「追加・上書き」方式です。同じ記録は上書きされ、端末にだけある記録は消えません。</p></div>`);
@@ -119,7 +121,7 @@ export async function renderSettings(c) {
     try {
       const json = JSON.parse(await f.text());
       const n = Object.values(json.data || {}).reduce((a, x) => a + (Array.isArray(x) ? x.length : 0), 0);
-      const ok = await confirmDialog('バックアップから復元', `${json.exportedAt ? new Date(json.exportedAt).toLocaleString('ja-JP') : '日時不明'} のバックアップ（${n}件）を読み込みます。同じIDの記録は上書きされます。`, '復元する');
+      const ok = await confirmDialog('バックアップから復元', `${json.exportedAt ? dateTime(json.exportedAt) : '日時不明'} のバックアップ（${n}件）を読み込みます。同じIDの記録は上書きされます。`, '復元する');
       if (!ok) return;
       const cnt = await db.importAll(json);
       toast(`${cnt}件を復元しました`); rerender(c);
@@ -188,7 +190,7 @@ async function rebuildImportCard(c) {
   const card = h(`<div class="card" id="rebuildImport"><h2><span>REBUILDのデータを取り込む</span><span class="small muted">${total ? `保存済み ${total}件` : '未取り込み'}</span></h2>
     <p class="small muted">REBUILDの「設定 → 書き出し」で保存したファイルを選んでください。暗号化したファイルは、書き出したときのパスフレーズで、このiPhoneの中だけで開きます（パスフレーズはどこにも送られません）。</p>
     <p class="small muted">取り込んだ記録は中身を変えずに保存します。何度取り込んでも同じ記録は増えず、このiPhoneにある記録は消えません。</p>
-    ${last ? `<p class="small muted">前回の取り込み：${new Date(last.at).toLocaleString('ja-JP')}（REBUILDの書き出し ${last.exportedAt ? new Date(last.exportedAt).toLocaleString('ja-JP') : '日時不明'}）</p>` : ''}
+    ${last ? `<p class="small muted">前回の取り込み：${dateTime(last.at)}（REBUILDの書き出し ${last.exportedAt ? dateTime(last.exportedAt) : '日時不明'}）</p>` : ''}
     <div class="row"><label class="btn btn-primary">ファイルを選ぶ<input type="file" accept="application/json,.json" hidden></label></div></div>`);
   card.querySelector('input[type=file]').onchange = async (e) => {
     const f = e.target.files[0]; e.target.value = ''; if (!f) return;
@@ -210,7 +212,7 @@ async function rebuildImportCard(c) {
       }).filter(Boolean);
       const other = Object.keys(info.counts).filter((t) => !Object.values(rb.SECTIONS).some((s) => t in s.tables) && info.counts[t]);
       if (other.length) list.push(`【分類なし】${other.map((t) => `${t} ${info.counts[t]}件`).join('・')}`);
-      const ok = await modal({ title: 'REBUILDのデータを取り込む', body: `<p class="muted">${esc(info.exportedAt ? new Date(info.exportedAt).toLocaleString('ja-JP') : '日時不明')} の書き出し（合計${sum}件）を保存します。</p>${list.map((x) => `<p class="small muted" style="margin:4px 0">${esc(x)}</p>`).join('')}`,
+      const ok = await modal({ title: 'REBUILDのデータを取り込む', body: `<p class="muted">${esc(info.exportedAt ? dateTime(info.exportedAt) : '日時不明')} の書き出し（合計${sum}件）を保存します。</p>${list.map((x) => `<p class="small muted" style="margin:4px 0">${esc(x)}</p>`).join('')}`,
         actions: [{ label: 'キャンセル', value: false }, { label: '取り込む', cls: 'btn-primary', value: true }] });
       if (!ok) return;
       const res = await rb.importExport(json);

@@ -7,7 +7,7 @@
 // ・カレンダーの記録は「参考」。事業作業・筋トレ・学習など各画面の実績の合計には足さない（二重計上しない）。
 import * as db from './db.js';
 import { rows, saveRow } from './rebuild.js';
-import { today, addDays, weekStart } from './util.js';
+import { today, addDays, weekStart, dayOf } from './util.js';
 
 export const TABLE = 'cal_events';
 // 色分け（本人決定 2026-12-27 C案）：人＝黄、移動＝青、遠出・期間＝紫、お金・買い物＝コーラル、その他＝灰。完了は緑の✓
@@ -46,6 +46,10 @@ export const savePrefs = (p) => db.setSetting('calSync', p);
 
 // ---------- 日付の読み取り ----------
 const pad = (n) => String(n).padStart(2, '0');
+// 取り込んだ1件が属する日付（5:00〜29:00 区切り）。保存する date は届いた暦の日付のままで、画面に出す時だけ直す。
+// リマインダーの 0:00 は「その日のうち」の意味で入る時刻なので動かさない（本人ルール、js/agenda.js と同じ）
+const dayDate = (r) => (r.all_day || r.start.length <= 10 || (r.kind === 'reminder' && r.start.slice(11, 16) === '00:00') ? r.date : dayOf(r.start));
+const DAY_END = 29 * 3600000; // その日の 0:00 から、1日の終わり（29:00）まで
 const localStr = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 // 戻り値 { at: 'YYYY-MM-DDTHH:MM'（端末の時刻）| 'YYYY-MM-DD'（日付だけ）, dateOnly }
 // ショートカットは近い日付を「今日 23:59」「昨日 0:18」「月曜日 20:21」のように相対表記で書き出すため、送った時刻（base）を基準に日付へ直す。
@@ -191,7 +195,7 @@ export function parseInput(text, fallbackCalendar = null, base = new Date()) {
       let due = parseWhen(pick(o, 'due'), base, done ? -1 : 1); const cAt = done ? parseWhen(pick(o, 'completedAt'), base, -1) : null;
       // 本人ルール（2026-12-22）：期限が書いていない未完了タスクは「受け取った日（当日）まで」として扱う
       let assumed = false;
-      if (!done && !due && title) { due = { at: localStr(base).slice(0, 10), dateOnly: true }; assumed = true; if (undated.length < 40) undated.push(String(title).trim()); }
+      if (!done && !due && title) { due = { at: dayOf(base), dateOnly: true }; assumed = true; if (undated.length < 40) undated.push(String(title).trim()); }
       const w = cAt || due;
       if (!title || !w) { skipped++; if (samples.length < 2) samples.push(JSON.stringify(o).slice(0, 200)); continue; }
       if (!done) remOpen++;
@@ -321,7 +325,7 @@ export function classify(row, prefs) {
 // 実績（完了したタスク）か予定か。未来の予定は必ず「予定」。完了記録のカレンダー（または ✓ の印）の過去分だけ「実績」
 export function statusOf(row, prefs, now = new Date()) {
   // リマインダーは「完了したか」がそのまま分かる（完了＝実績、未完了＝予定。期限を過ぎた未完了は「予定・時刻経過」）
-  const dueT = row.all_day ? new Date(toDate(row.start).getTime() + 86400000) : toDate(row.start); // 終日は、その日が終わるまで「予定」
+  const dueT = row.all_day ? new Date(toDate(row.start).getTime() + DAY_END) : toDate(row.start); // 終日は、その日が終わるまで「予定」
   // 本人ルール（2026-12-23）：自動で読み取った項目は、時刻（期限）を過ぎたら「完了」で終わらせる（autoDone で見分け、手動で「完了していない」に戻せる）
   if (row.kind === 'reminder') return row.status_manual || (row.done ? 'done' : dueT > now ? 'plan' : 'done');
   const startT = row.all_day ? dueT : toDate(row.end && row.end.length > 10 && row.end > row.start ? row.end : row.start); // 終わりの時刻を過ぎるまでは「予定」
@@ -335,7 +339,7 @@ export function statusOf(row, prefs, now = new Date()) {
 // 時刻を過ぎたので自動で完了にしたもの（Taska・カレンダーで完了が確認できていない）
 export function autoDone(row, prefs, now = new Date()) {
   if (row.status_manual) return false;
-  const dueT = row.all_day ? new Date(toDate(row.start).getTime() + 86400000) : toDate(row.start);
+  const dueT = row.all_day ? new Date(toDate(row.start).getTime() + DAY_END) : toDate(row.start);
   if (row.kind === 'reminder') return dueT <= now && !row.done;
   const endT = row.all_day ? dueT : toDate(row.end && row.end.length > 10 && row.end > row.start ? row.end : row.start);
   if (endT > now) return false;
@@ -357,7 +361,7 @@ export async function loadEvents() {
   const [all, prefs] = await Promise.all([rows(TABLE), getPrefs()]);
   const now = new Date();
   let list = all.filter((r) => !r.removed_at && prefs.calendars[r.calendar]?.type !== 'skip')
-    .map((r) => ({ ...r, ...classify(r, prefs), status: statusOf(r, prefs, now), auto_done: autoDone(r, prefs, now), effMin: effMinutes(r, prefs) }));
+    .map((r) => ({ ...r, date: dayDate(r), ...classify(r, prefs), status: statusOf(r, prefs, now), auto_done: autoDone(r, prefs, now), effMin: effMinutes(r, prefs) }));
   list = mergeTaskaLogs(list, now).sort((a, b) => b.start.localeCompare(a.start));
   return { list, prefs, removedCount: all.filter((r) => r.removed_at).length };
 }
@@ -459,7 +463,7 @@ export function diagVerdict(d) {
     if (d.remOpen > 0) return { ok: false, text: `リマインダー${d.reminders}件は届きましたが、未完了の${d.remOpen}件はどれも期限が今日より前です。` };
     return { ok: false, text: `リマインダー${d.reminders}件は届きましたが、今日以降のタスクが0件です。` };
   }
-  const gap = d.latestDate ? Math.round((new Date(String(d.at || '').slice(0, 10) || Date.now()) - new Date(d.latestDate)) / 86400000) : null;
+  const gap = d.latestDate ? Math.round((new Date(dayOf(d.at || Date.now())) - new Date(d.latestDate)) / 86400000) : null;
   const old = gap !== null && gap > 7 ? `ただし、期限・完了日のあるタスクは${d.latestDate.slice(5).replace('-', '/')}が最後です。それより後のタスクは、ショートカットの検索結果に入っていません。` : '';
   return { ok: !old, text: `リマインダー${d.reminders}件（今日以降${d.remFutureN ?? d.remFuture.length}件${d.undated?.length ? `、うち期限なし${d.undated.length}件は当日扱い` : ''}）とカレンダー${d.events}件を受け取りました。${old}` };
 }

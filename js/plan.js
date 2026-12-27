@@ -3,7 +3,7 @@
 // ・既存の種目・記録は変更しない。計画にある種目で未登録のものだけ新規作成する（同名の種目は既存を使う）。
 // ・週4回（土 下半身・日 上半身A・火 上半身B・水 上半身C）。曜日の変更は本人の指示があった場合のみ。脚は週1回。
 import * as db from './db.js';
-import { today, trainToday, addDays, weekStart, parseDate, avg } from './util.js';
+import { today, addDays, weekStart, parseDate, avg } from './util.js';
 
 export const PLAN_KEY = 'trainingPlan';
 export const PLAN_LOG_KEY = 'trainingPlanLog';
@@ -254,7 +254,7 @@ export function plannedSetsByPart(plan, exMap, { includeOptional = true } = {}) 
 }
 
 // ---- 週のまとめ（月曜始まり） ----
-export function weekReport(plan, sessions, exMap, wkStart, t = trainToday()) {
+export function weekReport(plan, sessions, exMap, wkStart, t = today()) {
   const dates = Array.from({ length: 7 }, (_, i) => addDays(wkStart, i));
   const inWeek = sessions.filter((s) => s.date >= dates[0] && s.date <= dates[6] && (s.entries || []).length);
   const days = dates.map((date) => {
@@ -275,7 +275,7 @@ export function weekReport(plan, sessions, exMap, wkStart, t = trainToday()) {
 }
 
 // 週4回・週5回の実績比較（計画採用週以降の、終わった週）
-export function frequencyComparison(plan, sessions, exMap, weights, t = trainToday()) {
+export function frequencyComparison(plan, sessions, exMap, weights, t = today()) {
   const first = weekStart(plan.adoptedAt || t);
   const cur = weekStart(t);
   const wAvg = (ws) => avg(weights.filter((w) => w.date >= ws && w.date <= addDays(ws, 6)).map((w) => w.weight));

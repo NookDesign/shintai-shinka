@@ -2,17 +2,20 @@
 // 同期ボタン（マイページ）、連携の設定（#calendar、マイページから開く）、活動の集計・履歴（時間管理「記録」）、
 // 生活管理・事業・学習・筋トレに出す参考カード。予定の表示は js/agenda.js と schedule.js。
 // カレンダーの記録は「参考」として別に表示し、各画面の実績の合計には足さない（二重計上しない）。
-import { h, esc, today, addDays, jpDate, toast, modal } from '../util.js';
+import { h, esc, today, addDays, jpDate, toast, modal, dayOf, dayClock, dayStamp } from '../util.js';
 import { getSetting } from '../db.js';
 import { CATS, CAL_TYPES, STATUS_LABEL, catOf, getPrefs, savePrefs, parseInput, preview, importParsed, loadEvents, summarize, periodOf, isStale, setManual, newToken, testInbox, pullInbox, isTaskaDoneLog, diagVerdict, diagOf, saveDiag } from '../calendarSync.js';
 
 const hm = (min) => (min >= 60 ? `${Math.floor(min / 60)}時間${min % 60 ? `${min % 60}分` : ''}` : `${min}分`);
 const rerender = () => window.dispatchEvent(new HashChangeEvent('hashchange'));
-const syncLabel = (iso) => { if (!iso) return '未同期'; const d = new Date(iso); return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+const syncLabel = (iso) => (iso ? dayStamp(iso) : '未同期');
 const badge = (st, auto) => (st === 'done' && auto ? '<span class="badge badge-real">完了（自動）</span>' : st === 'done' ? '<span class="badge badge-real">実績</span>' : st === 'past' ? '<span class="badge badge-todo">予定・時刻経過</span>' : '<span class="badge badge-est">予定</span>');
 const catDot = (id) => { const c = catOf(id); return `<span style="color:${c[2]}">●</span> ${esc(c[1])}`; };
-const midnight = (s) => String(s || '').replace('23:59', '24:00'); // 23:59 は 24:00 の意味で入れている時刻（表示だけ変える）
-const whenLabel = (x) => (x.all_day ? '終日' : `${midnight(x.time)}${x.end && x.end.length > 10 && x.end > x.start ? `〜${x.end.slice(11, 16)}` : ''}`);
+// 表示用の時刻。23:59 は 24:00 の意味で入れている時刻、0:00〜4:59 は 24:00〜28:59（表示だけ変える）
+const clock = (t, end = false) => (t === '23:59' ? '24:00' : dayClock(t, end));
+// 届いた日時（2026-12-28T01:00）→ 2026-12-27 25:00。リマインダーの 0:00 は「その日のうち」の意味なので日付を動かさない
+const stamp = (s) => (s.length <= 10 ? s : s.slice(11, 16) === '00:00' ? `${s.slice(0, 10)} 24:00` : `${dayOf(s)} ${clock(s.slice(11, 16))}`);
+const whenLabel = (x) => (x.all_day ? '終日' : `${clock(x.time)}${x.end && x.end.length > 10 && x.end > x.start ? `〜${clock(x.end.slice(11, 16), true)}` : ''}`);
 
 function style() {
   if (document.getElementById('cal-style')) return;
@@ -356,7 +359,7 @@ function detail(x, prefs) {
   const body = h(`<div>
     <div class="kv"><span>タスク名</span><span>${esc(x.title)}</span></div>
     <div class="kv"><span>日付</span><span>${esc(jpDate(x.date))} ${esc(whenLabel(x))}</span></div>
-    ${x.kind === 'reminder' ? `<div class="kv"><span>種類</span><span>リマインダー（${x.done ? '完了' : '未完了'}）</span></div><div class="kv"><span>期限</span><span>${x.due_assumed ? '期限なし（受け取った日のタスクとして表示）' : x.due ? esc(midnight(x.due.replace('T', ' '))) : '<span class="muted">なし</span>'}</span></div><div class="kv"><span>完了日時</span><span>${x.completed_at ? esc(x.completed_at.replace('T', ' ')) : '<span class="muted">—</span>'}</span></div>` : ''}
+    ${x.kind === 'reminder' ? `<div class="kv"><span>種類</span><span>リマインダー（${x.done ? '完了' : '未完了'}）</span></div><div class="kv"><span>期限</span><span>${x.due_assumed ? '期限なし（受け取った日のタスクとして表示）' : x.due ? esc(stamp(x.due)) : '<span class="muted">なし</span>'}</span></div><div class="kv"><span>完了日時</span><span>${x.completed_at ? esc(stamp(x.completed_at)) : '<span class="muted">—</span>'}</span></div>` : ''}
     ${x.auto_done ? '<div class="kv"><span>完了の確認</span><span>時刻（期限）を過ぎたので、自動で完了にしています。終わっていない時は、下の「実績／予定（手動）」で「予定（完了していない）」に変えてください</span></div>' : ''}
     ${x.by_log ? '<div class="kv"><span>完了の確認</span><span>リマインダーは未完了ですが、Taskaの完了記録（カレンダー）があるため実績にしています</span></div>' : x.log_id ? '<div class="kv"><span>完了の確認</span><span>Taskaの完了記録（カレンダー）と同じタスクとして1件にまとめています</span></div>' : x.kind === 'reminder' && x.status === 'past' ? `<div class="kv"><span>完了の確認</span><span>${x.log_candidates?.length ? `同じ名前の完了記録（${x.log_candidates.slice(0, 3).map((s) => esc(s.replace('T', ' '))).join('、')}）はありますが、期限の前日〜7日後ではないため当てていません` : 'この期限の前後に、Taskaの完了記録（カレンダー）が届いていません'}</span></div>` : ''}
     <div class="kv"><span>所要時間</span><span>${x.minutes ? `${hm(x.minutes)}${x.effMin ? '' : '<br><span class="small muted">作業時間には使っていません</span>'}` : '<span class="muted">取得できません</span>'}</span></div>

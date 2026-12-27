@@ -6,7 +6,7 @@
 //  ・保存：js/books.js（books 表・learning_logs 表）。時間管理・日報・思考・自己成長は learning_logs から合計する
 import * as db from './db.js';
 import { listBooks, getBook, saveBook, logLearning } from './books.js';
-import { h, esc, modal, toast } from './util.js';
+import { h, esc, modal, toast, dayStamp } from './util.js';
 
 // ── 作品情報の読み取り ──
 // ASIN：Audible の作品番号（英数字10桁。オーディオブックは B0… か数字で始まるものが多い）
@@ -85,7 +85,7 @@ export function startTimer(book) {
 
 const hm = (min) => { const m = Math.round(min); return m >= 60 ? `${Math.floor(m / 60)}時間${m % 60 ? `${m % 60}分` : ''}` : `${m}分`; };
 export const minutesLabel = hm;
-const clock = (iso) => { const d = new Date(iso); return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+const clock = dayStamp;
 
 // 確定の画面。戻ってきたとき・計測中カードから呼ぶ。結果: 'saved' | 'discarded' | 'continue' | null
 let open = false;

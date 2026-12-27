@@ -9,7 +9,7 @@
 //   meetings   … 面談・打ち合わせ [{ id, date, start, end, with, title, memo }]
 // 予定（計画から作った値）と実績（本人が記録した値）は常に分けて扱う。実績を自動で作らない。
 import * as db from './db.js';
-import { today, addDays, weekStart, parseDate } from './util.js';
+import { today, addDays, weekStart, parseDate, dayMin, dayClock, dayHour } from './util.js';
 import { planDay, isTrainingDay, dowOf } from './plan.js';
 
 export const LIFE_KEY = 'lifePlan';
@@ -42,10 +42,10 @@ export const flowLabel = (L, k) => L.flowLabels?.[k] || FLOW_ITEMS[k].label;
 export const flowHidden = (L, k) => (L.flowHidden || []).includes(k);
 // 1日の流れの時刻。本人が時刻を決めていない項目は、前後の予定から自動で決める（v0.22 までと同じ計算）
 export function flowTimes(L, { train = true, work = true, bed = null } = {}) {
-  const W = toMin(L.wake), ws = toMin(L.workStart), prep = ws - (L.prepMin ?? 5);
-  const gs = toMin(L.gymStart) ?? W + 5, ge = gs + L.gymMin;
+  const W = dayMin(L.wake), ws = dayMin(L.workStart), prep = ws - (L.prepMin ?? 5);
+  const gs = dayMin(L.gymStart) ?? W + 5, ge = gs + L.gymMin;
   const cur = train && !(L.gymStart && gs >= ws) ? ge : W + 5; // 筋トレを本業より後にした日は、起床後すぐ事業作業
-  const as = toMin(L.bizAmStart) ?? cur, ae = toMin(L.bizAmEnd) ?? prep;
+  const as = dayMin(L.bizAmStart) ?? cur, ae = dayMin(L.bizAmEnd, true) ?? prep;
   return {
     wake: { t: L.wake }, gym: { t: fromMin(gs), e: fromMin(ge) },
     bizAm: { t: fromMin(as), e: work ? fromMin(ae) : null, min: ae - as },
@@ -112,7 +112,7 @@ function prevNight(d, date) {
 function lateBedFromMeetings(d, date) {
   const late = meetingsOn(d, date).map((m) => bedOrder(m.end)).filter((x) => x != null && x >= 23 * 60);
   if (!late.length) return null;
-  const b = Math.max(...late) + 30;
+  const b = Math.min(Math.max(...late) + 30, 29 * 60); // 1日は 29:00 まで
   return b > bedOrder(d.life.bedTo) ? `${Math.floor(b / 60)}:${String(b % 60).padStart(2, '0')}` : null; // 深夜は 25:30 のように表示
 }
 
@@ -139,11 +139,11 @@ export function daySchedule(d, plan, date) {
   if (o.bizTargetMin == null && short) { bizTarget = Math.min(bizTarget, 120); notes.push('睡眠不足のため事業作業の目標を2時間に減らしています。早めに寝て回復を優先。'); }
   const mts = meetingsOn(d, date);
   const bed = o.bedPlan || lateBedFromMeetings(d, date) || null;
-  if (bed && bedOrder(bed) > bedOrder(L.bedTo)) notes.push(`就寝予定 ${bed}。翌朝の起床 ${L.wake} だと睡眠が短くなる。翌朝の筋トレは原則休養。`);
+  if (bed && bedOrder(bed) > bedOrder(L.bedTo)) notes.push(`就寝予定 ${dayClock(bed, true)}。翌朝の起床 ${L.wake} だと睡眠が短くなる。翌朝の筋トレは原則休養。`);
 
   // タイムライン
   const blocks = [];
-  const W = toMin(L.wake), T = flowTimes(L, { train, work, bed });
+  const T = flowTimes(L, { train, work, bed });
   const put = (k, x = {}) => { if (!flowHidden(L, k)) blocks.push({ ...T[k], label: flowLabel(L, k), kind: FLOW_ITEMS[k].kind, key: k, ...x }); };
   put('wake');
   if (train) put('gym', { label: `${flowLabel(L, 'gym')}（${pd.title}）` });
@@ -156,8 +156,8 @@ export function daySchedule(d, plan, date) {
     put('bizAm', { label: `${flowLabel(L, 'bizAm')}（目標 ${hm(bizTarget)}・好きな時間に分けて良い）` });
   }
   for (const m of mts) blocks.push({ t: m.start || '', e: m.end || '', label: `面談：${m.with || ''}${m.title ? `（${m.title}）` : ''}`, kind: 'meet', id: m.id });
-  blocks.push({ t: bed || (train || work ? L.bedTo : `${L.bedFrom}〜${L.bedTo}`), label: bed ? '就寝予定' : flowLabel(L, 'bed'), kind: 'bed', key: 'bed' });
-  const order = (b) => { const m = toMin(b.t); return m == null ? 99999 : m < W ? m + 1440 : m; };
+  blocks.push({ t: bed || (train || work ? L.bedTo : `${dayClock(L.bedFrom)}〜${dayClock(L.bedTo, true)}`), label: bed ? '就寝予定' : flowLabel(L, 'bed'), kind: 'bed', key: 'bed' });
+  const order = (b) => (toMin(b.t) == null ? 99999 : dayMin(b.t, b.kind === 'bed'));
   blocks.sort((a, b) => order(a) - order(b));
 
   return {
@@ -219,5 +219,5 @@ export async function saveMeeting(m) {
   await db.setSetting('meetings', all);
 }
 export async function deleteMeeting(id) { await db.setSetting('meetings', (await db.getSetting('meetings', [])).filter((m) => m.id !== id)); }
-export const slotOf = (date = new Date()) => (date.getHours() < 12 ? 'morning' : date.getHours() >= 21 || date.getHours() < 4 ? 'night' : 'other');
+export const slotOf = (date = new Date()) => { const x = dayHour(date); return x < 12 ? 'morning' : x >= 21 ? 'night' : 'other'; };
 export const SLOT_JP = { morning: '朝', night: '夜', other: 'その他' };

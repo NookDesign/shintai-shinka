@@ -5,7 +5,7 @@
 // ・answer() が返すのは吹き出しの配列 [{ text, link?: { href, label } }]。会話の履歴は setting coachChat に保存。
 import * as db from './db.js';
 import { lastRecord, suggestNext, getGoals, requiredPace } from './data.js';
-import { today, trainToday, addDays, weekStart, jpDate, avg } from './util.js';
+import { today, addDays, weekStart, jpDate, avg, dayHour } from './util.js';
 import { loadTrainerContext } from './trainerUI.js';
 import { evaluateDay, dayNutrition } from './trainer.js';
 import { getPlan, todayAdvice, isTrainingDay, itemName, weekReport, DOW_JP, REST_TEXT, dowOf } from './plan.js';
@@ -47,7 +47,7 @@ export const QUICK = [
 export async function loadChatData(now = new Date()) {
   const ctx = await loadTrainerContext();
   const plan = await getPlan();
-  const t = today(), tt = trainToday(); // tt：筋トレの日付（朝5時までは前日）
+  const t = today(), tt = t; // どちらも 5:00〜29:00 区切りの今日
   const rec = ctx.recoveryBy[t] || ctx.recoveryBy[tt] || null;
   const latestW = ctx.weights[ctx.weights.length - 1] || null;
   const draftRaw = await db.getSetting('trainingDraft', null);
@@ -83,7 +83,7 @@ export async function loadChatData(now = new Date()) {
   const life = await loadLifeData();
   const sched = daySchedule(life, plan, tt);
   const goals = await getGoals();
-  return { ctx, plan, t, tt, now, menuDow, life, sched, goals, doneList, hour: now.getHours(), rec, adv, draft, todaySessions, items, day, nut, latestW,
+  return { ctx, plan, t, tt, now, menuDow, life, sched, goals, doneList, hour: dayHour(now), rec, adv, draft, todaySessions, items, day, nut, latestW,
     started: todaySessions.length > 0 || Object.values(doneSets).some((n) => n > 0),
     trainingDay: isTrainingDay(adv.plan) };
 }

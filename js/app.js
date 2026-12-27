@@ -2,10 +2,10 @@
 import { openDB, requestPersist } from './db.js';
 import { initDefaults, seedPhotos, migrateShoulderWidth, seedReportedSizes } from './data.js';
 import { getPlan } from './plan.js';
-import { h, esc } from './util.js';
+import { h, esc, today } from './util.js';
 import { initAutoUpdate } from './autoUpdate.js';
 
-export const APP_VERSION = '0.27.2';
+export const APP_VERSION = '0.28.0';
 
 // 左メニュー。cat は見出し（分類）。分類の見出しの下に、いつも全部の画面を出す（v0.27.0）。
 // 画面のID（#training など）は既存のまま（ブックマーク・下部ナビ・画面内のリンクを壊さない）。
@@ -70,7 +70,9 @@ export function go(id, params) {
 }
 
 let renderToken = 0;
+let renderDay = today(); // 今の画面を描いた日付
 async function render() {
+  renderDay = today();
   const { id, params } = parseHash();
   if (MOVED[id]) { location.replace(MOVED[id]); return; }
   const r = ROUTES.find((x) => x.id === id) || ROUTES[0];
@@ -114,8 +116,9 @@ export const refresh = () => render();
 // 他の端末の記録が届いた時：操作中・入力中の画面は勝手に描き直さず、ボタンで知らせる
 let lastTouch = 0;
 ['pointerdown', 'keydown'].forEach((ev) => document.addEventListener(ev, () => { lastTouch = Date.now(); }, { passive: true }));
+const isBusy = () => !!(document.querySelector('.modal-wrap') || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '') || Date.now() - lastTouch < 4000 || ['training', 'meals', 'coach', 'mind', 'sync'].includes(parseHash().id));
 function remoteChanged() {
-  const busy = document.querySelector('.modal-wrap') || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '') || Date.now() - lastTouch < 4000 || ['training', 'meals', 'coach', 'mind', 'sync'].includes(parseHash().id);
+  const busy = isBusy();
   document.querySelector('.remote-bar')?.remove();
   if (!busy) { const y = window.scrollY; render().then(() => window.scrollTo(0, y)); return; }
   if (parseHash().id === 'sync') return;
@@ -154,5 +157,8 @@ window.addEventListener('hashchange', render);
   calPull();
   import('./views/calSync.js').then((m) => m.watchSync()).catch(() => {}); // 同期ボタンのあとにアプリが読み込み直された時の続き
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') calPull(); });
+  // 朝5時（29:00）を過ぎて日付が変わったら、今日の画面に描き直す（開いたまま・戻ってきた時。入力中や記録の途中の画面はそのまま）
+  const rollDay = () => { if (document.visibilityState === 'visible' && today() !== renderDay && !isBusy()) render(); };
+  document.addEventListener('visibilitychange', rollDay); setInterval(rollDay, 60000);
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('./sw.js').catch(() => {});
 })();

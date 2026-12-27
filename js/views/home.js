@@ -3,7 +3,7 @@
 // ホームで直接保存するのは「プロテイン・マルトデキストリン」のワンタップ記録（js/quickSupp.js）だけ。ほかは各画面の正本を読んで要点だけ表示し、詳細は各画面へ移動する。
 import * as db from '../db.js';
 import { exerciseMap, personalBest, nutritionForDate } from '../data.js';
-import { today, trainToday, h, esc, fmt, toast, jpDate, jpDateFull } from '../util.js';
+import { today, h, esc, fmt, toast, jpDate, jpDateFull, dayHour, dayClock } from '../util.js';
 import { weightForm, sizeForm, suppTargetForm } from '../forms.js';
 import { loadTrainerContext, dailyCard } from '../trainerUI.js';
 import { recoveryForm } from './recovery.js';
@@ -76,11 +76,11 @@ export async function renderHome(c) {
   c.appendChild(supp);
 
   // ① あいさつ・今日の達成状況（最重要。未完了をタップすると入力へ）
-  const hr = new Date().getHours();
+  const hr = dayHour();
   const hello = hr < 11 ? 'おはよう' : hr < 18 ? 'お疲れさま' : 'こんばんは';
   const checks = [
     ['weight', '⚖', '体重', weights.some((w) => w.date === t)],
-    ['training', '🏋', '筋トレ', sessions.some((s) => s.date === trainToday() && (s.entries || []).length)],
+    ['training', '🏋', '筋トレ', sessions.some((s) => s.date === today() && (s.entries || []).length)],
     ['meal', '🍚', '食事', todayMeals.some((m) => !isQuick(m))], // プロテイン・マルトだけの日は「食事」を済にしない
     ['sleep', '☾', '睡眠・体調', !!rec],
     ['size', '📏', '身体測定', todayMeas.length > 0],
@@ -107,7 +107,7 @@ export async function renderHome(c) {
   const L = sc.life;
   const cond = h('<div class="card full home-cond"><h2><span>今日の記録</span></h2></div>');
   cond.appendChild(row('#recovery', '睡眠', rec?.sleepMin != null ? hm(rec.sleepMin) : '<span class="muted">未記録</span>',
-    [rec?.bedTime && rec?.wakeTime ? `${esc(rec.bedTime)}→${esc(rec.wakeTime)}` : rec?.wakeTime ? `起床 ${esc(rec.wakeTime)}` : `基本の起床 ${esc(L.wake)}`,
+    [rec?.bedTime && rec?.wakeTime ? `${dayClock(rec.bedTime)}→${dayClock(rec.wakeTime)}` : rec?.wakeTime ? `起床 ${dayClock(rec.wakeTime)}` : `基本の起床 ${esc(L.wake)}`,
       rec ? `疲労 ${rec.fatigue ?? '—'}・意欲 ${rec.motivation ?? '—'}・体調 ${rec.condition ?? '—'}` : ''].filter(Boolean).join('<br>')));
   const est = nutTargets?.estimated ? ' <span class="badge badge-est">推定</span>' : '';
   const mealRow = (n) => row('#meals', '食事', n ? `${Math.round(n.kcal).toLocaleString()}kcal` : '<span class="muted">未記録</span>',
