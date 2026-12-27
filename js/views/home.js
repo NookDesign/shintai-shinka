@@ -1,4 +1,4 @@
-// ホーム（v0.15.1 全面改善）：上から「あいさつ・今日の達成状況」→「今日の予定（筋トレメニュー込み）」→「ワンタップ入力」
+// ホーム（v0.15.1 全面改善）：上から「プロテイン・マルト」→「あいさつ・今日の達成状況」→「今日の予定（筋トレメニュー込み）」→「ワンタップ入力」
 // →「6分野の現在地」→「今日のコンディション」→「トレーナー（要点）」。
 // ホームで直接保存するのは「プロテイン・マルトデキストリン」のワンタップ記録（js/quickSupp.js）だけ。ほかは各画面の正本を読んで要点だけ表示し、詳細は各画面へ移動する。
 import * as db from '../db.js';
@@ -29,6 +29,37 @@ export async function renderHome(c) {
     sleep: async () => { if (await recoveryForm((await db.getByDate('recovery', t))[0] || null)) rerender(); },
     size: async () => { if (await sizeForm()) rerender(); },
   };
+
+  // プロテイン・マルトデキストリン（タップごとに粉末10gずつ、食事記録に足す）。本人指定で一番上
+  // 下のカードを読み込んでいる間もタップできるよう、まだ無いカード（mealEl・tw）は更新を飛ばす
+  const supp = h(`<div class="card full home-supp"><h2><span>飲んだらタップ</span><span class="small muted">1タップ＝粉末${STEP}g</span></h2>
+    <div class="hsp-grid">${Object.entries(KINDS).map(([k, v]) => `<div class="hsp" data-k="${k}">
+      <button type="button" class="hsp-add" aria-label="${v.name}を${STEP}g追加"><span class="hsp-n">${v.name}</span><b class="hsp-g" aria-live="polite"></b><span class="hsp-p">＋${STEP}g</span></button>
+      <button type="button" class="btn btn-sm hsp-sub" aria-label="${v.name}を${STEP}g戻す">−${STEP}g 戻す</button></div>`).join('')}</div></div>`);
+  const showSupp = (meals) => {
+    const g = quickTotals(meals);
+    supp.querySelectorAll('.hsp').forEach((el) => {
+      const v = g[el.dataset.k];
+      el.classList.toggle('on', v > 0);
+      el.querySelector('.hsp-g').innerHTML = v > 0 ? `<small>今日</small>${v}<small>g</small>` : '<small>今日は未記録</small>';
+      el.querySelector('.hsp-sub').disabled = !(v > 0);
+    });
+  };
+  showSupp(todayMeals);
+  let mealEl = null, tw = null, trainerTimer = null;
+  const tap = async (kind, dir) => {
+    try { await tapQuick(kind, dir); } catch (e) { console.error(e); toast('記録できませんでした。もう一度タップしてください', 'err'); return; }
+    if (today() !== t) { rerender(); return; } // 日付が変わっていたら画面全体を今日に切り替える
+    showSupp(await db.getByDate('meals', t));
+    if (mealEl) await refreshMeal();
+    clearTimeout(trainerTimer);
+    trainerTimer = setTimeout(() => { if (tw?.isConnected) fillTrainer(); }, 1200);
+  };
+  supp.querySelectorAll('.hsp').forEach((el) => {
+    el.querySelector('.hsp-add').onclick = () => tap(el.dataset.k, 1);
+    el.querySelector('.hsp-sub').onclick = () => tap(el.dataset.k, -1);
+  });
+  c.appendChild(supp);
 
   // ① あいさつ・今日の達成状況（最重要。未完了をタップすると入力へ）
   const hr = new Date().getHours();
@@ -67,37 +98,6 @@ export async function renderHome(c) {
   quick.querySelectorAll('[data-a]').forEach((b) => { b.onclick = () => act[b.dataset.a](); });
   c.appendChild(quick);
 
-  // プロテイン・マルトデキストリン（タップごとに粉末10gずつ、食事記録に足す）
-  const supp = h(`<div class="card full home-supp"><h2><span>飲んだらタップ</span><span class="small muted">1タップ＝粉末${STEP}g</span></h2>
-    <div class="hsp-grid">${Object.entries(KINDS).map(([k, v]) => `<div class="hsp" data-k="${k}">
-      <button type="button" class="hsp-add" aria-label="${v.name}を${STEP}g追加"><span class="hsp-n">${v.name}</span><b class="hsp-g" aria-live="polite"></b><span class="hsp-p">＋${STEP}g</span></button>
-      <button type="button" class="btn btn-sm hsp-sub" aria-label="${v.name}を${STEP}g戻す">−${STEP}g 戻す</button></div>`).join('')}</div></div>`);
-  const showSupp = (meals) => {
-    const g = quickTotals(meals);
-    supp.querySelectorAll('.hsp').forEach((el) => {
-      const v = g[el.dataset.k];
-      el.classList.toggle('on', v > 0);
-      el.querySelector('.hsp-g').innerHTML = v > 0 ? `<small>今日</small>${v}<small>g</small>` : '<small>今日は未記録</small>';
-      el.querySelector('.hsp-sub').disabled = !(v > 0);
-    });
-  };
-  showSupp(todayMeals);
-  let trainerTimer = null;
-  const tap = async (kind, dir) => {
-    try { await tapQuick(kind, dir); } catch (e) { console.error(e); toast('記録できませんでした。もう一度タップしてください', 'err'); return; }
-    if (today() !== t) { rerender(); return; } // 日付が変わっていたら画面全体を今日に切り替える
-    showSupp(await db.getByDate('meals', t));
-    const next = mealCard(await nutritionForDate(t));
-    mealEl.replaceWith(next); mealEl = next;
-    clearTimeout(trainerTimer);
-    trainerTimer = setTimeout(() => { if (tw.isConnected) fillTrainer(); }, 1200);
-  };
-  supp.querySelectorAll('.hsp').forEach((el) => {
-    el.querySelector('.hsp-add').onclick = () => tap(el.dataset.k, 1);
-    el.querySelector('.hsp-sub').onclick = () => tap(el.dataset.k, -1);
-  });
-  c.appendChild(supp);
-
   // ④ 6分野の現在地
   c.appendChild(await domainSummary());
 
@@ -112,8 +112,10 @@ export async function renderHome(c) {
   const mealCard = (nut) => h(`<a class="card stat hc-meal" href="#meals"><h2><span>今日の食事</span><span class="hd-go">›</span></h2>
     ${nut ? `<div class="value">${Math.round(nut.kcal).toLocaleString()}<small>kcal</small></div><div class="sub">タンパク質 ${fmt(nut.protein, 'g', 0)}${nutTargets?.p ? ` / 目標 ${nutTargets.p}g${nutTargets.estimated ? ' <span class="badge badge-est">推定</span>' : ''}` : ''}・${nut.count}件</div>${nutTargets?.kcal ? `<div class="sub">カロリー目標 ${Number(nutTargets.kcal).toLocaleString()}kcal</div>` : ''}`
     : '<div class="value muted">—</div><div class="sub">今日の食事は未記録</div>'}</a>`);
-  let mealEl = mealCard(nut);
+  mealEl = mealCard(nut);
   cond.appendChild(mealEl);
+  const refreshMeal = async () => { const next = mealCard(await nutritionForDate(t)); mealEl.replaceWith(next); mealEl = next; };
+  await refreshMeal(); // 読み込み中にタップされた分も入れる
   // 最新の自己ベスト（最大重量を最後に更新した種目）
   let latestPB = null;
   for (const id of new Set(sessions.flatMap((s) => (s.entries || []).map((e) => e.exerciseId)))) {
@@ -129,7 +131,7 @@ export async function renderHome(c) {
 
   // ⑥ トレーナー（要点だけ。詳しい評価・週次分析はコーチ画面）
   // 昨日・今日の切替でカードが作り直されてもリンクが残るよう、カードの外に置く
-  const tw = h('<div class="full home-trainer-wrap"><div class="ht-card"></div></div>');
+  tw = h('<div class="full home-trainer-wrap"><div class="ht-card"></div></div>');
   const fillTrainer = async () => {
     const dc = await dailyCard(await loadTrainerContext(), t, { compact: true });
     dc.classList.add('home-trainer');
