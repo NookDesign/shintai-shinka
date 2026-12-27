@@ -1011,6 +1011,14 @@ input[type="checkbox"], input[type="radio"], input[type="range"] { accent-color:
 .hsp-g { font-size: 26px; line-height: 1.25; min-height: 33px; font-variant-numeric: tabular-nums; }
 .hsp-g small { font-size: 12px; font-weight: 600; color: var(--muted); margin: 0 3px; }
 .hsp-p { font-size: 14px; font-weight: 700; color: var(--accent); }
+.hsp-t { font-size: 12px; font-weight: 600; color: var(--muted); white-space: nowrap; }
+.hsp-bar { display: block; width: 86%; height: 6px; margin: 2px 0; }
+.hsp-bar[hidden] { display: none; }
+.hsp-s { font-size: 13px; font-weight: 700; min-height: 18px; white-space: nowrap; }
+.hsp-s.ok { color: var(--ok); }
+.hsp-s.over { color: var(--danger); }
+.hsp-edit { display: block; margin: 8px 0 0 auto; }
+.hsp-form .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 6px; }
 .hsp-sub { min-height: 40px; }
 .hsp-sub:disabled { opacity: .35; }
 

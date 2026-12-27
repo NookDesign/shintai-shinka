@@ -1,19 +1,34 @@
 // ホームのワンタップ記録（v0.26.0）：プロテイン・マルトデキストリンを、タップ1回につき粉末10gずつ食事記録（meals）に足す。
 // ・記録の正本は食事・栄養と同じ meals。1件に quick: { kind, g, at, per? } を持たせ、食事画面での編集・削除もそのまま使える。
 // ・最後のタップから60分以内の追加は同じ1杯として1件にまとめる（プロテインの「1日◯回」を正しく数えるため）。
-// ・栄養値は推定（source: 'estimate'）。食事画面で「食品表示」の値に直すと、以後の記録もその1gあたりの値を使う。
+// ・栄養値は下の KINDS（製品の値）。食事画面で「食品表示」の値に直すと、以後の記録もその1gあたりの値を使う。
 import * as db from './db.js';
 import { today } from './util.js';
 
 export const STEP = 10;
 const SAME_CUP_MS = 60 * 60 * 1000;
 const NUTRI = ['kcal', 'p', 'f', 'c'];
-// 1gあたりの推定値。protein：ザバス ホエイプロテイン100 リッチショコラ味の表示（28gで108kcal・P19.5g・F2.0g・C3.7g）、
-// malto：NICHIGA マルトデキストリンの表示（100gで369kcal・P0g・F0g・C94g）を代表値として使う。
+// 1gあたりの栄養値（本人が使っている製品、2026-12-27 に本人が画像で指定）。
+// protein：REYS ホエイプロテイン グレープ風味（30gで118.2kcal・P22.0g・F1.6g・C3.9g）。P22.0gは販売店の表示で確認、
+//   ほかは比較・レビュー記事の転記で、メーカーの表示そのものは未確認のため estimate のままにする。
+// malto：HULX-FACTOR マルトデキストリン。販売元シーエスシーの栄養成分表示（20gで76.8kcal・P0g・F0g・C19.2g）。
 export const KINDS = {
-  protein: { name: 'プロテイン', per: { kcal: 108 / 28, p: 19.5 / 28, f: 2 / 28, c: 3.7 / 28 } },
-  malto: { name: 'マルトデキストリン', per: { kcal: 3.69, p: 0, f: 0, c: 0.94 } },
+  protein: { name: 'プロテイン', source: 'estimate', per: { kcal: 118.2 / 30, p: 22 / 30, f: 1.6 / 30, c: 3.9 / 30 } },
+  malto: { name: 'マルトデキストリン', source: 'label', per: { kcal: 76.8 / 20, p: 0, f: 0, c: 19.2 / 20 } },
 };
+// 1日の目標（粉末の量・g）。本人指定（2026-12-27）：プロテイン110g、マルトデキストリン60〜100g。max が null なら上限なし。
+// ホームの「目標を変更」で変えた値は設定 quickTargets に保存する。min を空にすると目標なし。
+const TARGETS = { protein: { min: 110, max: null }, malto: { min: 60, max: 100 } };
+export const getTargets = async () => ({ ...TARGETS, ...((await db.getSetting('quickTargets', null)) || {}) });
+export const saveTargets = (v) => db.setSetting('quickTargets', v);
+export const targetText = (t) => (t?.min ? `目標 ${t.min}${t.max ? `〜${t.max}` : ''}g` : '目標 未設定');
+// 目標に対する今の状態。目標なしは null
+export function targetState(g, t) {
+  if (!t?.min) return null;
+  const pct = Math.min(100, (g / t.min) * 100);
+  if (t.max && g > t.max) return { cls: 'over', pct, text: `上限を${r1(g - t.max)}g超過` };
+  return g >= t.min ? { cls: 'ok', pct, text: '達成' } : { cls: '', pct, text: `あと${r1(t.min - g)}g` };
+}
 const r1 = (n) => Math.round(n * 10) / 10;
 const byLast = (a, b) => (a.quick.at < b.quick.at ? 1 : -1);
 const ofKind = (list, kind) => list.filter((m) => m.quick?.kind === kind).sort(byLast);
@@ -32,6 +47,7 @@ export function quickFromForm(quick, rec) {
 
 function applyGrams(rec, g) {
   const per = rec.quick.per || KINDS[rec.quick.kind].per;
+  if (!rec.quick.per) rec.source = KINDS[rec.quick.kind].source;
   rec.quick.g = r1(g);
   rec.amount = `${rec.quick.g}g`;
   for (const k of NUTRI) rec[k] = per[k] == null ? null : r1(per[k] * g);
@@ -57,7 +73,7 @@ async function change(kind, dir) {
   const label = ofKind(await db.getAll('meals'), kind).find((m) => m.source === 'label' && m.quick.per);
   const rec = {
     schema: 1, date, mealType: '間食', mode: 'simple', name: KINDS[kind].name, note: '', items: [], riceGo: 0,
-    source: label ? 'label' : 'estimate', proteinShake: kind === 'protein', proteinGrams: null,
+    source: label ? 'label' : KINDS[kind].source, proteinShake: kind === 'protein', proteinGrams: null,
     quick: { kind, g: 0, at: now.toISOString(), ...(label ? { per: { ...label.quick.per } } : {}) },
   };
   applyGrams(rec, STEP);

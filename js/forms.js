@@ -1,6 +1,7 @@
 // 入力フォーム（モーダル）— ホームのワンタップ入力と各画面で共用
 import * as db from './db.js';
 import { today, num, esc, modal, toast, h, jpDateFull } from './util.js';
+import { KINDS, saveTargets } from './quickSupp.js';
 
 export const SIZE_FIELDS = [
   { k: 'chest', label: '胸囲' }, { k: 'shoulderWidth', label: '肩幅' },
@@ -76,6 +77,30 @@ export async function sizeForm(existing = null) {
         if (same.length) return errBox(wrap, 'この日付の測定は既にあります。履歴から編集してください。'), false;
         await db.put('measurements', out);
         toast('身体サイズを記録しました');
+      },
+    }],
+  });
+}
+
+// ホーム「飲んだらタップ」の1日の目標（粉末の量・g）
+export function suppTargetForm(cur) {
+  const val = (v) => (v == null ? '' : v);
+  const body = h(`<div><p class="small muted">1日に飲む粉末の量です。空欄にすると目標なしになります。</p>${Object.entries(KINDS).map(([k, v]) => `<div class="hsp-form"><b>${v.name}</b><div class="grid-2">
+    <div class="field"><label>目標（g）</label><input name="${k}Min" inputmode="decimal" value="${val(cur[k]?.min)}"></div>
+    <div class="field"><label>上限（g・任意）</label><input name="${k}Max" inputmode="decimal" value="${val(cur[k]?.max)}"></div></div></div>`).join('')}<div class="form-err" style="display:none"></div></div>`);
+  return modal({
+    title: '1日の目標を変更', body,
+    actions: [{ label: 'キャンセル', value: null }, {
+      label: '保存', cls: 'btn-primary', value: true,
+      onClick: async (wrap) => {
+        const out = {};
+        for (const [k, v] of Object.entries(KINDS)) {
+          const [min, max] = ['Min', 'Max'].map((x) => { const s = wrap.querySelector(`[name=${k}${x}]`).value.trim(); return s === '' ? null : num(s) ?? NaN; });
+          if ([min, max].some((n) => n !== null && !(n > 0 && n <= 1000))) return errBox(wrap, `${v.name}は1〜1000gの数値で入力してください`), false;
+          if (max !== null && (min === null || max < min)) return errBox(wrap, `${v.name}の上限は、目標以上の値にしてください`), false;
+          out[k] = { min, max };
+        }
+        await saveTargets(out);
       },
     }],
   });
