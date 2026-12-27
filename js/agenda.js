@@ -43,10 +43,41 @@ function fromTaska(x) {
   };
 }
 
+// 期間のあるタスク：本人ルール（2026-12-27）。Taska のタスク名かメモに「〜1/26」「1/26まで」と書くと、期限の日から書いた日まで毎日出し、「1/24〜1/26」と表示する。
+// 繰り返しの設定はショートカットから読めないため、書いてある日付だけを使う（推測で期間を作らない）
+const RANGE_RE = /\s*(?:[〜~～]\s*(\d{1,2})\/(\d{1,2})(?:まで)?|(\d{1,2})\/(\d{1,2})\s*まで)\s*$/;
+const md = (d) => `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))}`;
+export function rangeOf(x, startDate) {
+  for (const src of [x.title, x.notes]) {
+    const m = RANGE_RE.exec(String(src || '').trim());
+    if (!m) continue;
+    const mo = Number(m[1] || m[3]), da = Number(m[2] || m[4]);
+    if (!(mo >= 1 && mo <= 12 && da >= 1 && da <= 31)) continue;
+    let y = Number(startDate.slice(0, 4));
+    let end = `${y}-${String(mo).padStart(2, '0')}-${String(da).padStart(2, '0')}`;
+    if (end < startDate) end = `${y + 1}${end.slice(4)}`; // 年をまたぐ（12/30〜1/2）
+    const days = Math.round((new Date(`${end}T00:00`) - new Date(`${startDate}T00:00`)) / 86400000);
+    if (days < 1 || days > 62) continue;
+    return { end, days, title: src === x.title ? x.title.replace(RANGE_RE, '').trim() || x.title : x.title };
+  }
+  return null;
+}
+function expandRange(p) {
+  const r = p.todo ? null : rangeOf(p.ref, p.date);
+  if (!r) return [p];
+  const out = [], label = `${md(p.date)}〜${md(r.end)}`, now = Date.now(), realDone = p.ref.status === 'done' && !p.ref.auto_done;
+  for (let i = 0; i <= r.days; i++) {
+    const d = new Date(`${p.date}T00:00`); d.setDate(d.getDate() + i);
+    const date = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    out.push({ ...p, id: `${p.id}:${date}`, date, title: r.title, range: label, t: i === 0 ? p.t : null, e: i === 0 ? p.e : null, done: realDone || d.getTime() + 86400000 <= now });
+  }
+  return out;
+}
+
 export async function loadAgenda() {
   const [{ list, prefs }, events, meetings, life] = await Promise.all([loadEvents(), rows('events'), getSetting('meetings', []), getSetting('lifePlan', null)]);
   const people = [...new Set([...(life?.people || []), ...meetings.map((m) => m.with)].filter(Boolean))];
-  return { taska: list.map(fromTaska), events, meetings, prefs, people, lastSyncAt: prefs.lastSyncAt, stale: isStale(prefs) };
+  return { taska: list.map(fromTaska).flatMap(expandRange), events, meetings, prefs, people, lastSyncAt: prefs.lastSyncAt, stale: isStale(prefs) };
 }
 
 // 同じ予定か：Taska から登録した面談（calId）、同じタスク名、または「面談」で相手の名前が一致
