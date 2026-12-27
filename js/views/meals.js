@@ -6,6 +6,7 @@
 //  - 記録は「保存」を押したときだけ作成する。コピーやお気に入りはフォームに入れるだけ。
 import { getAll, getByDate, put, del, uid, getSetting, setSetting } from '../db.js';
 import { today } from '../util.js';
+import { quickFromForm } from '../quickSupp.js';
 
 const MEAL_TYPES = ['朝食', '昼食', '夕食', '間食', 'その他'];
 const NUTRI = [
@@ -103,6 +104,7 @@ function formFromMeal(m) {
     items: m.mode === 'detail' && m.items?.length ? m.items.map((i) => ({ ...i })) : [emptyItem()],
     riceGo: m.mode === 'simple' ? m.riceGo || 0 : 0, proteinShake: !!m.proteinShake, proteinGrams: m.proteinGrams ?? null, note: m.note || '',
   });
+  if (m.quick) f.quick = { ...m.quick };
   return f;
 }
 
@@ -609,6 +611,8 @@ function buildRecord() {
     for (const { k } of NUTRI) rec[k] = t[k] === null ? null : r1(t[k]);
     rec.source = t.estimated ? 'estimate' : 'label';
   }
+  const quick = quickFromForm(f.quick, rec);
+  if (quick) rec.quick = quick;
   if (NUTRI.every(({ k }) => rec[k] === null)) err('カロリー・PFCのどれか1つは入力してください（不明なら推定値で可）。');
   return rec;
 }

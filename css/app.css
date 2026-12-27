@@ -972,7 +972,7 @@ input[type="checkbox"], input[type="radio"], input[type="range"] { accent-color:
 }
 
 /* ===== ホーム全面改善（v0.15.1）：達成状況→今日の予定→ワンタップ入力→6分野→コンディション→トレーナー ===== */
-.home-today, .home-sched, .home-domains, .home-trainer-wrap { margin-bottom: 14px; }
+.home-today, .home-sched, .home-supp, .home-domains, .home-trainer-wrap { margin-bottom: 14px; }
 .ht-hello h1 { font-size: 21px; margin: 0 0 2px; line-height: 1.3; }
 .ht-hello p { margin: 0; color: var(--muted); font-size: 13px; }
 .ht-score { display: flex; align-items: baseline; gap: 10px; margin-top: 14px; }
@@ -1011,6 +1011,17 @@ input[type="checkbox"], input[type="radio"], input[type="range"] { accent-color:
 
 .home-quick { gap: 8px; margin-top: 14px; }
 .home-quick button { min-height: 72px; }
+.hsp-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.hsp { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.hsp-add { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 108px; padding: 12px 6px; border: 1px solid var(--line); border-radius: 14px; background: var(--card-sub); color: var(--text); cursor: pointer; transition: transform .1s; -webkit-user-select: none; user-select: none; }
+.hsp-add:active { transform: scale(.96); }
+.hsp.on .hsp-add { border-color: var(--accent); }
+.hsp-n { font-size: 14px; font-weight: 700; white-space: nowrap; }
+.hsp-g { font-size: 26px; line-height: 1.25; min-height: 33px; font-variant-numeric: tabular-nums; }
+.hsp-g small { font-size: 12px; font-weight: 600; color: var(--muted); margin: 0 3px; }
+.hsp-p { font-size: 14px; font-weight: 700; color: var(--accent); }
+.hsp-sub { min-height: 40px; }
+.hsp-sub:disabled { opacity: .35; }
 
 .hd-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
 @container main (max-width: 899px) { .hd-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
