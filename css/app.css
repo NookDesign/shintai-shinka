@@ -585,6 +585,8 @@ img.brand-logo { display: block; width: 44px; height: 44px; border-radius: 12px;
 .plan-item { padding: 9px 0; }
 .plan-note { color: var(--warn) !important; white-space: normal; margin-top: 2px; }
 .week-plan .kv span:first-child { min-width: 0; }
+.week-plan .kv span:last-child { flex: 0 0 auto; }
+.week-plan .wp-plan { display: block; padding-left: 28px; font-size: 12px; }
 .week-plan .wp-today { background: rgba(120,189,232,.08); border-radius: 8px; padding-left: 6px; padding-right: 6px; }
 .plan-today { border-color: rgba(120,189,232,.6); }
 .ps-row { display: grid; grid-template-columns: 52px 1fr auto; align-items: center; gap: 10px; margin: 8px 0; }
@@ -761,6 +763,7 @@ input, select, textarea { font-size: max(16px, 1em); }
 .wk-day .wd small { color: var(--muted); font-size: 11px; }
 .wd-body { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
 .wd-l { font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; }
+.wd-l .wd-sub { display: block; padding-left: 46px; font-size: 12px; }
 .wd-l .k { display: inline-block; width: 46px; color: var(--muted); font-size: 12px; }
 .red { color: var(--danger); }
 .chat-cats { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 6px; scrollbar-width: none; }

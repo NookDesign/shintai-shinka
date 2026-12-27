@@ -508,8 +508,8 @@ async function planSection(c, sessions, exMap, params = {}) {
   const week = h(`<div class="card"><h2><span>今週のプラン</span><span class="small"><b class="${wk.count >= min ? 'green' : ''}">${wk.count}</b> / ${target}回</span></h2>
     <div class="progress"><div style="width:${Math.min(100, (wk.count / target) * 100)}%"></div></div>
     <p class="small" style="margin:8px 0">${verdict}</p>
-    <div class="week-plan">${wk.days.map((d) => { const [lbl0, cls] = STATUS_TXT[d.status]; const lbl = d.status === 'done' && d.menu && d.menu !== d.plan.title ? `済（${d.menu}）` : lbl0; return `<div class="kv ${d.date === t ? 'wp-today' : ''}"><span>${DOW_JP[dowOf(d.date)]}　${esc(d.plan.title)}${d.plan.optional ? ' <span class="badge">週4なら休み可</span>' : ''}</span><span class="${cls}">${lbl}</span></div>`; }).join('')}</div>
-    <p class="small muted" style="margin:6px 0 0">週${target}回が目標、週${min}回でも可。<a href="#training?view=plan">メニュー全体・ルール →</a></p></div>`);
+    <div class="week-plan">${wk.days.map((d) => { const [lbl0, cls] = STATUS_TXT[d.status]; const lbl = d.movedTo ? `${DOW_JP[dowOf(d.movedTo)]}曜に実施` : lbl0; const swapped = d.trained && d.menu !== d.plan.title; return `<div class="kv ${d.date === t ? 'wp-today' : ''}"><span>${DOW_JP[dowOf(d.date)]}　${esc(swapped ? d.menu : d.plan.title)}${swapped ? `<small class="muted wp-plan">予定：${esc(d.plan.title)}</small>` : ''}${d.plan.optional ? ' <span class="badge">週4なら休み可</span>' : ''}</span><span class="${cls}">${lbl}</span></div>`; }).join('')}</div>
+    <p class="small muted" style="margin:6px 0 0">週${target}回が目標${min < target ? `、週${min}回でも可` : ''}。<a href="#training?view=plan">メニュー全体・ルール →</a></p></div>`);
   g.appendChild(sm);
   g.appendChild(week);
   c.appendChild(g);
