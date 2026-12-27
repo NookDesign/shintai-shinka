@@ -10,7 +10,7 @@ import { catOf } from '../calendarSync.js';
 
 const KIND_IC = { wake: '☀', gym: '🏋', biz: '💼', prep: '🚪', work: '🍽', meet: '🤝', bed: '☾' };
 // 予定の分類ごとのアイコン（色分けC案と対。完了は ✓）
-const CAT_IC = { meet: '🤝', move: '🚌', trip: '🧳', money: '🛍️', work: '🍽', biz: '💼', train: '🏋', learn: '📚', other: '📌', none: '📌' };
+const CAT_IC = { meet: '🤝', move: '🚗', trip: '📍', money: '📦', work: '🍽', biz: '💼', train: '🏋', learn: '📚', other: '⚪', none: '⚪' }; // 本人指定（2026-12-27）
 const pct = (a, b) => (b ? Math.min(100, Math.round((a / b) * 100)) : 0);
 
 // 時刻の選択（0〜26時・5分刻み）。深夜は前日の続きとして「25:00」のように書ける（25:00＝翌1:00）
@@ -129,7 +129,7 @@ export function planRow(p, onChange, { dayLabel = false, plain = false, head = f
   const until = head && p.midnight;
   const time = until ? '今日中' : dayLabel && !p.t && p.src === 'taska' && p.ref.kind === 'reminder' ? 'その日中' : planTime(p);
   const el = h(`<button type="button" class="hs-row ${plain ? 'hs-plain' : 'hs-plan'} ${p.state}" style="--c:${p.color}">
-    <span class="hs-t">${time}</span><span class="hs-ic">${p.state === 'done' ? '✓' : CAT_IC[p.cat] || '📌'}</span>
+    <span class="hs-t">${time}</span><span class="hs-ic">${p.state === 'done' ? '✓' : CAT_IC[p.cat] || '⚪'}</span>
     <span class="hs-l">${esc(p.title)}<small>${planSub(p)}${until && !p.done ? '・期限 24:00' : ''}</small></span><span class="hs-go">›</span></button>`);
   el.onclick = (e) => { e.stopPropagation(); openPlan(p, onChange); };
   return el;
