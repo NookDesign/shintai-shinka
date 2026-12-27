@@ -45,31 +45,39 @@ function fromTaska(x) {
 
 // 期間のあるタスク：本人ルール（2026-12-27）。Taska のタスク名かメモに「〜1/26」「1/26まで」と書くと、期限の日から書いた日まで毎日出し、「1/24〜1/26」と表示する。
 // 繰り返しの設定はショートカットから読めないため、書いてある日付だけを使う（推測で期間を作らない）
-const RANGE_RE = /\s*(?:[〜~～]\s*(\d{1,2})\/(\d{1,2})(?:まで)?|(\d{1,2})\/(\d{1,2})\s*まで)\s*$/;
+// 書き方：「大阪 1/24〜1/26」「大阪 〜1/26」「大阪 1/26まで」（開始日を書いた時はその日から）
+const RANGE_RE = /\s*(?:(\d{1,2})\/(\d{1,2})\s*)?(?:[〜~～]\s*(\d{1,2})\/(\d{1,2})(?:まで)?|(\d{1,2})\/(\d{1,2})\s*まで)\s*$/;
 const md = (d) => `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))}`;
 export function rangeOf(x, startDate) {
   for (const src of [x.title, x.notes]) {
     const m = RANGE_RE.exec(String(src || '').trim());
     if (!m) continue;
-    const mo = Number(m[1] || m[3]), da = Number(m[2] || m[4]);
+    const mo = Number(m[3] || m[5]), da = Number(m[4] || m[6]);
     if (!(mo >= 1 && mo <= 12 && da >= 1 && da <= 31)) continue;
+    if (m[1] && !m[5]) { // 開始日も書いてある：期限の日にいちばん近い年のその日から
+      const sm = Number(m[1]), sd = Number(m[2]);
+      if (!(sm >= 1 && sm <= 12 && sd >= 1 && sd <= 31)) continue;
+      const by = Number(startDate.slice(0, 4)), base = new Date(`${startDate}T00:00`);
+      const c = [by - 1, by, by + 1].map((yy) => new Date(yy, sm - 1, sd)).reduce((a, b) => (Math.abs(b - base) < Math.abs(a - base) ? b : a));
+      startDate = `${c.getFullYear()}-${String(sm).padStart(2, '0')}-${String(sd).padStart(2, '0')}`;
+    }
     let y = Number(startDate.slice(0, 4));
     let end = `${y}-${String(mo).padStart(2, '0')}-${String(da).padStart(2, '0')}`;
     if (end < startDate) end = `${y + 1}${end.slice(4)}`; // 年をまたぐ（12/30〜1/2）
     const days = Math.round((new Date(`${end}T00:00`) - new Date(`${startDate}T00:00`)) / 86400000);
     if (days < 1 || days > 62) continue;
-    return { end, days, title: src === x.title ? x.title.replace(RANGE_RE, '').trim() || x.title : x.title };
+    return { start: startDate, end, days, title: src === x.title ? x.title.replace(RANGE_RE, '').trim() || x.title : x.title };
   }
   return null;
 }
 function expandRange(p) {
   const r = p.todo ? null : rangeOf(p.ref, p.date);
   if (!r) return [p];
-  const out = [], label = `${md(p.date)}〜${md(r.end)}`, now = Date.now(), realDone = p.ref.status === 'done' && !p.ref.auto_done;
+  const out = [], label = `${md(r.start)}〜${md(r.end)}`, now = Date.now(), realDone = p.ref.status === 'done' && !p.ref.auto_done;
   for (let i = 0; i <= r.days; i++) {
-    const d = new Date(`${p.date}T00:00`); d.setDate(d.getDate() + i);
+    const d = new Date(`${r.start}T00:00`); d.setDate(d.getDate() + i);
     const date = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-    out.push({ ...p, id: `${p.id}:${date}`, date, title: r.title, range: label, t: i === 0 ? p.t : null, e: i === 0 ? p.e : null, done: realDone || d.getTime() + 86400000 <= now });
+    out.push({ ...p, id: `${p.id}:${date}`, date, title: r.title, range: label, t: date === p.date ? p.t : null, e: date === p.date ? p.e : null, done: realDone || d.getTime() + 86400000 <= now });
   }
   return out;
 }
