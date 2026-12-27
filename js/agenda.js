@@ -123,7 +123,7 @@ export function agendaBetween(ag, from, to) {
     const end = endAt(p);
     p.sort = p.t ? dayMin(p.t) : -1;
     p.state = p.done ? 'done' : end === null ? (p.date < t0 ? 'past' : 'plan') : end <= now ? 'past' : 'plan';
-    p.color = p.cat === 'none' ? '#78BDE8' : p.cat === 'work' ? '#A6B3C5' : catOf(p.cat)[2]; // 本業の色は枠・時刻には暗いため明るくする
+    p.color = p.cat === 'work' ? '#A6B3C5' : catOf(p.cat)[2]; // 本業の色は枠・時刻には暗いため明るくする
     p.meet = p.cat === MEET;
     if (p.meet && p.with === undefined) p.with = personOf(p.title, ag.people);
   }

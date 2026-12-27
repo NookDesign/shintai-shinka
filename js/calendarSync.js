@@ -10,9 +10,18 @@ import { rows, saveRow } from './rebuild.js';
 import { today, addDays, weekStart } from './util.js';
 
 export const TABLE = 'cal_events';
+// 色分け（本人決定 2026-12-27 C案）：人＝黄、移動＝青、遠出・期間＝紫、お金・買い物＝コーラル、その他＝灰。完了は緑の✓
 export const CATS = [
-  ['work', '本業', '#5F7590'], ['biz', '事業作業', '#62A8DC'], ['train', '筋トレ', '#78BDE8'], ['learn', '読書・学習', '#A855F7'],
-  ['meet', '面談', '#F3B95F'], ['move', '移動', '#94A3B8'], ['other', 'その他', '#A6B3C5'], ['none', '未分類', '#475569'],
+  ['meet', '人・面談', '#F3B95F'], ['move', '移動', '#4F8DF5'], ['trip', '遠出・期間', '#A855F7'], ['money', 'お金・買い物', '#F28B82'],
+  ['work', '本業', '#5F7590'], ['biz', '事業作業', '#62A8DC'], ['train', '筋トレ', '#78BDE8'], ['learn', '読書・学習', '#2DD4BF'],
+  ['other', 'その他', '#94A3B8'], ['none', '未分類', '#94A3B8'],
+];
+// 色の自動分け（ルール・手動の分類が無い時）。人の名前（さん・様など）は何より先に「人・面談」
+const PERSON_RE = /(さん|様|くん|ちゃん|先生)(?![a-zA-Z])/;
+const AUTO_CATS = [
+  ['move', /夜行バス|高速バス|バス|電車|新幹線|飛行機|フェリー|移動|通勤|タクシー|便/],
+  ['money', /支払|払い|振込|振り込|購入|買い|入金|引き落と|返済|到着|届く|受け取|請求|家賃|発送/],
+  ['trip', /旅行|帰省|遠征|出張|遠出|\d{1,2}\/\d{1,2}\s*[〜~～]|[〜~～]\s*\d{1,2}\/\d{1,2}|\d{1,2}\/\d{1,2}\s*まで/],
 ];
 export const catOf = (id) => CATS.find((c) => c[0] === id) || CATS[CATS.length - 1];
 // 初期の分類ルール（キーワードがタスク名に含まれていたら分類。本人が画面で自由に変更・削除できる）
@@ -303,7 +312,9 @@ export async function setManual(row, patch) {
 export function classify(row, prefs) {
   if (row.cat_manual) return { cat: row.cat_manual, by: '手動' };
   const cal = prefs.calendars[row.calendar];
+  if (PERSON_RE.test(row.title || '')) return { cat: 'meet', by: '人の名前' };
   for (const r of prefs.rules || []) if (r.kw && row.title.toLowerCase().includes(String(r.kw).toLowerCase())) return { cat: r.cat, by: `「${r.kw}」` };
+  for (const [cat, re] of AUTO_CATS) if (re.test(row.title || '')) return { cat, by: '自動' };
   if (cal?.cat) return { cat: cal.cat, by: 'カレンダー' };
   return { cat: 'none', by: '' };
 }

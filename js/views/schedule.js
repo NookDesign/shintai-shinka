@@ -110,6 +110,12 @@ async function dayForm(date) {
   } }] });
 }
 
+// 色の見方（本人決定 2026-12-27 C案）。自動で分け、予定をタップして「色（分類）」で変えられる
+const LEGEND = ['meet', 'move', 'trip', 'money', 'other'];
+export const colorLegend = () => h(`<div class="cat-legend small" style="display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;margin:10px 0 2px;color:var(--muted)">
+  ${LEGEND.map((id) => { const c = catOf(id); return `<span style="white-space:nowrap"><span style="color:${c[2]}">●</span> ${esc(c[1])}</span>`; }).join('')}
+  <span style="white-space:nowrap"><span style="color:var(--green)">✓</span> 完了</span>
+  <span style="flex-basis:100%">色は自動で分けます。予定をタップして「色（分類）」で変えられます（手で変えた色は同期で戻りません）。</span></div>`);
 // ---- 予定の部品（目立たせる行・詳細を開く） ----
 const planTime = (p) => (p.t ? `${esc(clock(p.t))}${p.e ? `<small>〜${esc(clock(p.e))}</small>` : ''}` : p.src === 'taska' && p.ref.kind === 'reminder' ? '今日中' : '終日');
 const planSub = (p) => [
@@ -186,6 +192,7 @@ export async function todayPlanCard(onChange, { menuEl = null, home = false } = 
     <div class="small muted hs-foot">${left >= 0 ? `<span>4/30まで残り${left}日</span>` : ''}<a href="#calendar" ${ag.stale ? 'class="stale"' : ''}>Taskaの最終同期 ${esc(syncText(ag.lastSyncAt))} ›</a></div></div>`);
   const list = card.querySelector('.hs-list');
   rows.forEach((r) => list.appendChild(r.el));
+  if (plans.length) card.insertBefore(colorLegend(), card.querySelector('.hs-foot'));
   if (home && todo.length) {
     const { taskaRow } = await import('./calSync.js');
     const det = h(`<details class="hs-todo"><summary><span>今日中のタスク</span><b>${todo.filter((x) => x.status === 'done').length} / ${todo.length} 完了</b></summary><div></div></details>`);
@@ -264,6 +271,7 @@ export async function renderPlanTab(c, params = {}) {
   uc.querySelector('[data-a=ev]').onclick = () => T.eventForm(null, t);
   uc.querySelector('[data-a=task]').onclick = () => T.taskForm(null);
   uc.querySelector('[data-a=meet]').onclick = async () => { if (await meetingForm(t)) rerender(); };
+  uc.insertBefore(colorLegend(), uc.querySelector('.hs-foot'));
   c.appendChild(uc);
   if (show === 'done') return;
 

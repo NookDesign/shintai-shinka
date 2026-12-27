@@ -364,7 +364,7 @@ function detail(x, prefs) {
     <div class="kv"><span>場所</span><span>${x.location ? esc(x.location) : '<span class="muted">なし</span>'}</span></div>
     ${x.notes ? `<div class="kv"><span>メモ</span><span style="white-space:pre-wrap;text-align:left">${esc(x.notes)}</span></div>` : ''}
     <div class="kv"><span>分類の根拠</span><span>${esc(x.by || 'ルールなし（未分類）')}</span></div>
-    <div class="row" style="gap:8px;margin-top:10px"><div class="field" style="margin:0"><label>分類（手動）</label><select name="cat"><option value="">ルールに従う</option>${CATS.map(([id, l]) => `<option value="${id}" ${x.cat_manual === id ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+    <div class="row" style="gap:8px;margin-top:10px"><div class="field" style="margin:0"><label>色（分類）</label><select name="cat"><option value="">自動で分ける</option>${CATS.filter(([id]) => id !== 'none').map(([id, l]) => `<option value="${id}" ${x.cat_manual === id ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
     <div class="field" style="margin:0"><label>実績／予定（手動）</label><select name="st"><option value="">自動で判定</option><option value="done" ${x.status_manual === 'done' ? 'selected' : ''}>実績（完了した）</option><option value="past" ${x.status_manual === 'past' ? 'selected' : ''}>予定（完了していない）</option></select></div></div>
     <p class="small muted" style="margin:8px 0 0">現在：${STATUS_LABEL[x.status]}。手動の変更はこのアプリの中だけで、カレンダーとTaskaは変更しません。未来の予定は常に「予定」です。</p></div>`);
   // 打ち合わせは、開始・終了の時刻を入れて面談に登録できる（睡眠・翌朝の筋トレの予定と連携。Taska側は変更しない）
