@@ -55,6 +55,17 @@ export async function migrateShoulderWidth() {
   await db.setSetting('migratedShoulderWidth', true);
 }
 
+// 本人の実測値（2026-12-13 のバックアップに残っていた身体サイズ）を1度だけ登録（2026-12-27 本人指示）。同じ日の記録があれば何もしない。削除・編集後も再登録しない。
+// id は元の記録と同じにして、バックアップの復元や端末の同期で二重にならないようにする。未測定の部位（太もも・ふくらはぎ）は空のまま。
+export async function seedReportedSizes() {
+  if ((await db.get('settings', 'seededReportedSizes')) != null) return;
+  const id = 'mxlb3vcfh0mfvi', date = '2026-12-13';
+  if (!(await db.get('measurements', id)) && !(await db.getByDate('measurements', date)).length) {
+    await db.put('measurements', { id, date, chest: 77, shoulderWidth: 45, armL: 23, armR: 23, forearmL: 22, forearmR: 22, waist: 71, thighL: null, thighR: null, calfL: null, calfR: null, note: '', source: 'measured' });
+  }
+  await db.setSetting('seededReportedSizes', true);
+}
+
 // 本人提供の身体写真（公開を本人が承認、2026-12-12）。1度だけ端末内の写真に登録。同じ日付・向きが既にあれば追加しない。
 const SEED_PHOTOS = [['2026-12-06', 'front', 'images/body/2026-12-06-front.jpg'], ['2026-12-10', 'front', 'images/body/2026-12-10-front.jpg']];
 export async function seedPhotos() {
