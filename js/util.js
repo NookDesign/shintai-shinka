@@ -84,3 +84,10 @@ export function groupTabs(groups, tab, base) {
   el.querySelectorAll('[data-t]').forEach((b) => { b.onclick = () => { location.hash = `${base}?tab=${b.dataset.t}`; }; });
   return el;
 }
+
+// 普段は閉じておくカード（見出しをタップすると開く）。note：見出しの右に出す今の状態
+export function foldCard(title, note, content, { cls = '', open = false } = {}) {
+  const el = h(`<details class="card fold ${cls}" ${open ? 'open' : ''}><summary><span>${title}</span><b class="fold-note">${note}</b></summary><div class="fold-body"></div></details>`);
+  if (content) el.querySelector('.fold-body').appendChild(content);
+  return el;
+}

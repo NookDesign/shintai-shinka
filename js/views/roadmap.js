@@ -1,5 +1,6 @@
 // 成長ロードマップ画面（バルクアップ70）
 import { h, esc, jpDate, jpDateFull, modal, toast, today, num } from '../util.js';
+import { progressTabs } from './progressTabs.js';
 import { getRoadmap, saveRoadmap, syncCompletion, getLog, addLog, getPhotos, setPhoto, weekRange, CRITERIA, defaultRoadmap, isValidDate } from '../roadmap.js';
 
 const STATUS = { done: '完了', current: '進行中', locked: '未到達', skipped: '手動で移行' };
@@ -38,6 +39,7 @@ export async function renderRoadmap(c) {
   const photos = await getPhotos();
   if (added.length) setTimeout(() => toast(`🏁 「${added.join('」「')}」を達成！`, 'pr'), 300);
 
+  c.appendChild(progressTabs('roadmap'));
   const wrap = h('<div class="rm"></div>');
   wrap.appendChild(h(`<header class="rm-head"><div class="rm-brand">${esc(rm.title || 'バルクアップ70')}</div><p class="rm-sub">70kg達成までの成長ロードマップ</p></header>`));
   wrap.appendChild(h(`<div class="rm-sec"><h2>あなたの成長ロードマップ</h2><span>タップで詳細</span></div>`));
