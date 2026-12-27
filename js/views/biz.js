@@ -502,7 +502,7 @@ async function meet(c, ctx) {
   // Taska から届いた打ち合わせも同じ一覧に出す（時間管理に登録済みの面談と同じものは1件にまとめる）
   const ag = await loadAgenda();
   const list = [...d.meetings, ...agendaBetween(ag, addDays(today(), -60), addDays(today(), 60)).plans.filter((p) => p.src === 'taska' && p.meet)
-    .map((p) => ({ id: p.id, date: p.date, start: p.t || '', with: p.with || p.title, title: p.with ? `${topicOf(p)}（Taska）` : 'Taska' }))];
+    .map((p) => ({ id: p.id, date: p.date, start: p.t || '', with: p.with || p.title, title: (p.with && topicOf(p)) || p.title }))];
   const noteOf = (m) => live.find((x) => x.meeting_id === m.id || (m.calId && x.meeting_id === `cal:${m.calId}`));
   const rows = list.map((m) => ({ date: m.date, start: m.start, m, n: noteOf(m) }));
   live.filter((n) => !rows.some((r) => r.n === n)).forEach((n) => rows.push({ date: n.date, start: '', m: null, n }));

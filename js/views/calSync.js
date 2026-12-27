@@ -348,7 +348,7 @@ export const calDetail = (x) => detail(x);
 // 時間管理の「今日・タスク・予定」に出す1行（Taskaの項目。完了・編集はTaska側で行う）
 export function taskaRow(x, { showDate = false } = {}) {
   style();
-  const el = h(`<div class="kv" style="cursor:pointer;align-items:center"><span>${x.status === 'done' ? '✅' : '◯'} ${esc(x.title)}<br><span class="small ${x.status === 'past' ? 'red' : 'muted'}">Taska・${showDate ? `${esc(jpDate(x.date))} ` : ''}${esc(whenLabel(x))}${x.status === 'past' ? '・期限切れ' : ''}・${catDot(x.cat)}</span></span><span>${badge(x.status, x.auto_done)}</span></div>`);
+  const el = h(`<div class="kv" style="cursor:pointer;align-items:center"><span>${x.status === 'done' ? '✅' : '◯'} ${esc(x.title)}<br><span class="small ${x.status === 'past' ? 'red' : 'muted'}">${showDate ? `${esc(jpDate(x.date))} ` : ''}${esc(whenLabel(x))}${x.status === 'past' ? '・期限切れ' : ''}・${catDot(x.cat)}</span></span><span>${badge(x.status, x.auto_done)}</span></div>`);
   el.onclick = () => detail(x);
   return el;
 }
