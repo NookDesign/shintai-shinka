@@ -1,10 +1,10 @@
-// 自己投資 — 時間管理（今日・予定とタスク・習慣・記録の4つ）
+// 自己投資 — 生活・時間管理（今日・予定とタスク・習慣・日報と目標・記録の5つ。旧「生活管理」#daily は「日報・目標」に統合）
 // 今日の流れ・予定の一覧・週間は schedule.js、カレンダー（Taska）の記録は calSync.js の部品を表示する。
 // タスク・予定・習慣は REBUILD と同じ表（tasks / events / habits / habit_logs）に保存する（二重管理しない）。
 import { rows, saveRow, removeRow } from '../rebuild.js';
 import { h, esc, today, addDays, jpDate, toast, modal, confirmDialog, parseDate } from '../util.js';
 
-const TABS = [['today', '今日'], ['plan', '予定・タスク'], ['habits', '習慣'], ['log', '記録']];
+const TABS = [['today', '今日'], ['plan', '予定・タスク'], ['habits', '習慣'], ['report', '日報・目標'], ['log', '記録']];
 // 以前のタブ名のリンクも開けるようにする
 const OLD_TABS = { life: 'today', events: 'plan', tasks: 'plan' };
 const PRIORITY = { 1: '高', 2: '中', 3: '低' };
@@ -62,13 +62,14 @@ export async function renderTime(c, params = {}) {
   if (params.tab === 'cal' && !params.k) { location.replace('#calendar'); return; }
   const want = params.tab === 'cal' ? 'log' : params.tab || (params.w ? 'plan' : 'today');
   const tab = OLD_TABS[want] || (TABS.some(([id]) => id === want) ? want : 'today');
-  c.appendChild(h('<div class="page-head"><div><h1>時間管理</h1></div></div>'));
+  c.appendChild(h('<div class="page-head"><div><h1>生活・時間管理</h1></div></div>'));
   const seg = h(`<div class="seg tabs time-tabs">${TABS.map(([id, l]) => `<button data-t="${id}" class="${id === tab ? 'active' : ''}">${l}</button>`).join('')}</div>`);
   seg.querySelectorAll('button').forEach((b) => { b.onclick = () => { location.hash = `#schedule?tab=${b.dataset.t}`; }; });
   c.appendChild(seg);
   const body = h('<div></div>');
   c.appendChild(body);
   if (tab === 'plan') { const { renderPlanTab } = await import('./schedule.js'); await renderPlanTab(body, params); return; }
+  if (tab === 'report') { await (await import('./lifeMgmt.js')).renderLifeMgmt(body); return; }
   if (tab === 'log') { await logTab(body, params); return; }
   const d = await load();
   // Taska（リマインダー・カレンダー連携で取り込んだ項目）。表示だけで、このアプリのタスク・予定には保存しない（二重管理しない）

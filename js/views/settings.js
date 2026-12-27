@@ -1,6 +1,7 @@
 import * as db from '../db.js';
 import { getProfile, getGoals, exerciseMap } from '../data.js';
-import { h, esc, num, toast, jpDateFull, download, today, modal, confirmDialog } from '../util.js';
+import { h, esc, num, toast, jpDateFull, download, today, modal, confirmDialog, foldCard } from '../util.js';
+import { homeLayoutForm } from '../homeLayout.js';
 import { SIZE_FIELDS } from '../forms.js';
 import { APP_VERSION } from '../app.js';
 import { forceUpdate } from '../autoUpdate.js';
@@ -19,6 +20,12 @@ export async function renderSettings(c) {
   const ds = await deviceSyncCard(); ds.classList.add('sync-top'); c.appendChild(ds);
   const syncOn = (await (await import('../sync.js')).status()).on;
   const g = h('<div class="masonry"></div>');
+  const rare = h('<div class="masonry"></div>'); // 普段は使わない設定（折りたたみ）
+
+  // ホームに出す項目
+  const hc = h('<div class="card"><h2><span>ホームの表示</span></h2><p class="small muted" style="margin-top:0">ホームに出す項目を選べます。外しても記録は消えません。</p><button class="btn">表示する項目を選ぶ</button></div>');
+  hc.querySelector('button').onclick = () => homeLayoutForm();
+  g.appendChild(hc);
 
   // プロフィール
   const pf = h(`<div class="card"><h2><span>身体情報</span><span class="badge badge-init">初期設定値</span></h2>
@@ -40,7 +47,7 @@ export async function renderSettings(c) {
   const lf = h(`<div class="card"><h2><span>生活スケジュール</span><a href="#schedule?tab=habits" class="small">毎日の時間を変更 ›</a></h2>
     <p class="small muted" style="margin-top:0">期間の終わりと、筋トレの週の基本回数。起床・本業などの時間は「毎日の時間を変更」から。</p><button class="btn">基本設定を変更</button></div>`);
   lf.querySelector('button').onclick = async () => { const { lifeSettingsForm } = await import('./schedule.js'); await lifeSettingsForm(); };
-  g.appendChild(lf);
+  rare.appendChild(lf);
 
   // 目標
   const gc = h(`<div class="card"><h2><span>体重目標</span><button class="btn btn-sm" data-a="add">＋ 追加</button></h2><div class="list"></div>
@@ -63,7 +70,7 @@ export async function renderSettings(c) {
     <button class="btn btn-primary" data-a="s" style="margin-bottom:12px">保存</button>${timeGoal ? '<button class="btn" data-a="c" style="margin-bottom:12px">未設定に戻す</button>' : ''}</div></div>`);
   tc.querySelector('[data-a=s]').onclick = async () => { const v = num(tc.querySelector('[name=tg]').value); if (v !== null && (v <= 0 || v > 600)) return toast('1〜600分で入力してください', 'err'); await db.setSetting('trainingTimeGoalMin', v); toast(v ? `目標 ${v}分 を設定しました` : '未設定にしました'); rerender(c); };
   const cl = tc.querySelector('[data-a=c]'); if (cl) cl.onclick = async () => { await db.setSetting('trainingTimeGoalMin', null); rerender(c); };
-  g.appendChild(tc);
+  rare.appendChild(tc);
 
   // 専属トレーナーの判定基準
   const tset = { ...DEFAULT_TRAINER_SETTINGS, ...((await db.getSetting('trainerSettings')) || {}) };
@@ -80,7 +87,7 @@ export async function renderSettings(c) {
     await db.setSetting('trainerSettings', out); toast('判定基準を保存しました');
   };
   trc.querySelector('[data-a=reset]').onclick = async () => { await db.setSetting('trainerSettings', { ...DEFAULT_TRAINER_SETTINGS }); toast('初期値に戻しました'); rerender(c); };
-  g.appendChild(trc);
+  rare.appendChild(trc);
 
   // コーチとの会話の履歴（相談チャット）
   const chat = (await db.getSetting('coachChat', [])) || [];
@@ -91,7 +98,7 @@ export async function renderSettings(c) {
     if (!(await confirmDialog('会話の履歴を消す', `コーチとの会話${chat.length}件を消します。元に戻せません。記録（体重・筋トレ・食事など）は消えません。`))) return;
     await db.setSetting('coachChat', []); toast('会話の履歴を消しました'); rerender(c);
   };
-  g.appendChild(cc);
+  rare.appendChild(cc);
 
   // バックアップ
   const days = lastBackup ? Math.floor((Date.now() - new Date(lastBackup)) / 86400000) : null;
@@ -122,7 +129,7 @@ export async function renderSettings(c) {
   g.appendChild(bc);
 
   // REBUILD のデータ取り込み（v0.9.0）
-  g.appendChild(await rebuildImportCard(c));
+  rare.appendChild(await rebuildImportCard(c));
 
   // バージョンと表示の意味
   g.appendChild(h(`<div class="card"><h2><span>アプリのバージョン</span><span class="small muted">v${APP_VERSION}</span></h2>
@@ -130,6 +137,7 @@ export async function renderSettings(c) {
     <button class="btn" data-a="upd">今すぐ最新版に更新</button>
     <p class="small muted" style="margin:12px 0 0;line-height:2">表示の意味：<span class="badge badge-real">実測</span> 本人が測った値／<span class="badge badge-est">推定</span> 計算式などによる推定／<span class="badge badge-pred">予測・提案</span> 今後の見込み／<span class="badge badge-init">初期設定値</span> 設定した基準値</p></div>`));
   c.appendChild(g);
+  c.appendChild(foldCard('あまり使わない設定', '5件', rare, { cls: 'fold-plain' }));
   c.querySelector('[data-a=upd]').onclick = forceUpdate;
 }
 

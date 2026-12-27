@@ -1,4 +1,4 @@
-// 自己投資 — 生活管理（#daily）：1日の達成状況・日報と振り返り・目標のチェック・達成の記録。
+// 自己投資 — 生活・時間管理の「日報・目標」（旧 生活管理 #daily）：1日の達成状況・日報と振り返り・目標のチェック・達成の記録。
 // タスクと習慣の一覧・チェックは時間管理「今日」に一本化し、ここでは件数だけを出す（v0.21.0）
 // 新しい保存場所は作らない。時間管理（tasks / habits / habit_logs）、思考・自己成長（reviews）、
 // 人生設計（goals / goal_checkins）と同じ記録をそのまま読み書きする（二重管理・二重計上をしない）。
@@ -73,11 +73,10 @@ export async function renderLifeMgmt(c) {
   const mItems = bizItems.filter(isMercari);
   const md = mp && mItems.length ? mercariDay(mItems, t0, mp) : null;
   const st = dayStatus(t0, t, m, L);
-  c.appendChild(h(`<div class="page-head"><div><h1>生活管理</h1><p>1日の達成状況と、日報・振り返り・目標のチェック</p></div></div>`));
 
   // 今日の達成状況
   const stat = (label, x, unit = '', href = '') => `<${href ? `a href="${href}"` : 'div'} class="lm-stat ${x && x.done >= x.total ? 'ok' : ''}"><span>${label}${href ? ' ›' : ''}</span>${x ? `<b>${x.done}</b><small>/ ${x.total}${unit}</small>` : '<b class="muted" style="font-size:16px">対象なし</b>'}</${href ? 'a' : 'div'}>`;
-  const top = h(`<div class="card full"><h2><span>今日の達成状況</span><span class="small muted">${jpDate(t0)}</span></h2>
+  const top = h(`<div class="card full"><h2><span>今日のタスク・習慣・目標</span><span class="small muted">${jpDate(t0)}</span></h2>
     <div class="lm-stats">${stat('今日期限のタスク', st.tasks, '', '#schedule?tab=today')}${stat('今日の習慣', st.habits, '', '#schedule?tab=today')}${stat('毎日の目標', st.goals, '項目')}
     <div class="lm-stat ${st.report ? 'ok' : ''}"><span>日報</span><b style="font-size:16px">${st.report ? '記入済み' : '未記入'}</b></div></div>
     <div class="kv" style="margin-top:10px"><span>今日の学習時間</span><span>${learnMin(m, t0) ? `${hmin(learnMin(m, t0))}${m.learns.some((x) => x.date === t0 && x.time_basis === 'elapsed') ? ' <span class="badge badge-est">推定を含む</span>' : ''}` : '<span class="muted">記録なし</span>'} <a class="small" href="#mind?tab=audible" style="margin-left:6px">Audible ›</a></span></div>

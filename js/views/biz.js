@@ -87,7 +87,7 @@ async function summary(c, ctx) {
   const logs = d.bizLogs.filter((l) => l.date >= wk[0] && l.date <= wk[1]);
   const mins = logs.reduce((a, l) => a + (Number(l.min) || 0), 0);
   const monthMin = d.bizLogs.filter((l) => (l.date || '').startsWith(m)).reduce((a, l) => a + (Number(l.min) || 0), 0);
-  g2.appendChild(h(`<div class="card"><h2><span>事業作業の時間</span><a class="small" href="#schedule">時間管理で記録 →</a></h2>
+  g2.appendChild(h(`<div class="card"><h2><span>事業作業の時間</span><a class="small" href="#schedule">生活・時間管理で記録 →</a></h2>
     <div class="kv"><span>今週（月〜日）</span><span>${mins ? hm(mins) : '未記録'}</span></div>
     <div class="kv"><span>今月</span><span>${monthMin ? hm(monthMin) : '未記録'}</span></div>
     <p class="small muted" style="margin:8px 0 0">作業時間は時間管理の記録をそのまま表示しています。</p></div>`));

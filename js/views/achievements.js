@@ -1,6 +1,7 @@
 // 達成記録（PHASE 8）：体重マイルストーン・筋力（自己ベスト）・習慣（連続記録）
 // 達成は実際の記録からだけ判定する。未達成を達成扱いにしない。達成日も記録から求める。
 import * as db from '../db.js';
+import { progressTabs } from './progressTabs.js';
 import { getProfile, getGoals, exerciseMap, personalBest, detectPR } from '../data.js';
 import { h, esc, today, addDays, jpDate, jpDateFull, weekStart } from '../util.js';
 
@@ -91,6 +92,7 @@ export async function renderAchievements(c) {
   const a = await computeAchievements();
   const done = a.list.filter((x) => x.done).length;
   c.appendChild(h(`<div class="page-head"><div><h1>達成記録</h1><p>実際の記録から自動で判定。未達成のものを達成にはしません</p></div></div>`));
+  c.appendChild(progressTabs('ach'));
   const s = a.streakInfo;
   c.appendChild(h(`<div class="grid g3">
     <div class="card stat"><div class="label">達成した実績</div><div class="value">${done}<small>/${a.list.length}</small></div><div class="sub">体重・筋力・習慣の合計</div></div>

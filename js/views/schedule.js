@@ -146,7 +146,7 @@ export async function openPlan(p, onChange) {
 // 「今日の予定」カード（ホームと時間管理「今日」で共通）：予定を目立つ行で、1日の流れ（起床・筋トレ・本業など）と一緒に出す。
 // 流れの行には記録から分かる完了状態を重ねる（記録が無いものは完了にしない）。
 // menuEl：筋トレの今日のメニュー（簡潔版）。home：ホームでは「今日中のタスク」もこのカードにまとめる
-export async function todayPlanCard(onChange, { menuEl = null, home = false } = {}) {
+export async function todayPlanCard(onChange, { menuEl = null, home = false, showFlow = true } = {}) {
   const t = today();
   const [d, plan, ag] = await Promise.all([loadLifeData(), getPlan(), loadAgenda()]);
   const { plans, todo } = agendaOn(ag, t);
@@ -182,7 +182,7 @@ export async function todayPlanCard(onChange, { menuEl = null, home = false } = 
   const flowPlans = plans.map((p) => ({ m: p.t ? p.sort : 23 * 60 + 59, o: 0, el: planRow(p, onChange, { plain: home }) }));
   const dayFlow = [...flowPlans, ...flow].sort((a, b) => a.m - b.m || a.o - b.o);
   const heads = home ? [...plans.filter((p) => !p.done), ...plans.filter((p) => p.done)].map((p) => ({ el: planRow(p, onChange, { head: true }) })) : [];
-  const rows = [...heads, ...(home ? [{ el: h('<div class="hs-day hs-flowhead"><span>1日の流れ</span><a class="small" href="#schedule?tab=habits">毎日の時間を変更 ›</a></div>') }] : []), ...dayFlow];
+  const rows = [...heads, ...(home && showFlow ? [{ el: h('<div class="hs-day hs-flowhead"><span>1日の流れ</span><a class="small" href="#schedule?tab=habits">毎日の時間を変更 ›</a></div>') }] : []), ...(showFlow ? dayFlow : [])];
   const card = h(`<div class="card full home-sched"><h2><span class="hs-title">${home ? `予定　${esc(jpDate(t))}` : `今日の予定｜${jpDate(t)}`}</span>${plans.length ? `<span class="hs-count">${plans.length}件</span>` : ''}${home ? `<a href="#schedule?tab=plan&w=${t}" class="small">週間 ›</a>` : ''}</h2>
     ${plans.length ? '' : '<p class="small muted" style="margin:0 0 4px">面談・カレンダーの予定は入っていません。</p>'}
     <div class="hs-list"></div>
@@ -194,7 +194,7 @@ export async function todayPlanCard(onChange, { menuEl = null, home = false } = 
     <div class="small muted hs-foot">${left >= 0 ? `<span>4/30まで残り${left}日</span>` : ''}<a href="#calendar" ${ag.stale ? 'class="stale"' : ''}>Taskaの最終同期 ${esc(syncText(ag.lastSyncAt))} ›</a></div></div>`);
   const list = card.querySelector('.hs-list');
   rows.forEach((r) => list.appendChild(r.el));
-  if (plans.length || home) card.insertBefore(colorLegend(), card.querySelector('.hs-foot'));
+  if (plans.length || home) { const lg = h('<details class="legend-fold"><summary>色の見方</summary></details>'); lg.appendChild(colorLegend()); card.insertBefore(lg, card.querySelector('.hs-foot')); }
   // ホーム：今日・今週・今後をワンタップで切り替え（画面は移らない。本人要望 2026-12-27）
   if (home) {
     const dayNodes = [...list.children];

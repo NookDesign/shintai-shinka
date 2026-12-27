@@ -1,6 +1,7 @@
 import * as db from '../db.js';
 import { BODY_PARTS, EQUIPMENT, exerciseMap, lastRecord, personalBest, similarRecords, suggestNext, detectPR, entryVolume, sessionVolume, monthlyStats, partFrequency, lastTrainedByPart, epley, repRange, setRpe } from '../data.js';
-import { h, esc, today, trainToday, TRAIN_DAY_START, addDays, jpDate, num, toast, modal, confirmDialog, daysBetween, weekStart, signed } from '../util.js';
+import { h, esc, today, trainToday, TRAIN_DAY_START, addDays, jpDate, num, toast, modal, confirmDialog, daysBetween, weekStart, signed, groupTabs } from '../util.js';
+import { soreFold } from '../soremap.js';
 import { periodChart, barList, barChart } from '../charts.js';
 import { todayCards, itemLine, getTodayMenu } from '../todayMenu.js';
 import { muscleIcon } from '../muscleIcon.js';
@@ -19,6 +20,7 @@ export async function renderTraining(c, params = {}) {
 async function overview(c, params) {
   const sessions = await db.getAll('sessions');
   const exMap = await exerciseMap();
+  const tab = ['stats', 'hist'].includes(params.tab) ? params.tab : params.ex ? 'stats' : 'today'; // 今日 / 分析 / 履歴（v0.27.0）
   const month = await monthlyStats();
   const freq = await partFrequency(addDays(trainToday(), -30));
   const lastPart = await lastTrainedByPart();
@@ -26,12 +28,17 @@ async function overview(c, params) {
 
   c.appendChild(h(`<div class="page-head"><div><h1>筋トレ</h1><p>重量だけでなく回数の増加も成長として評価します</p></div>
     </div>`));
+  c.appendChild(groupTabs([['today', '今日'], ['stats', '分析'], ['hist', '履歴']], tab, '#training'));
+  if (tab === 'hist') { historyCard(c, sessions, exMap, params); return; }
+  if (tab === 'today') {
   await todayDoneCard(c, sessions, exMap);
-  c.appendChild(h(`<div class="page-head" style="margin-top:0"><div></div><div class="row"><a class="btn btn-ghost" href="#training?view=plan">週間メニュー</a><a class="btn btn-ghost" href="#training?view=exercises">種目管理</a><a class="btn btn-primary" href="#training?new=1">＋ トレーニングを記録</a></div></div>`));
-  await planSection(c, sessions, exMap, params);
+  c.appendChild(h(`<div class="page-head" style="margin-top:0"><div></div><div class="row"><a class="btn btn-ghost" href="#training?view=plan">週間メニュー</a><a class="btn btn-ghost" href="#training?view=exercises">種目管理</a><a class="btn btn-ghost" href="#training?new=1">＋ メニュー以外を記録</a></div></div>`));
+  }
+  await planSection(c, sessions, exMap, params, tab);
+  if (tab === 'today') return;
 
   const monthMin = month.sessions.reduce((a, s) => a + (Number(s.durationMin) || 0), 0);
-  const g = h('<div class="grid g3"></div>');
+  const g = h('<div class="grid g3 section-gap"></div>');
   g.appendChild(h(`<div class="card stat"><div class="label">今月のトレーニング</div><div class="value">${month.count}<small>回</small></div><div class="sub">総ボリューム ${Math.round(month.volume).toLocaleString()}kg</div></div>`));
   g.appendChild(h(`<div class="card stat"><div class="label">今月のトレーニング時間（実績）</div><div class="value">${monthMin}<small>分</small></div>
     <div class="sub">${timeGoal ? `1回の目標 ${timeGoal}分` : '目標時間：未設定（設定から変更可）'}</div></div>`));
@@ -67,11 +74,13 @@ async function overview(c, params) {
     showPB();
   } else chartCard.querySelector('.pc').innerHTML = '<div class="chart-empty">トレーニングを記録すると種目別のグラフが表示されます</div>';
 
-  const g2 = h('<div class="grid g2 section-gap"></div>');
-  const fc = h('<div class="card"><h2><span>部位別頻度（直近30日）</span></h2><div class="bars"></div></div>');
+  const fc = h('<div class="card section-gap"><h2><span>部位別頻度（直近30日）</span></h2><div class="bars"></div></div>');
   barList(fc.querySelector('.bars'), freq, '回');
-  g2.appendChild(fc);
+  c.appendChild(fc);
+}
 
+// ================= 履歴 =================
+function historyCard(c, sessions, exMap, params) {
   const hist = h('<div class="card"><h2><span>履歴</span></h2><div class="list"></div></div>');
   const l = hist.querySelector('.list');
   if (!sessions.length) l.innerHTML = '<div class="empty">まだ記録がありません</div>';
@@ -81,11 +90,10 @@ async function overview(c, params) {
       <div class="v small">${Math.round(sessionVolume(s)).toLocaleString()}kg</div>
       <button class="icon-btn" data-a="e">✎</button><button class="icon-btn" data-a="d">🗑</button></div>`);
     row.querySelector('[data-a=e]').onclick = () => { location.hash = `#training?edit=${s.id}`; };
-    row.querySelector('[data-a=d]').onclick = async () => { if (await confirmDialog('トレーニング記録を削除', `${jpDate(s.date)} の記録（${names}）を削除します。`)) { await db.del('sessions', s.id); if ((await db.getSetting('trainingDraft', null))?.state?.id === s.id) await db.setSetting('trainingDraft', null); toast('削除しました'); c.innerHTML = ''; overview(c, {}); } };
+    row.querySelector('[data-a=d]').onclick = async () => { if (await confirmDialog('トレーニング記録を削除', `${jpDate(s.date)} の記録（${names}）を削除します。`)) { await db.del('sessions', s.id); if ((await db.getSetting('trainingDraft', null))?.state?.id === s.id) await db.setSetting('trainingDraft', null); toast('削除しました'); c.innerHTML = ''; overview(c, params); } };
     l.appendChild(row);
   });
-  g2.appendChild(hist);
-  c.appendChild(g2);
+  c.appendChild(hist);
 }
 
 // ================= 記録エディタ =================
@@ -489,7 +497,7 @@ async function exerciseManager(c) {
 // ================= 筋肥大トレーニング計画（今日のメニュー・今週・部位別セット数・週回数） =================
 const STATUS_TXT = { done: ['済', 'green'], today: ['今日', 'blue'], future: ['予定', 'muted'], rest: ['休息', 'muted'], skipOpt: ['休み（週4可）', 'muted'], missed: ['未実施', 'warn'], pre: ['計画前', 'muted'], moved: ['別の日に実施', 'muted'] };
 
-async function planSection(c, sessions, exMap, params = {}) {
+async function planSection(c, sessions, exMap, params = {}, tab = 'today') {
   const plan = await getPlan();
   exMap = await exerciseMap(); // 計画で追加された種目を含める
   const t = trainToday();
@@ -497,10 +505,11 @@ async function planSection(c, sessions, exMap, params = {}) {
   // URL（#training?menu=N）で来た場合はその日のメニューとして保存
   if (params.menu != null && params.menu !== '' && isTrainingDay(plan.days[Number(params.menu)] || {})) await db.setSetting('todayMenu', Number(params.menu) === dowOf(t) ? null : { date: t, dow: Number(params.menu) });
   const wk = weekReport(plan, sessions, exMap, weekStart(t), t);
+  if (tab === 'today') {
   const tc = await todayCards();
   const g = h('<div class="grid g2 plan-grid"></div>');
   g.appendChild(tc.menu);
-  const sm = tc.sore;
+  const sm = soreFold(tc.sore);
 
   // 今週のプラン
   const target = plan.weeklyTarget || 5, min = plan.weeklyMin || 4;
@@ -511,9 +520,13 @@ async function planSection(c, sessions, exMap, params = {}) {
     <p class="small" style="margin:8px 0">${verdict}</p>
     <div class="week-plan">${wk.days.map((d) => { const [lbl0, cls] = STATUS_TXT[d.status]; const lbl = d.movedTo ? `${DOW_JP[dowOf(d.movedTo)]}曜に実施` : lbl0; const swapped = d.trained && d.menu !== d.plan.title; return `<div class="kv ${d.date === t ? 'wp-today' : ''}"><span>${DOW_JP[dowOf(d.date)]}　${esc(swapped ? d.menu : d.plan.title)}${swapped ? `<small class="muted wp-plan">予定：${esc(d.plan.title)}</small>` : ''}${d.plan.optional ? ' <span class="badge">週4なら休み可</span>' : ''}</span><span class="${cls}">${lbl}</span></div>`; }).join('')}</div>
     <p class="small muted" style="margin:6px 0 0">週${target}回が目標${min < target ? `、週${min}回でも可` : ''}。<a href="#training?view=plan">メニュー全体・ルール →</a></p></div>`);
-  g.appendChild(sm);
-  g.appendChild(week);
+  const side = h('<div class="plan-side"></div>');
+  side.append(sm, week);
+  g.appendChild(side);
   c.appendChild(g);
+  return;
+  }
+  const target = plan.weeklyTarget || 5;
 
   // 部位別 週間セット数
   const planned = plannedSetsByPart(plan, exMap);

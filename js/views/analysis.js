@@ -3,6 +3,7 @@ import { weightStats, sessionVolume } from '../data.js';
 import { h, esc, signed, jpDate, weekStart, addDays, today, avg, monthKey } from '../util.js';
 import { lineChart, barChart } from '../charts.js';
 import { dayNutrition, DEFAULT_TRAINER_SETTINGS } from '../trainer.js';
+import { progressTabs } from './progressTabs.js';
 import { weeklyCard, loadTrainerContext } from '../trainerUI.js';
 
 const hm = (m) => (m == null ? '—' : `${Math.floor(m / 60)}h${String(Math.round(m % 60)).padStart(2, '0')}m`);
@@ -77,9 +78,20 @@ function trendSection(data, targets, ts) {
 export async function renderAnalysis(c, params = {}) {
   if (params.tab === 'cal') {
     c.appendChild(h(`<div class="page-head"><div><h1>成長分析</h1><p>記録カレンダー：毎日の記録と継続を確認</p></div></div>`));
-    c.appendChild(tabsEl('cal'));
+    c.appendChild(progressTabs('cal'));
     const body = h('<div></div>'); c.appendChild(body);
     await (await import('./calendar.js')).calendarTab(body, params);
+    return;
+  }
+  if (params.tab !== 'trend') {
+    c.appendChild(h(`<div class="page-head"><div><h1>成長分析</h1><p>1週間ごとの評価と、来週の目標</p></div></div>`));
+    c.appendChild(progressTabs('week'));
+    // 週次分析（専属トレーナー）
+    const ctx = await loadTrainerContext();
+    const holder = h('<div></div>');
+    const show = (wk) => holder.replaceChildren(weeklyCard(ctx, wk, { onNav: show }));
+    show(weekStart(today()));
+    c.appendChild(holder);
     return;
   }
   const ws = await weightStats();
@@ -87,7 +99,7 @@ export async function renderAnalysis(c, params = {}) {
   const targets = await db.getSetting('nutritionTargets', null);
   const ts = { ...DEFAULT_TRAINER_SETTINGS, ...((await db.getSetting('trainerSettings', null)) || {}) };
   c.appendChild(h(`<div class="page-head"><div><h1>成長分析</h1><p>週ごと・月ごとに比較。データが足りない項目は「未記録」「分析不可」と表示します</p></div></div>`));
-  c.appendChild(tabsEl('week'));
+  c.appendChild(progressTabs('trend'));
   c.appendChild(trendSection({ weights: ws.list, sessions, meals, recovery }, targets, ts));
 
   // 直近8週の表
@@ -106,16 +118,4 @@ export async function renderAnalysis(c, params = {}) {
     <tbody>${rows}</tbody></table></div>
     <p class="small muted" style="margin-bottom:0">平均kcal・平均Pは「食事を記録した日」だけの平均です。記録漏れがあると実際より低く出ます。</p></div>`));
 
-  // 週次分析（専属トレーナー）
-  const ctx = await loadTrainerContext();
-  const holder = h('<div class="section-gap"></div>');
-  const show = (wk) => holder.replaceChildren(weeklyCard(ctx, wk, { onNav: show }));
-  show(weekStart(today()));
-  c.appendChild(holder);
-}
-
-function tabsEl(cur) {
-  const seg = h(`<div class="seg tabs">${[['week', '推移・週次分析'], ['cal', '記録カレンダー']].map(([id, l]) => `<button data-t="${id}" class="${id === cur ? 'active' : ''}">${l}</button>`).join('')}</div>`);
-  seg.querySelectorAll('button').forEach((b) => { b.onclick = () => { location.hash = b.dataset.t === 'cal' ? '#analysis?tab=cal' : '#analysis'; }; });
-  return seg;
 }

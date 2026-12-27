@@ -1,9 +1,9 @@
-// 専属トレーナー専用画面（下部ナビ「コーチ」）：今日の評価・筋トレ指導・週次分析・評価の履歴
+// 専属トレーナー専用画面（下部ナビ「コーチ」）：今日の評価・筋トレ指導・評価の履歴（週次分析は成長・進捗の画面）
 import * as db from '../db.js';
 import { BODY_PARTS, lastRecord, suggestNext, setRpe } from '../data.js';
-import { h, esc, today, addDays, jpDate, weekStart, daysBetween } from '../util.js';
+import { h, esc, today, addDays, jpDate, daysBetween } from '../util.js';
 import { evaluateDay, trainingOfDay, settingsFor, GRADE_LABEL } from '../trainer.js';
-import { loadTrainerContext, dailyCard, weeklyCard, defaultEvalDate } from '../trainerUI.js';
+import { loadTrainerContext, dailyCard } from '../trainerUI.js';
 import { answer, looksLikeQuestion, QUICK_GROUPS, GREETING, CHAT_KEY, CHAT_MAX, proactive } from '../coachChat.js';
 import { extractRecords, saveRecords } from '../chatRecords.js';
 
@@ -37,11 +37,8 @@ export async function renderCoach(c, params = {}) {
   // 2. 筋トレ指導
   c.appendChild(trainingCoach(ctx, t));
 
-  // 3. 週次分析
-  const wkHolder = h('<div class="section-gap"></div>');
-  const showWk = (wk) => wkHolder.replaceChildren(weeklyCard(ctx, wk, { onNav: showWk }));
-  showWk(weekStart(t));
-  c.appendChild(wkHolder);
+  // 3. 週次分析は「成長・進捗」の画面に一本化
+  c.appendChild(h('<a class="card section-gap link-card" href="#analysis"><b>週次分析・来週の目標</b><span class="hd-go">›</span></a>'));
 
   // 4. 評価の履歴
   c.appendChild(historyCard(ctx, t, async (d) => { await showDay(d); dayHolder.scrollIntoView({ behavior: 'smooth', block: 'start' }); }));

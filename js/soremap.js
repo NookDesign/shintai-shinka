@@ -3,7 +3,7 @@
 // 保存先：recovery（その日の1件）の soreMap {部位: 0〜3}。既存項目との互換のため soreness（1〜4）・soreParts（軽い以上）も更新。
 import * as db from './db.js';
 import { FRONT, BACK } from './views/figure.js';
-import { h, esc, today, toast } from './util.js';
+import { h, esc, today, toast, foldCard } from './util.js';
 
 export const LEVELS = ['なし', '軽い', '中', '強い']; // 0〜3
 // 図の部位 → 筋トレの部位（前面の腕＝二頭筋、背面の腕＝三頭筋）
@@ -44,6 +44,9 @@ export async function soreMapCard(date = today(), { onChange, compact = false } 
     });
     card.querySelector('.sm-list').innerHTML = MAP_PARTS.filter((p) => map[p] != null && map[p] >= 1).map((p) => `<span class="sm-tag sm-l${map[p]}">${p}：${LEVELS[map[p]]}</span>`).join('') || `<span class="small muted">${Object.keys(map).length ? '筋肉痛なし' : '部位をタップして記録'}</span>`;
     const fb = card.querySelector('[data-f]');
+    const sores = MAP_PARTS.filter((p) => map[p] >= 1);
+    card.dataset.state = !Object.keys(map).length && fatigue == null ? '未記録' : sores.length ? `${sores.slice(0, 2).join('・')}${sores.length > 2 ? `ほか${sores.length - 2}` : ''}` : '記録済み';
+    card.dispatchEvent(new Event('sm-state'));
     fb.textContent = fatigueLabel(fatigue); fb.className = `sm-btn ${fatigue == null ? 'sm-na' : 'sm-l' + Math.min(3, fatigue - 1)}`;
   };
   let timer = null;
@@ -71,4 +74,11 @@ export async function soreMapCard(date = today(), { onChange, compact = false } 
   if (!compact) card.querySelector('[data-a=clear]').onclick = () => { Object.keys(map).forEach((k) => delete map[k]); fatigue = null; paint(); save(); };
   paint();
   return card;
+}
+
+// 身体マップを折りたたみに入れる（閉じたままでも、見出しで今日の記録があるか分かる）
+export function soreFold(card, cls = '') {
+  const el = foldCard('筋肉痛・疲労', card.dataset.state, card, { cls: `sore-fold ${cls}` });
+  card.addEventListener('sm-state', () => { el.querySelector('.fold-note').textContent = card.dataset.state; });
+  return el;
 }
