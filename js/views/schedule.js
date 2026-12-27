@@ -183,7 +183,7 @@ export async function todayPlanCard(onChange, { menuEl = null, home = false } = 
   const dayFlow = [...flowPlans, ...flow].sort((a, b) => a.m - b.m || a.o - b.o);
   const heads = home ? [...plans.filter((p) => !p.done), ...plans.filter((p) => p.done)].map((p) => ({ el: planRow(p, onChange, { head: true }) })) : [];
   const rows = [...heads, ...(home ? [{ el: h('<div class="hs-day hs-flowhead"><span>1日の流れ</span><a class="small" href="#schedule?tab=habits">毎日の時間を変更 ›</a></div>') }] : []), ...dayFlow];
-  const card = h(`<div class="card full home-sched"><h2><span>今日の予定｜${home ? DOW_JP[s.dow] : jpDate(t)}</span>${plans.length ? `<span class="hs-count">${plans.length}件</span>` : ''}${home ? `<a href="#schedule?tab=plan&w=${t}" class="small">週間 ›</a>` : ''}</h2>
+  const card = h(`<div class="card full home-sched"><h2><span class="hs-title">${home ? `予定　${esc(jpDate(t))}` : `今日の予定｜${jpDate(t)}`}</span>${plans.length ? `<span class="hs-count">${plans.length}件</span>` : ''}${home ? `<a href="#schedule?tab=plan&w=${t}" class="small">週間 ›</a>` : ''}</h2>
     ${plans.length ? '' : '<p class="small muted" style="margin:0 0 4px">面談・カレンダーの予定は入っていません。</p>'}
     <div class="hs-list"></div>
     <div class="hs-todo-slot"></div>
@@ -202,6 +202,9 @@ export async function todayPlanCard(onChange, { menuEl = null, home = false } = 
     card.insertBefore(seg, list);
     const show = (r) => {
       seg.querySelectorAll('button').forEach((b) => b.classList.toggle('active', b.dataset.r === r));
+      const md = (d) => `${+d.slice(5, 7)}/${+d.slice(8, 10)}`;
+      card.querySelector('.hs-title').textContent = r === 'day' ? `予定　${jpDate(t)}` : r === 'week' ? `予定　${md(t)}〜${md(addDays(t, 6))}` : '予定　これから60日';
+      const cnt = card.querySelector('.hs-count'); if (cnt) cnt.style.display = r === 'day' ? '' : 'none';
       card.querySelector('.hs-todo-slot').style.display = r === 'day' ? '' : 'none';
       list.innerHTML = '';
       if (r === 'day') { dayNodes.forEach((n) => list.appendChild(n)); return; }
