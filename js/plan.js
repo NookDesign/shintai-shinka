@@ -165,7 +165,7 @@ export async function getPlan() {
   // 2026-12-21 本人指示（自己投資：表示は日本語に統一）：英語の見出しだけを1度だけ日本語に置き換える。
   // 種目・セット数・曜日・本人が編集した見出しは変更しない（下の決まった英語表記と完全に一致するものだけ）。
   if (!plan.jaLabels) {
-    const TITLE = { 'LOWER（脚・体幹）': '下半身の日（脚・体幹）', 'UPPER（胸・背中）': '上半身の日（胸・背中）', 'PUSH（胸・肩・三頭筋）': '押す日（胸・肩・三頭筋）', 'PULL（背中・肩・二頭筋）': '引く日（背中・肩・二頭筋）' };
+    const TITLE = TITLE_JA;
     const SHORT = { LOWER: '下半身', UPPER: '上半身', PUSH: '押す日', PULL: '引く日' };
     const NAME = { 'BULK UP 70 v2（Lower / Upper / Push / Pull・週4回）': DEFAULT_PLAN.name };
     if (NAME[plan.name]) plan.name = NAME[plan.name];
@@ -201,8 +201,22 @@ export const planDay = (plan, date) => plan?.days?.[dowOf(date)] || { rest: true
 export const isTrainingDay = (d) => !d.rest && (d.items || []).length > 0;
 // 選べるメニュー（休息日以外。月→日の順）
 export const menuChoices = (plan) => WEEK_ORDER.filter((d) => isTrainingDay(plan.days[d] || {})).map((d) => ({ dow: d, ...plan.days[d] }));
-// その週のうちに、そのメニュー（曜日）が別の日に実施済みか
-export const menuDoneInWeek = (sessions, date, dow) => { const ws = weekStart(date), we = addDays(ws, 6); return sessions.some((s) => s.planDow === dow && s.date >= ws && s.date <= we && (s.entries || []).length); };
+// 旧・英語のメニュー名 → 日本語（保存済みの記録は変えず、表示だけ置き換える時にも使う）
+const TITLE_JA = { 'LOWER（脚・体幹）': '下半身の日（脚・体幹）', 'UPPER（胸・背中）': '上半身の日（胸・背中）', 'PUSH（胸・肩・三頭筋）': '押す日（胸・肩・三頭筋）', 'PULL（背中・肩・二頭筋）': '引く日（背中・肩・二頭筋）' };
+// その週のうちに、そのメニュー（曜日）を実施した日（なければ null）
+export const menuDoneDate = (sessions, date, dow) => { const ws = weekStart(date), we = addDays(ws, 6); return sessions.filter((s) => s.planDow === dow && s.date >= ws && s.date <= we && (s.entries || []).length).map((s) => s.date).sort().pop() || null; };
+export const menuDoneInWeek = (sessions, date, dow) => !!menuDoneDate(sessions, date, dow);
+// その日に実際にやったトレーニングの名前。メニューを選ばず記録した日は、記録した種目の部位で示す（予定の名前で埋めない）
+export function trainedTitle(sessions, date, exMap = {}) {
+  const ss = sessions.filter((s) => s.date === date && (s.entries || []).length);
+  if (!ss.length) return null;
+  const names = ss.map((s) => {
+    if (s.planTitle) return TITLE_JA[s.planTitle] || s.planTitle;
+    const parts = [...new Set(s.entries.map((e) => exMap[e.exerciseId]?.part).filter(Boolean))];
+    return parts.length ? `自由メニュー（${parts.join('・')}）` : '自由メニュー';
+  });
+  return [...new Set(names)].join('＋');
+}
 export const itemName = (item, exMap) => item.name || exMap?.[item.exerciseId]?.name || '種目';
 
 // ---- 部位別セット数（直接＝1、複合種目による間接刺激＝0.5で換算） ----
@@ -247,10 +261,11 @@ export function weekReport(plan, sessions, exMap, wkStart, t = today()) {
     const p = planDay(plan, date);
     const ss = inWeek.filter((s) => s.date === date);
     const trained = ss.length > 0;
-    const menu = ss.find((s) => s.planTitle)?.planTitle || null;
-    const moved = !trained && isTrainingDay(p) && menuDoneInWeek(sessions, date, dowOf(date));
+    const menu = trainedTitle(ss, date, exMap);
+    const movedTo = !trained && isTrainingDay(p) ? menuDoneDate(sessions, date, dowOf(date)) : null;
+    const moved = !!movedTo;
     const status = trained ? 'done' : date < (plan.adoptedAt || date) ? 'pre' : moved ? 'moved' : date > t ? 'future' : date === t ? (isTrainingDay(p) ? 'today' : 'rest') : !isTrainingDay(p) ? 'rest' : p.optional ? 'skipOpt' : 'missed';
-    return { date, plan: p, trained, status, menu };
+    return { date, plan: p, trained, status, menu, movedTo };
   });
   const count = days.filter((d) => d.trained).length;
   const vol = inWeek.reduce((a, s) => a + (s.entries || []).reduce((b, e) => b + (e.sets || []).reduce((c2, x) => c2 + (Number(x.weight) || 0) * (Number(x.reps) || 0), 0), 0), 0);
