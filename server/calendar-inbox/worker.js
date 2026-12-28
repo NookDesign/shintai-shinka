@@ -28,6 +28,55 @@ const PAGE_BYTES = 1_000_000;           // 1回の受け取りの目安
 const hex = async (s) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', enc.encode(s)))].map((b) => b.toString(16).padStart(2, '0')).join('');
 const bearer = (req) => (req.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '');
 
+// ---------- ニュース（GET /news）：配信元のRSSから見出しとリンクだけを集めて、本人のアプリにだけ返す ----------
+// ・本文や画像は取らない。合言葉が一致した時だけ返す（公開の再配信はしない）。30分は保管した分を返し、配信元への負担を減らす。
+const gn = (q) => `https://news.google.com/rss/search?q=${encodeURIComponent(q)}&hl=ja&gl=JP&ceid=JP:ja`;
+const FEEDS = [
+  ['biz', 'ITmedia ビジネスオンライン', 'https://rss.itmedia.co.jp/rss/2.0/business.xml'],
+  ['biz', '東洋経済オンライン', 'https://toyokeizai.net/list/feed/rss'],
+  ['money', 'Google ニュース', 'https://news.google.com/rss/headlines/section/topic/BUSINESS?hl=ja&gl=JP&ceid=JP:ja'],
+  ['money', 'Google ニュース', gn('(intitle:税金 OR intitle:年金 OR intitle:家計 OR intitle:確定申告 OR intitle:個人事業主) when:4d')],
+  ['ai', 'ITmedia AI＋', 'https://rss.itmedia.co.jp/rss/2.0/aiplus.xml'],
+  ['ai', 'ITmedia NEWS', 'https://rss.itmedia.co.jp/rss/2.0/news_bursts.xml'],
+  ['used', 'Google ニュース', gn('(intitle:古着 OR intitle:リユース OR intitle:メルカリ) -逮捕 -容疑 when:7d')],
+  ['used', 'Google ニュース', gn('intitle:ロレックス -逮捕 -容疑 -詐取 -求刑 -起訴 when:10d')],
+];
+const unent = (s) => s.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1').replace(/&#(x?)([0-9a-f]+);/gi, (_, x, n) => { const c = parseInt(n, x ? 16 : 10); return c > 0 && c < 0x110000 ? String.fromCodePoint(c) : ''; })
+  .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&').replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim();
+function parseFeed(xml, cat, label) {
+  const out = []; let at = 0;
+  while (out.length < 25) { // 正規表現を全体にかけず、記事を1件ずつ切り出す（無料枠の計算時間に収める）
+    const s = xml.indexOf('<item', at); if (s < 0) break;
+    const e = xml.indexOf('</item>', s); if (e < 0) break;
+    const x = xml.slice(s, e); at = e + 7;
+    const tag = (t) => { const a = x.indexOf(`<${t}`); if (a < 0) return ''; const b = x.indexOf('>', a) + 1, c = x.indexOf(`</${t}>`, b); return c < 0 ? '' : unent(x.slice(b, c)); };
+    let title = tag('title'); const link = tag('link'), src = tag('source') || label, t = Date.parse(tag('pubDate') || tag('dc:date'));
+    if (src !== label && title.endsWith(` - ${src}`)) title = title.slice(0, -src.length - 3);
+    let c = cat;
+    const tk = title.match(/^(.*?) \| ([^|]+) \| 東洋経済オンライン$/); // 題名の後ろに分野が付いている。ビジネスと経済だけ使う
+    if (tk) { title = tk[1]; c = tk[2] === 'ビジネス' ? 'biz' : /経済/.test(tk[2]) ? 'money' : ''; }
+    if (c && title && /^https?:\/\//.test(link)) out.push({ cat: c, title: title.slice(0, 140), link: link.replace(/^http:/, 'https:'), src: src.split(' | ')[0].slice(0, 40), at: t ? new Date(t).toISOString() : '' });
+  }
+  return out;
+}
+async function news(env, origin) {
+  const old = await env.INBOX.get('news:v1', 'json');
+  if (old && Date.now() - Date.parse(old.at) < 30 * 60000) return json({ ok: true, ...old }, 200, origin);
+  const got = await Promise.all(FEEDS.map(async ([cat, label, u]) => {
+    try { const r = await fetch(u, { signal: AbortSignal.timeout(8000), headers: { 'User-Agent': 'personal-news-reader/1.0' } }); return r.ok ? parseFeed(await r.text(), cat, label) : []; } catch (_) { return []; }
+  }));
+  const seen = new Set(), n = {}, items = [];
+  for (const x of got.flat().sort((a, b) => b.at.localeCompare(a.at))) {
+    const k = x.title.replace(/[\s　「」【】]/g, '').slice(0, 30);
+    if (seen.has(k) || (n[x.cat] = (n[x.cat] || 0) + 1) > 15) continue;
+    seen.add(k); items.push(x);
+  }
+  if (!items.length) return old ? json({ ok: true, ...old }, 200, origin) : json({ ok: false, error: 'no_news' }, 502, origin);
+  const v = { at: new Date().toISOString(), items };
+  await env.INBOX.put('news:v1', JSON.stringify(v), { expirationTtl: 3 * 24 * 3600 });
+  return json({ ok: true, ...v }, 200, origin);
+}
+
 async function sync(req, env, url, origin) {
   const db = env.SYNC_DB;
   // 同期の開始・状態の確認だけは合言葉 TOKEN で行う。記録の読み書きは同期コードから作った別の鍵で行う
@@ -127,6 +176,7 @@ export default {
       await Promise.all(ids.map((k) => env.INBOX.delete(k)));
       return json({ ok: true, deleted: ids.length }, 200, origin);
     }
+    if (req.method === 'GET' && url.pathname === '/news') return news(env, origin);
     if (req.method === 'GET' && url.pathname === '/ping') return json({ ok: true }, 200, origin);
     return json({ ok: false, error: 'not_found' }, 404, origin);
   },

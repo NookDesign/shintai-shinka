@@ -1,4 +1,4 @@
-// ホーム（v0.27.0 整理）：上から「プロテイン・マルト」→「今日の達成状況（タップで入力）」→「予定」→「今日の記録」→「トレーナー」→「現在地」。
+// ホーム（v0.27.0 整理）：上から「プロテイン・マルト」→「今日の達成状況（タップで入力）」→「今日の学び」→「予定」→「今日の記録」→「トレーナー」→「現在地」。
 // 同じ数字は1か所だけに出す（体重＝現在地の「身体」、食事・睡眠＝今日の記録）。出す項目は js/homeLayout.js で本人が選べる。
 // ホームで直接保存するのは「プロテイン・マルトデキストリン」のワンタップ記録（js/quickSupp.js）だけ。ほかは各画面の正本を読んで要点だけ表示し、詳細は各画面へ移動する。
 import * as db from '../db.js';
@@ -12,6 +12,7 @@ import { todayPlanCard } from './schedule.js';
 import { domainSummary } from './homeOverview.js';
 import { hm } from '../life.js';
 import { soreFold } from '../soremap.js';
+import { homeLearnCard } from './learn.js';
 import { getHomeLayout, homeLayoutForm } from '../homeLayout.js';
 import { KINDS, STEP, isQuick, quickTotals, tapQuick, targetText, targetState, getTargets } from '../quickSupp.js';
 
@@ -95,6 +96,9 @@ export async function renderHome(c) {
     <p class="small muted" style="margin:8px 0 0">身体測定は2週間に1回が目安。</p></div>`);
   top.querySelectorAll('[data-a]').forEach((b) => { b.onclick = () => act[b.dataset.a](); });
   c.appendChild(top);
+
+  // 今日の学び（1日1つ。図・イラスト付き。本人指定で、ホームでそのまま学べるようにする）
+  if (show.learn) c.appendChild(await homeLearnCard());
 
   // ② 今日の予定（時間順。筋トレメニューは予定の中に簡潔に）
   const tc = await todayCards({ compact: true, summary: true, embed: true });
