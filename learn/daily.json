@@ -1,1 +1,73 @@
-[]
+[
+ {
+  "id": "daily-20261229",
+  "day": "2026-12-29",
+  "cat": "会計・資金繰り",
+  "title": "年末に買った道具、今年の経費？",
+  "lead": "経費になるのは「買った年」ではなく「仕事で使い始めた年」。",
+  "art": "<rect x=\"18\" y=\"26\" width=\"78\" height=\"90\" rx=\"9\" fill=\"#F1F5F9\"/><path d=\"M18 50V35q0-9 9-9h60q9 0 9 9v15z\" fill=\"#4B8FC4\"/><path d=\"M38 18v16M76 18v16\" stroke=\"#A6B3C5\" stroke-width=\"6\" stroke-linecap=\"round\"/><text x=\"57\" y=\"98\" font-size=\"40\" font-weight=\"700\" text-anchor=\"middle\" fill=\"#243247\">31</text><path d=\"M103 88h18m-8-9l9 9-9 9\" fill=\"none\" stroke=\"#A6B3C5\" stroke-width=\"5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M146 78h62v42h-62z\" fill=\"#F3B95F\"/><path d=\"M146 78l-12-15h30l12 15zM208 78l12-15h-30l-12 15z\" fill=\"#F1F5F9\"/><path d=\"M171 78h12v16h-12z\" fill=\"#F1F5F9\"/><path d=\"M177 56V24m-11 11l11-11 11 11\" fill=\"none\" stroke=\"#48C99A\" stroke-width=\"6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><rect x=\"238\" y=\"46\" width=\"66\" height=\"48\" rx=\"6\" fill=\"#A6B3C5\"/><rect x=\"244\" y=\"52\" width=\"54\" height=\"36\" rx=\"3\" fill=\"#78BDE8\"/><path d=\"M230 98h82l-7 11h-68z\" fill=\"#F1F5F9\"/><path d=\"M258 70l9 9 17-18\" fill=\"none\" stroke=\"#243247\" stroke-width=\"6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>",
+  "visual": {
+   "type": "compare",
+   "title": "8万円のパソコンが12月30日に届いた",
+   "left": {
+    "ic": "💻",
+    "t": "31日に使い始め",
+    "items": [
+     "使い始めは今年",
+     "今年の経費になる"
+    ]
+   },
+   "right": {
+    "ic": "📦",
+    "t": "箱のまま年越し",
+    "items": [
+     "使い始めは来年",
+     "来年の経費になる"
+    ]
+   },
+   "note": "計算例（仮の数字）。仕事だけに使う場合"
+  },
+  "points": [
+   "10万円未満の道具は、仕事で使い始めた年に全額が経費になる。",
+   "10万円以上の道具は原則、何年かに分けて経費にする（減価償却）。",
+   "青色申告なら、条件を満たすと40万円未満まで使った年の経費にできる。"
+  ],
+  "why": "経費が増えても、減る税金は払った額の一部だけ。使う予定のない駆け込み買いは、手元のお金を減らしてしまう。",
+  "you": "撮影用の照明やプリンターは「使い始めた日」もメモ。10万円の線は13万円に上げる政府案が出たが、12月時点ではまだ案。",
+  "quiz": {
+   "q": "8万円のカメラを12月に購入。仕事で使うのは1月から。経費は？",
+   "choices": [
+    "買った年の経費",
+    "使い始めた年の経費",
+    "2年で半分ずつ"
+   ],
+   "a": 1,
+   "why": "10万円未満は、仕事で使い始めた年に全額が経費になる。"
+  },
+  "src": [
+   {
+    "label": "国税庁 No.2100 減価償却のあらまし",
+    "url": "https://www.nta.go.jp/taxes/shiraberu/taxanswer/shotoku/2100.htm"
+   },
+   {
+    "label": "国税庁 令和8年分 青色申告の決算の手引き（PDF）",
+    "url": "https://www.nta.go.jp/taxes/shiraberu/shinkoku/tebiki/2026/pdf/025.pdf"
+   },
+   {
+    "label": "財務省 令和9年度税制改正の大綱（PDF）",
+    "url": "https://www.mof.go.jp/tax_policy/tax_reform/outline/fy2027/20261225taikou.pdf"
+   }
+  ],
+  "kw": [
+   "減価償却",
+   "必要経費",
+   "青色申告",
+   "税制改正",
+   "確定申告"
+  ],
+  "action": "仕事の道具を1つ選び、買った日・使い始めた日・値段を書く。",
+  "ask": "「経費になるから買う」と「必要だから買う」。どう見分ける？",
+  "checked": "2026-12-29",
+  "asOf": "2026-12"
+ }
+]
