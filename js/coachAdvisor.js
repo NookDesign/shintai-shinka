@@ -186,7 +186,7 @@ export function ansPart(d, label, g) {
   return out;
 }
 
-// 目標（60kg・70kg）までの計画
+// 目標（月ごとの体重目標）までの計画
 export function ansGoal(d, g) {
   const L = g.wt.latest;
   if (!L) return [B('【結論】体重の記録がないので計画を出せない。まず今の体重を測って記録しろ。', { href: '#body', label: '体重を記録' })];
@@ -204,12 +204,18 @@ export function ansGoal(d, g) {
     out.push(B(`【今のペース】週${sgn(wk, 2)}kg（直近7日平均と前の7日平均の差）。${eta60 != null && 60 > base ? `このままなら60kgまで約${eta60}週（予測）。` : wk <= 0.05 ? '今のままでは目標日に届かない。食べる量を増やす必要がある。' : ''}`));
   } else out.push(B('【今のペース】まだ判定できない（直近7日とその前の7日にそれぞれ3回以上の体重記録が必要）。'));
   const months = [];
-  const g60 = goals.find((x) => x.weight === 60), g70 = goals.find((x) => x.weight === 70);
-  if (g60 && g70) {
-    // 計画値：今の7日平均→60kg（目標日）→70kg（目標日）を直線で結んだ月末の値
-    const plan = (date) => { const t0 = new Date(d.t), d1 = new Date(g60.date), d2 = new Date(g70.date), x = new Date(date); if (x <= d1) return base + (60 - base) * ((x - t0) / (d1 - t0)); return 60 + 10 * ((x - d1) / (d2 - d1)); };
-    for (const m of ['2026-12-31', '2027-01-31', '2027-02-28', '2027-03-31']) if (m >= d.t) months.push(`・${Number(m.slice(5, 7))}月末 ${plan(m).toFixed(1)}kg`);
-    out.push(B(`【月ごとの目標】（計画値。予測ではない）\n${months.join('\n')}`));
+  const ahead = goals.filter((x) => x.date > d.t && x.weight > base).sort((a, b) => a.date.localeCompare(b.date));
+  if (ahead.length) {
+    // 計画値：今の7日平均→これからの各目標（目標日）を直線で結んだ月末の値
+    const pts = [{ date: d.t, weight: base }, ...ahead];
+    const plan = (date) => { const k = pts.findIndex((p) => p.date >= date), b = pts[k], a = pts[k - 1]; return a ? a.weight + (b.weight - a.weight) * ((new Date(date) - new Date(a.date)) / (new Date(b.date) - new Date(a.date))) : b.weight; };
+    const last = pts[pts.length - 1].date;
+    for (let [y, m] = d.t.split('-').map(Number); ; m === 12 ? (y++, m = 1) : m++) {
+      const end = `${y}-${String(m).padStart(2, '0')}-${new Date(y, m, 0).getDate()}`;
+      if (end > last) break;
+      months.push(`・${m}月末 ${plan(end).toFixed(1)}kg`);
+    }
+    if (months.length) out.push(B(`【月ごとの目標】（計画値。予測ではない）\n${months.join('\n')}`));
   }
   out.push(B('【次の行動】毎朝体重を測る・米とプロテインの回数を守る・週単位で判定する。1日の増減では判断しない。急に増やしすぎ（週1.2kg超）ならウエストを確認する。'));
   return out;
