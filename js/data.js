@@ -1,11 +1,12 @@
 // ドメインロジック（目標・体重統計・筋トレ集計）
 import * as db from './db.js';
-import { today, addDays, monthKey, avg, parseDate, weekStart } from './util.js';
+import { today, addDays, daysBetween, monthKey, avg, parseDate, weekStart } from './util.js';
 
 // ---- 初期設定値（ユーザー提供。実測記録ではない） ----
 export const DEFAULT_PROFILE = { heightCm: 177, startWeight: 52.1, startDate: '2026-12-06' };
 export const DEFAULT_GOALS = [
   { id: 'goal-60', weight: 60, date: '2027-01-31', label: '中間目標' },
+  { id: 'goal-65', weight: 65, date: '2027-02-28', label: '中間目標' },
   { id: 'goal-70', weight: 70, date: '2027-03-31', label: '第1目標' },
 ];
 export const BODY_PARTS = ['胸', '背中', '肩', '二頭筋', '三頭筋', '前腕', '脚', 'ふくらはぎ', '腹', '全身'];
@@ -66,6 +67,19 @@ export async function seedReportedSizes() {
   await db.setSetting('seededReportedSizes', true);
 }
 
+// 本人指定の月ごとの体重目標（2026-12-28：1月末60kg・2月末65kg・3月末70kg）を1度だけ反映。
+// 同じ体重の目標は日付だけ合わせ、無ければ追加する。ほかの目標・名前は変えない。反映後に本人が編集・削除しても戻さない。
+export async function applyMonthlyGoals() {
+  if ((await db.get('settings', 'monthlyGoals20261228')) != null) return;
+  const goals = (await db.getSetting('goals', [])).map((g) => ({ ...g }));
+  for (const d of DEFAULT_GOALS) {
+    const cur = goals.find((g) => g.weight === d.weight);
+    if (cur) cur.date = d.date; else goals.push({ ...d });
+  }
+  await db.setSetting('goals', goals);
+  await db.setSetting('monthlyGoals20261228', true);
+}
+
 // 本人提供の身体写真（公開を本人が承認、2026-12-12）。1度だけ端末内の写真に登録。同じ日付・向きが既にあれば追加しない。
 const SEED_PHOTOS = [['2026-12-06', 'front', 'images/body/2026-12-06-front.jpg'], ['2026-12-10', 'front', 'images/body/2026-12-10-front.jpg']];
 export async function seedPhotos() {
@@ -121,6 +135,31 @@ export function requiredPace(current, goal, fromDate = today()) {
   const days = (parseDate(goal.date) - parseDate(fromDate)) / 86400000;
   if (days <= 0) return null;
   return ((goal.weight - current) / days) * 7;
+}
+
+// 目標日の短い呼び方：月の最終日は「1月末」、それ以外は「1/24」
+export const goalWhen = (date) => {
+  if (!date) return '期限なし';
+  const [, m, d] = date.split('-').map(Number);
+  return addDays(date, 1).endsWith('-01') ? `${m}月末` : `${m}/${d}`;
+};
+
+// 目標を期限順に並べ、状態と必要ペース（計算値、kg/週）を付ける。
+// 次の目標は今の体重（直近7日平均、3件未満なら最新の実測）から、その先は1つ前の目標を達成した前提で計算する
+export function goalSteps(ws, t = today()) {
+  const base = ws.weekCount >= 3 ? ws.weekAvg : ws.latest?.weight ?? null;
+  let from = base == null ? null : { weight: base, date: t };
+  return ws.goals.map((g) => {
+    const reached = ws.list.some((w) => w.weight >= g.weight);
+    const state = reached ? 'done' : g.date && g.date < t ? 'over' : 'todo';
+    let pace = null;
+    if (state === 'todo' && g.date && from) {
+      const days = daysBetween(from.date, g.date);
+      if (days > 0 && g.weight > from.weight) pace = ((g.weight - from.weight) / days) * 7;
+      from = { weight: g.weight, date: g.date };
+    }
+    return { ...g, state, pace, left: ws.latest ? Math.max(0, g.weight - ws.latest.weight) : null };
+  });
 }
 
 // ---- 筋トレ ----

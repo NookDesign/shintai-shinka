@@ -1,5 +1,5 @@
 import * as db from '../db.js';
-import { weightStats } from '../data.js';
+import { weightStats, goalSteps, goalWhen } from '../data.js';
 import { h, esc, fmt, signed, jpDate, confirmDialog, toast } from '../util.js';
 import { weightForm, sizeForm, visibleSizeFields } from '../forms.js';
 import { periodChart } from '../charts.js';
@@ -39,12 +39,24 @@ async function weightTab(c) {
   cards.forEach(([l, v, s]) => g.appendChild(h(`<div class="card stat"><div class="label">${l}</div><div class="value" style="font-size:26px">${v}</div><div class="sub">${s}</div></div>`)));
   c.appendChild(g);
 
+  if (ws.goals.length) {
+    const steps = goalSteps(ws);
+    const next = steps.find((s) => s.state === 'todo');
+    const gc = h('<div class="card section-gap"><h2><span>月ごとの目標</span><a class="small" href="#settings">変更 ›</a></h2><div class="list"></div><p class="small muted" style="margin-bottom:0">必要ペースは計算値。次の目標は直近7日の平均体重から、その先は1つ前の目標を達成した場合の値です。</p></div>');
+    steps.forEach((s) => {
+      const right = s.state === 'done' ? '<span class="green">達成</span>' : s.left != null ? `あと${s.left.toFixed(1)}kg` : '—';
+      const sub = s.state === 'done' ? '' : s.state === 'over' ? '期限を過ぎています' : s.pace != null ? `必要ペース 週${s.pace.toFixed(2)}kg` : '';
+      gc.querySelector('.list').appendChild(h(`<div class="li"><div class="grow"><div class="t">${goalWhen(s.date)} ${s.weight}kg${s === next ? ' <span class="badge badge-init">次の目標</span>' : ''}</div><div class="s">${sub}</div></div><div class="v">${right}</div></div>`));
+    });
+    c.appendChild(gc);
+  }
+
   const chartCard = h('<div class="card section-gap"><h2><span>体重の推移</span><span class="badge badge-real">実測</span></h2><div class="pc"></div></div>');
   c.appendChild(chartCard);
   const nextG = ws.nextGoal || ws.finalGoal;
   periodChart(chartCard.querySelector('.pc'), () => ({
     points: ws.list.map((w) => ({ date: w.date, value: w.weight, note: w.note })), unit: 'kg',
-    goal: nextG ? { value: nextG.weight, label: '目標' } : null,
+    goal: nextG ? { value: nextG.weight, label: nextG.date ? `${goalWhen(nextG.date)}の目標` : '目標' } : null,
     emptyText: '体重を記録するとグラフが表示されます',
   }), 'all');
 

@@ -3,7 +3,7 @@
 // 記録が無い分野は「未記録」「データなし」と出し、数値を作らない。カード全体をタップすると各画面へ移動する。
 import * as db from '../db.js';
 import { h, esc, today, jpDate, jpDateFull, addDays, weekStart, signed, daysBetween, dayStamp } from '../util.js';
-import { weightStats, monthlyStats } from '../data.js';
+import { weightStats, monthlyStats, goalWhen } from '../data.js';
 import { moneyHomeData } from './money.js';
 import { yen } from '../money.js';
 import { getCashflowPlan, planLeft } from '../cashflowPlan.js';
@@ -64,7 +64,7 @@ export async function domainSummary(show) {
       const lastMeas = (meas || []).map((m) => m.date).sort().pop();
       body = `${L ? `<div class="hd-big">${L.weight.toFixed(1)}<small>kg</small> <span class="badge badge-real">実測</span></div><div class="hd-sub">${old}${ws.diffPrev != null ? `・前回比 <span class="${ws.diffPrev > 0 ? 'green' : ws.diffPrev < 0 ? 'red' : ''}">${signed(ws.diffPrev, 'kg')}</span>` : ''}</div>`
         : `<div class="hd-big muted">—</div><div class="hd-sub">体重は未記録</div>`}
-        ${ng && L ? line(`${ng.weight}kgまで`, `あと${Math.max(0, ng.weight - L.weight).toFixed(1)}kg`) : line('目標', ng ? `${ng.weight}kg` : muted('未設定'))}
+        ${ng && L ? line(`${ng.date ? `${goalWhen(ng.date)} ` : ''}${ng.weight}kgまで`, `あと${Math.max(0, ng.weight - L.weight).toFixed(1)}kg`) : line('目標', ng ? `${ng.weight}kg` : muted('未設定'))}
         ${fg ? `${line(`${fg.weight}kg達成率`, ws.progress != null ? `${ws.progress.toFixed(0)}%` : muted('未記録'))}${bar(ws.progress)}` : ''}
         ${line('今月の筋トレ', month ? `${month.count}回` : '—')}
         ${more(line('4週の変化', base ? `<span class="${L.weight - base.weight > 0 ? 'green' : L.weight - base.weight < 0 ? 'red' : ''}">${signed(L.weight - base.weight, 'kg')}</span>` : muted('データ不足')))}

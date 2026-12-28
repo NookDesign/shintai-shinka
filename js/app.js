@@ -1,11 +1,11 @@
 // 自己投資（旧 人生再構築・身体進化）— アプリ本体（ルーター・シェル）
 import { openDB, requestPersist } from './db.js';
-import { initDefaults, seedPhotos, migrateShoulderWidth, seedReportedSizes } from './data.js';
+import { initDefaults, seedPhotos, migrateShoulderWidth, seedReportedSizes, applyMonthlyGoals } from './data.js';
 import { getPlan } from './plan.js';
 import { h, esc, today } from './util.js';
 import { initAutoUpdate } from './autoUpdate.js';
 
-export const APP_VERSION = '0.28.0';
+export const APP_VERSION = '0.29.0';
 
 // 左メニュー。cat は見出し（分類）。分類の見出しの下に、いつも全部の画面を出す（v0.27.0）。
 // 画面のID（#training など）は既存のまま（ブックマーク・下部ナビ・画面内のリンクを壊さない）。
@@ -141,6 +141,7 @@ window.addEventListener('hashchange', render);
     await initDefaults();
     await migrateShoulderWidth();
     await seedReportedSizes();
+    await applyMonthlyGoals();
     await getPlan(); // 筋肥大トレーニング計画（初回のみ作成・既存データは変更しない）
     requestPersist();
   } catch (e) {
