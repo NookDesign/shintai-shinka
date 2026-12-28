@@ -5,7 +5,7 @@ import { getPlan } from './plan.js';
 import { h, esc, today } from './util.js';
 import { initAutoUpdate } from './autoUpdate.js';
 
-export const APP_VERSION = '0.29.0';
+export const APP_VERSION = '0.30.0';
 
 // 左メニュー。cat は見出し（分類）。分類の見出しの下に、いつも全部の画面を出す（v0.27.0）。
 // 画面のID（#training など）は既存のまま（ブックマーク・下部ナビ・画面内のリンクを壊さない）。
@@ -25,6 +25,7 @@ const ROUTES = [
   { id: 'money', cat: '仕事・お金', label: 'お金・資産管理', ic: '¥', mod: './views/money.js', fn: 'renderMoney' },
   { id: 'life', cat: '人生・成長', label: '人生設計', ic: '🧭', mod: './views/lifeDesign.js', fn: 'renderLifeDesign' },
   { id: 'mind', cat: '人生・成長', label: '思考・自己成長', ic: '💡', mod: './views/mind.js', fn: 'renderMind' },
+  { id: 'learn', cat: '人生・成長', label: '今日の学び', ic: '📖', mod: './views/learn.js', fn: 'renderLearn' },
   { id: 'settings', cat: '設定', label: 'マイページ', ic: '⚙', mod: './views/settings.js', fn: 'renderSettings' },
   { id: 'calendar', label: 'カレンダー連携', mod: './views/calSync.js', fn: 'renderCalendar', parent: 'settings' }, // マイページから開く（メニューには出さない）
   { id: 'sync', label: '端末の同期', mod: './views/sync.js', fn: 'renderSync', parent: 'settings' },
@@ -116,7 +117,7 @@ export const refresh = () => render();
 // 他の端末の記録が届いた時：操作中・入力中の画面は勝手に描き直さず、ボタンで知らせる
 let lastTouch = 0;
 ['pointerdown', 'keydown'].forEach((ev) => document.addEventListener(ev, () => { lastTouch = Date.now(); }, { passive: true }));
-const isBusy = () => !!(document.querySelector('.modal-wrap') || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '') || Date.now() - lastTouch < 4000 || ['training', 'meals', 'coach', 'mind', 'sync'].includes(parseHash().id));
+const isBusy = () => !!(document.querySelector('.modal-wrap') || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '') || Date.now() - lastTouch < 4000 || ['training', 'meals', 'coach', 'mind', 'sync', 'learn'].includes(parseHash().id));
 function remoteChanged() {
   const busy = isBusy();
   document.querySelector('.remote-bar')?.remove();

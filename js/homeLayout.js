@@ -5,6 +5,7 @@ import { h, modal, toast } from './util.js';
 
 export const HOME_ITEMS = [
   ['今日', [
+    ['learn', '今日の学び（1日1つ）', true],
     ['flow', '1日の流れ（起床・本業・就寝など）', true],
     ['menu', '今日の筋トレメニュー', true],
     ['cond', '今日の記録（睡眠・食事・自己ベスト）', true],
