@@ -39,7 +39,7 @@ function ensureStyle() {
   .bk-chap { display: flex; gap: 8px; align-items: center; margin-bottom: 10px; }
   .bk-chap select { flex: 1; min-width: 0; height: 44px; }
   .bk-text { font-size: 17px; line-height: 1.95; color: var(--text); }
-  .bk-text p { margin: 0 0 .9em; padding: 2px 6px; border-radius: 8px; overflow-wrap: anywhere; scroll-margin: 120px; }
+  .bk-text p { margin: 0 0 .9em; padding: 2px 6px; border-radius: 8px; overflow-wrap: anywhere; scroll-margin: calc(66px + var(--top-gap) + var(--safe-t)) 0 120px; }
   .bk-text p.cur { background: rgba(120,189,232,.14); box-shadow: inset 3px 0 0 var(--accent); }
   .bk-text p.mark::before { content: '🔖'; font-size: 12px; margin-right: 4px; }
   .bk-bar { position: sticky; bottom: 12px; z-index: 20; margin-top: 14px; background: rgba(16,24,39,.96); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border: 1px solid var(--line); border-radius: 16px; padding: 8px; box-shadow: 0 8px 30px rgba(0,0,0,.4); }
