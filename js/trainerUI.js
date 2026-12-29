@@ -1,6 +1,6 @@
 // 専属トレーナー — データ読み込み・判定履歴の保存・表示部品
 import * as db from './db.js';
-import { buildContext, evaluateDay, evaluateWeek, GRADE_LABEL, STATUS_LABEL, evidenceDate } from './trainer.js';
+import { buildContext, evaluateDay, evaluateWeek, textWithout, GRADE_LABEL, STATUS_LABEL, evidenceDate } from './trainer.js';
 import { h, esc, today, addDays, jpDate, jpDateFull, weekStart, signed, toast, dayHour } from './util.js';
 
 export async function loadTrainerContext() {
@@ -34,13 +34,16 @@ const stCls = { ok: 'st-ok', min: 'st-min', short: 'st-short', none: 'st-none', 
 const hm = (m) => (m == null ? '—' : `${Math.floor(m / 60)}h${String(Math.round(m % 60)).padStart(2, '0')}m`);
 
 // compact: ホーム用の要点だけ（評価・安全・次にやること・一言）。4項目の数値と2〜5の詳しい内容はコーチ画面で見る
-export async function dailyCard(ctx, date, { compact = false } = {}) {
+export async function dailyCard(ctx, date, { compact = false, hide = {} } = {}) {
   const t = today();
   const isToday = date === t;
   const final = !isToday || ctx.complete[t] || dayHour() >= ctx.ts.evalHour;
   const r = evaluateDay(ctx, date, { final });
   await saveLog(ctx, r).catch(() => {});
   const it = r.items;
+  // 総合評価は食事・睡眠を含む4項目で決まるため、どちらかを出さない時は評価の文字も出さない
+  const part = hide.meal || hide.sleep;
+  const txt = part ? textWithout(r, hide) : { ...r.text, safety: r.safety };
   const cell = (label, s, val) => `<div class="tchip ${stCls[s.status] || ''}"><span>${label}</span><b>${val}</b><small>${s.note || STATUS_LABEL[s.status]}</small></div>`;
   const list = (arr, empty) => (arr.length ? `<ul>${arr.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : `<p class="muted small">${empty}</p>`);
   const card = h(`<div class="card trainer span2" id="trainer">
@@ -48,7 +51,7 @@ export async function dailyCard(ctx, date, { compact = false } = {}) {
       <div class="who">トレーナー ／ 毎日の評価</div>
       <div class="seg tday"><button data-d="${addDays(t, -1)}">昨日</button><button data-d="${t}">今日</button></div>
     </div>
-    <div class="tgrade"><span class="small muted">${jpDate(date)}の評価${r.final ? '' : '（途中経過）'}</span><b class="${gradeCls[r.grade]}">${GRADE_LABEL[r.grade]}</b></div>
+    ${part ? '' : `<div class="tgrade"><span class="small muted">${jpDate(date)}の評価${r.final ? '' : '（途中経過）'}</span><b class="${gradeCls[r.grade]}">${GRADE_LABEL[r.grade]}</b></div>`}
     ${compact ? '' : `<div class="tchips">
       ${cell('カロリー', it.kcal, it.kcal.value != null ? Math.round(it.kcal.value).toLocaleString() : '—')}
       ${cell('タンパク質', it.protein, it.protein.value != null ? Math.round(it.protein.value) + 'g' : '—')}
@@ -56,10 +59,10 @@ export async function dailyCard(ctx, date, { compact = false } = {}) {
       ${cell('体重記録', it.weight, it.weight.value != null ? it.weight.value.toFixed(1) : '—')}
     </div>`}
     ${it.sleep.napMin && !compact ? `<p class="small muted" style="margin:6px 0 0">仮眠 ${it.sleep.napMin}分・合計 ${hm(it.sleep.total)}（参考。判定は夜の睡眠）</p>` : ''}
-    ${r.safety.length ? `<div class="tsafety"><b>安全を優先</b>${r.safety.map((s) => `<p>${esc(s.text)}</p>`).join('')}</div>` : ''}
-    ${compact ? `<p class="small muted" style="margin:2px 0 0">${gradeNote(r)}</p>` : `<div class="tblock"><h4>1. 今日の評価</h4><p><b class="${gradeCls[r.grade]}">${GRADE_LABEL[r.grade]}</b>　${gradeNote(r)}</p></div>`}
-    ${compact ? `${r.text.actions.length ? `<div class="tblock"><h4>次にやること</h4>${list(r.text.actions.slice(0, 2), '')}</div>` : ''}
-    <div class="tblock"><h4>トレーナーからの一言</h4><p class="tone">${esc(r.text.one)}</p></div>` : `
+    ${txt.safety.length ? `<div class="tsafety"><b>安全を優先</b>${txt.safety.map((s) => `<p>${esc(s.text)}</p>`).join('')}</div>` : ''}
+    ${compact ? part ? (txt.good.length ? `<div class="tblock"><h4>良かった点</h4>${list(txt.good.slice(0, 2), '')}</div>` : '') : `<p class="small muted" style="margin:2px 0 0">${gradeNote(r)}</p>` : `<div class="tblock"><h4>1. 今日の評価</h4><p><b class="${gradeCls[r.grade]}">${GRADE_LABEL[r.grade]}</b>　${gradeNote(r)}</p></div>`}
+    ${compact ? `${txt.actions.length ? `<div class="tblock"><h4>次にやること</h4>${list(txt.actions.slice(0, 2), '')}</div>` : ''}
+    <div class="tblock"><h4>トレーナーからの一言</h4><p class="tone">${esc(txt.one)}</p></div>` : `
     <div class="tblock"><h4>2. 良かった点</h4>${list(r.text.good, '該当なし')}</div>
     <div class="tblock"><h4>3. 不足している点</h4>${list(r.text.short, 'なし')}</div>
     <div class="tblock"><h4>4. 改善すべき行動</h4>${list(r.text.actions, r.grade === 'excellent' ? 'なし。今日の水準を維持する。' : '特になし')}</div>
@@ -67,7 +70,7 @@ export async function dailyCard(ctx, date, { compact = false } = {}) {
     <div class="tblock"><h4>6. トレーナーからの一言</h4><p class="tone">${esc(r.text.one)}</p></div>`}
     <p class="small muted" style="margin:8px 0 0;${compact ? 'display:none' : ''}">${isToday && !r.final ? `今日の分は${ctx.ts.evalHour}時以降、または食事の「記録完了」で確定します（${ctx.ts.evalHour}時は仕事終わりを想定した仮の時刻。設定で変更可）。` : ''}${!ctx.targets ? '栄養目標が未設定のため、カロリーは判定していません（タンパク質は体重×設定g/kgで判定）。' : `カロリー・タンパク質の目標${ctx.targets.estimated ? 'は推定の初期値' : 'は本人設定'}。`}判定は医療的な診断ではありません。</p>
     <div class="motto" ${compact ? 'style="display:none"' : ''}>言い訳より行動。昨日より成長。結果で証明する。</div></div>`);
-  card.querySelectorAll('.tday button').forEach((b) => { b.classList.toggle('active', b.dataset.d === date); b.onclick = async () => { const n = await dailyCard(ctx, b.dataset.d, { compact }); n.className = card.className; card.replaceWith(n); }; });
+  card.querySelectorAll('.tday button').forEach((b) => { b.classList.toggle('active', b.dataset.d === date); b.onclick = async () => { const n = await dailyCard(ctx, b.dataset.d, { compact, hide }); n.className = card.className; card.replaceWith(n); }; });
   return card;
 }
 function gradeNote(r) {

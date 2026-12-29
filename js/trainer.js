@@ -163,7 +163,7 @@ export function safetyRules(ctx, date, ts) {
   const drop2 = w0 != null && w1 != null && w2 != null && w0 < w1 && w1 < w2;
   let low = 0;
   if (ctx.targets?.kcal) for (let i = 1; i <= 7; i++) { const n = dayNutrition(ctx.mealsBy[addDays(date, -i)] || []); if (n?.kcal != null && n.kcal < ctx.targets.kcal * 0.7) low++; }
-  if (drop2 || low >= 3) out.push({ code: 'appetite', level: 6, text: drop2 ? '7日平均体重が2週続けて減っている。食欲・体調・生活に変化はないか。続くなら医師に相談しよう。' : `直近7日で食事が目標の70%未満の日が${low}日。食欲や体調に変化はないか。続くなら医師に相談しよう。` });
+  if (drop2 || low >= 3) out.push({ code: 'appetite', level: 6, byMeal: !drop2, text: drop2 ? '7日平均体重が2週続けて減っている。食欲・体調・生活に変化はないか。続くなら医師に相談しよう。' : `直近7日で食事が目標の70%未満の日が${low}日。食欲や体調に変化はないか。続くなら医師に相談しよう。` });
   return out.sort((a, b) => a.level - b.level);
 }
 
@@ -254,17 +254,21 @@ const ONE_LINERS = {
   fail: ['今日の数字が今の現実だ。明日で取り返す。', '言い訳より行動。まず食べる、寝る、記録する。', '圧がなければ、ダイヤは生まれない。圧をかけるのは明日の自分だ。'],
   na: ['記録がなければ評価できない。まず記録する。', '測らないものは管理できない。記録から始めよう。'],
   pending: ['今日はまだ終わっていない。残りで差を埋めよう。', '集計中だ。寝る前に食事の記録を完了させよう。'],
+  done: ['記録が残った。これを積み重ねる。', '圧がなければ、ダイヤは生まれない。今日の積み上げは本物だ。'],
+  next: ['言い訳より行動。次の予定を予定どおりやる。', '昨日より成長。次の1回で前回を超える。'],
   safety: ['休むのもトレーニングの一部だ。', '無理をしない判断も、結果を出すための行動だ。', '今日は回復を優先する。それが一番の近道だ。'],
 };
 
 function dayText(ctx, r) {
   const { items: it, ref, training: tr, safety } = r;
   const good = [], short = [], actions = [], tomorrow = [];
+  const topic = {}; // 文 → 'meal' | 'sleep'（ホームで食事・睡眠を出さない設定の時に外すため）
+  const add = (arr, k, s) => { arr.push(s); topic[s] = k; };
   const est = (x) => (x?.estimated ? '（推定を含む）' : '');
   // 良かった点
-  if (it.kcal.status === 'ok') good.push(`カロリー ${r0(it.kcal.value).toLocaleString()}kcal で目標（${r0(it.kcal.target).toLocaleString()}kcal）を達成${est(it.kcal)}。`);
-  if (it.protein.status === 'ok') good.push(`タンパク質 ${r0(it.protein.value)}g で目標（${it.protein.target}g）を達成${est(it.protein)}。`);
-  if (it.sleep.status === 'ok') good.push(`夜の睡眠 ${hm(it.sleep.value)}。`);
+  if (it.kcal.status === 'ok') add(good, 'meal', `カロリー ${r0(it.kcal.value).toLocaleString()}kcal で目標（${r0(it.kcal.target).toLocaleString()}kcal）を達成${est(it.kcal)}。`);
+  if (it.protein.status === 'ok') add(good, 'meal', `タンパク質 ${r0(it.protein.value)}g で目標（${it.protein.target}g）を達成${est(it.protein)}。`);
+  if (it.sleep.status === 'ok') add(good, 'sleep', `夜の睡眠 ${hm(it.sleep.value)}。`);
   if (it.weight.status === 'ok') good.push(`体重を記録（${it.weight.value.toFixed(1)}kg）。`);
   for (const e of tr.entries) {
     if (e.status === 'pr') good.push(`${e.name} ${e.cur.topW ? `${e.cur.topW}kg × ${e.cur.maxReps}回` : `${e.cur.maxReps}回`} で自己ベスト更新。`);
@@ -294,20 +298,20 @@ function dayText(ctx, r) {
   const needK = it.kcal.diff < 0 && it.kcal.status !== 'pending' ? r0(-it.kcal.diff) : 0;
   if (it.kcal.status === 'pending' || it.protein.status === 'pending') {
     const lp = it.protein.diff < 0 ? r0(-it.protein.diff) : 0, lk = it.kcal.diff < 0 ? r0(-it.kcal.diff) : 0;
-    if (lk || lp) actions.push(`今日の残り：${lk ? `${lk.toLocaleString()}kcal` : ''}${lk && lp ? '・' : ''}${lp ? `タンパク質${lp}g` : ''}。寝る前までに埋めて、食事の「記録完了」を押そう。`);
-    else actions.push('今日の栄養目標は届いている。食事の「記録完了」を押して確定しよう。');
+    if (lk || lp) add(actions, 'meal', `今日の残り：${lk ? `${lk.toLocaleString()}kcal` : ''}${lk && lp ? '・' : ''}${lp ? `タンパク質${lp}g` : ''}。寝る前までに埋めて、食事の「記録完了」を押そう。`);
+    else add(actions, 'meal', '今日の栄養目標は届いている。食事の「記録完了」を押して確定しよう。');
     if (ref.shake == null && ctx.habits) {
-      const n = r.nut; if (n) { const rest = Math.max(0, ctx.habits.proteinTimes - n.proteinTimes); if (rest) actions.push(`プロテインはあと${rest}回（目安${ctx.habits.proteinTimes}回）。ご飯は今${r1(n.riceGo)}合（目安${ctx.habits.riceMin}〜${ctx.habits.riceMax}合）。`); }
+      const n = r.nut; if (n) { const rest = Math.max(0, ctx.habits.proteinTimes - n.proteinTimes); if (rest) add(actions, 'meal', `プロテインはあと${rest}回（目安${ctx.habits.proteinTimes}回）。ご飯は今${r1(n.riceGo)}合（目安${ctx.habits.riceMin}〜${ctx.habits.riceMax}合）。`); }
     }
   }
   if (needP || needK) {
     const c = fillCandidates(ctx, needP, needK);
-    if (needP && it.protein.meals20 != null) actions.push(`タンパク質20g以上の食事は${it.protein.meals20}回（目安4回）。${it.protein.meals20 < 4 ? '1食ごとに20g以上を入れる。' : ''}`);
-    if (ref.shake && ref.shake.times < ref.shake.target) actions.push(`プロテインは${ref.shake.times}回（目安${ref.shake.target}回）。回数を守ればタンパク質の差はほぼ埋まる。`);
-    if (ref.rice && ref.rice.go < ref.rice.min) actions.push(`ご飯は${ref.rice.go}合（目安${ref.rice.min}〜${ref.rice.max}合）。カロリー不足の一番の原因だ。`);
-    if (c.length) actions.push(`差を埋める候補：${c.join('、')}`);
+    if (needP && it.protein.meals20 != null) add(actions, 'meal', `タンパク質20g以上の食事は${it.protein.meals20}回（目安4回）。${it.protein.meals20 < 4 ? '1食ごとに20g以上を入れる。' : ''}`);
+    if (ref.shake && ref.shake.times < ref.shake.target) add(actions, 'meal', `プロテインは${ref.shake.times}回（目安${ref.shake.target}回）。回数を守ればタンパク質の差はほぼ埋まる。`);
+    if (ref.rice && ref.rice.go < ref.rice.min) add(actions, 'meal', `ご飯は${ref.rice.go}合（目安${ref.rice.min}〜${ref.rice.max}合）。カロリー不足の一番の原因だ。`);
+    if (c.length) add(actions, 'meal', `差を埋める候補：${c.join('、')}`);
   }
-  if (it.sleep.status === 'short' || it.sleep.status === 'min') actions.push('就寝時刻を固定する。仕事後は食事→シャワー→すぐ寝る、の順で時間を作る。');
+  if (it.sleep.status === 'short' || it.sleep.status === 'min') add(actions, 'sleep', '就寝時刻を固定する。仕事後は食事→シャワー→すぐ寝る、の順で時間を作る。');
   if (it.weight.status === 'short') actions.push('明日の朝、起床後・トイレ後に体重を測って記録する。');
   if (!tr.trained && tr.gap !== null && tr.gap >= r.settings.freqGapDays && !safety.length) actions.push('体調に問題がなければ、明日は筋トレをする。');
   for (const e of tr.entries.filter((x) => x.stall).slice(0, 1)) actions.push(`${e.name}：食事と睡眠が足りているなら、セット数を+1するか、重量を約10%下げて作り直す。`);
@@ -327,7 +331,14 @@ function dayText(ctx, r) {
 
   const key = safety.length ? 'safety' : r.grade;
   const one = pick(ONE_LINERS[key] || ONE_LINERS.na, r.date + key);
-  return { good, short, actions, tomorrow, one };
+  return { good, short, actions, tomorrow, one, topic };
+}
+// ホーム用：食事・睡眠を出さない設定の時は、体重と筋トレの記録だけで文面を作る（判定そのものと保存する評価は変えない）
+export function textWithout(r, hide) {
+  const keep = (x) => !hide[r.text.topic[x]];
+  const safety = r.safety.filter((s) => !(hide.meal && s.byMeal));
+  const key = safety.length ? 'safety' : r.items.weight.missing ? 'na' : r.training.trained ? 'done' : 'next';
+  return { good: r.text.good.filter(keep), actions: r.text.actions.filter(keep), safety, one: pick(ONE_LINERS[key], r.date + key) };
 }
 const tg = (ctx) => ctx.targets;
 // 計画上の筋トレ日（休息日・計画なし・計画採用前は null）

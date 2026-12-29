@@ -129,7 +129,7 @@ export async function openPlan(p, onChange) {
 // 「今日の予定」カード（ホームと時間管理「今日」で共通）：予定を目立つ行で、1日の流れ（起床・筋トレ・本業など）と一緒に出す。
 // 流れの行には記録から分かる完了状態を重ねる（記録が無いものは完了にしない）。
 // menuEl：筋トレの今日のメニュー（簡潔版）。home：ホームでは「今日中のタスク」もこのカードにまとめる
-export async function todayPlanCard(onChange, { menuEl = null, home = false, showFlow = true } = {}) {
+export async function todayPlanCard(onChange, { menuEl = null, home = false, showFlow = true, showSleep = true } = {}) {
   const t = today();
   const [d, plan, ag] = await Promise.all([loadLifeData(), getPlan(), loadAgenda()]);
   const { plans, todo } = agendaOn(ag, t);
@@ -139,6 +139,7 @@ export async function todayPlanCard(onChange, { menuEl = null, home = false, sho
   const running = d.bizTimer;
   let bizShown = false;
   const rowState = (b) => {
+    if (!showSleep && (b.kind === 'wake' || b.kind === 'bed')) return {}; // ホームで睡眠を出さない設定：時刻の目安だけ
     if (b.kind === 'wake') return rec?.wakeTime ? { done: true, note: `${esc(clock(rec.wakeTime))}に起床` } : { note: '起床時刻は未記録' };
     if (b.kind === 'gym') return s.actual.trained ? { done: true, note: '記録あり' } : { note: '未記録' };
     if (b.kind === 'biz' && !bizShown) { bizShown = true; return { done: s.actual.bizMin >= s.bizTarget && s.bizTarget > 0, note: `今日 ${hm(s.actual.bizMin) === '0時間' ? '0分' : hm(s.actual.bizMin)} / 目標 ${hm(s.bizTarget)}` }; }
@@ -152,6 +153,7 @@ export async function todayPlanCard(onChange, { menuEl = null, home = false, sho
       <span class="hs-ic">${st.done ? '✓' : KIND_IC[b.kind] || '・'}</span>
       <span class="hs-l">${esc(b.label)}${st.note ? `<small>${st.note}</small>` : ''}</span><span class="hs-go">›</span></button>`);
     el.onclick = async () => {
+      if (!showSleep && (b.kind === 'wake' || b.kind === 'bed')) { location.hash = '#schedule?tab=habits'; return; }
       if (b.kind === 'wake' || (b.kind === 'bed' && !rec)) { if (await recoveryForm(rec || null)) onChange(); return; }
       if (b.kind === 'gym') { location.hash = s.actual.trained ? '#training' : '#training?new=1&plan=1'; return; }
       if (b.kind === 'bed') { location.hash = '#recovery'; return; }
