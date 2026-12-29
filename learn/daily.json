@@ -69,5 +69,84 @@
   "ask": "「経費になるから買う」と「必要だから買う」。どう見分ける？",
   "checked": "2026-12-29",
   "asOf": "2026-12"
+ },
+ {
+  "id": "daily-20261230",
+  "day": "2026-12-30",
+  "cat": "お金・経済",
+  "title": "株の最高値、戻るまで34年",
+  "lead": "約82％下がった株価は、5.5倍になってやっと元に戻る。",
+  "art": "<path d=\"M22 116h276\" stroke=\"#344258\" stroke-width=\"4\" stroke-linecap=\"round\"/><path d=\"M30 36C58 36 62 104 110 104S152 98 184 36\" fill=\"none\" stroke=\"#78BDE8\" stroke-width=\"7\" stroke-linecap=\"round\"/><path d=\"M30 36h154\" stroke=\"#A6B3C5\" stroke-width=\"3\" stroke-dasharray=\"7 8\" stroke-linecap=\"round\"/><circle cx=\"30\" cy=\"36\" r=\"9\" fill=\"#F3B95F\"/><circle cx=\"110\" cy=\"104\" r=\"9\" fill=\"#F1F5F9\"/><circle cx=\"184\" cy=\"36\" r=\"9\" fill=\"#48C99A\"/><path d=\"M246 30a8 8 0 1 1 16 0\" fill=\"none\" stroke=\"#A6B3C5\" stroke-width=\"5\"/><path d=\"M218 92c10-8 10-18 10-30 0-20 10-32 26-32s26 12 26 32c0 12 0 22 10 30z\" fill=\"#F3B95F\"/><circle cx=\"254\" cy=\"100\" r=\"9\" fill=\"#F1F5F9\"/><path d=\"M212 88h84\" stroke=\"#F1F5F9\" stroke-width=\"7\" stroke-linecap=\"round\"/><path d=\"M208 50l-8-6M206 66h-10M300 50l8-6M302 66h10\" stroke=\"#A6B3C5\" stroke-width=\"4\" stroke-linecap=\"round\"/>",
+  "visual": {
+   "type": "bars",
+   "unit": "円",
+   "title": "日経平均株価の終値",
+   "items": [
+    {
+     "l": "1989年末（当時の最高値）",
+     "v": 38915
+    },
+    {
+     "l": "2009年3月（底）",
+     "v": 7054,
+     "hi": true
+    },
+    {
+     "l": "2024年2月（最高値を更新）",
+     "v": 39098
+    },
+    {
+     "l": "2025年末",
+     "v": 50339
+    }
+   ],
+   "note": "小数点以下は切り捨て。日経平均は225社の株価をもとにした平均"
+  },
+  "points": [
+   "今日は大納会。東京の株式市場は、今年の取引が今日で終わる。",
+   "1989年末の3万8915円は、2009年3月に7054円まで下がった。",
+   "半分に下がると元に戻るには2倍、8割下がると5倍が必要になる。"
+  ],
+  "why": "下がる時の％と、戻る時の％は同じではない。大きく減らさないことが、増やすことと同じくらい大事。",
+  "you": "10万円を5万円に減らすと、戻すにはもうけ100％が必要。仕入れも投資も、一度に全額を使わず、なくなると困るお金は分けておく。",
+  "quiz": {
+   "q": "100万円が50％下がった。元に戻るには何％の値上がりが必要？",
+   "choices": [
+    "50％",
+    "75％",
+    "100％"
+   ],
+   "a": 2,
+   "why": "50万円を100万円に戻すには2倍、つまり100％の値上がりがいる。"
+  },
+  "src": [
+   {
+    "label": "日本取引所グループ 2026年大納会",
+    "url": "https://www.jpx.co.jp/corporate/news/news-releases/0061/20261127-01.html"
+   },
+   {
+    "label": "日経平均プロフィル 2024年2月の動き",
+    "url": "https://indexes.nikkei.co.jp/atoz/2024/03/202402.html"
+   },
+   {
+    "label": "nippon.com 日経平均が最高値を更新",
+    "url": "https://www.nippon.com/ja/japan-data/h01927/"
+   },
+   {
+    "label": "日経平均プロフィル 月次データ（CSV）",
+    "url": "https://indexes.nikkei.co.jp/nkave/historical/nikkei_stock_average_monthly_jp.csv"
+   }
+  ],
+  "kw": [
+   "日経平均",
+   "大納会",
+   "株価",
+   "最高値",
+   "新NISA"
+  ],
+  "action": "10万円が3割減ると、戻るのに何％いるか計算する。",
+  "ask": "いくらまで減っても、落ち着いて続けられる？",
+  "checked": "2026-12-30",
+  "asOf": "2026-12"
  }
 ]
