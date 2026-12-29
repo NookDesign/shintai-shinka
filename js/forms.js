@@ -1,6 +1,7 @@
 // 入力フォーム（モーダル）— ホームのワンタップ入力と各画面で共用
 import * as db from './db.js';
 import { today, num, esc, modal, toast, h, jpDateFull } from './util.js';
+import { getSizeInterval } from './data.js';
 import { KINDS, saveTargets } from './quickSupp.js';
 
 export const SIZE_FIELDS = [
@@ -101,6 +102,23 @@ export function suppTargetForm(cur) {
           out[k] = { min, max };
         }
         await saveTargets(out);
+      },
+    }],
+  });
+}
+
+// 身体測定を何日ごとに記録するか（ホームと身体管理「身体サイズ」から変更）
+export async function sizeIntervalForm() {
+  const body = h(`<div><p class="small muted" style="margin-top:0">最後の測定からこの日数がたつまでは、ホームの身体測定が「済」になります。</p>
+    <div class="field"><label>測定の間隔（日）</label><input name="days" type="number" inputmode="numeric" min="1" max="365" value="${await getSizeInterval()}"></div><div class="form-err" style="display:none"></div></div>`);
+  return modal({
+    title: '身体測定の間隔', body,
+    actions: [{ label: 'キャンセル', value: null }, {
+      label: '保存', cls: 'btn-primary', value: true,
+      onClick: async (wrap) => {
+        const n = num(wrap.querySelector('[name=days]').value);
+        if (!Number.isInteger(n) || n < 1 || n > 365) return errBox(wrap, '1〜365の整数で入力してください'), false;
+        await db.setSetting('sizeIntervalDays', n);
       },
     }],
   });

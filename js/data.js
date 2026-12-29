@@ -303,3 +303,12 @@ export async function nutritionForDate(date) {
   const sum = (k) => meals.reduce((a, m) => a + (m[k] == null ? 0 : Number(m[k]) || 0), 0);
   return { count: meals.length, kcal: sum('kcal'), protein: sum('p'), fat: sum('f'), carbs: sum('c') };
 }
+
+// 身体測定の間隔（本人指示 2026-12-30「一定の日数ごとに記録。期間内は済」）。最後の測定日から days 日たつまでは済。次の予定日になったら記録する
+export const SIZE_INTERVAL = 14;
+export const getSizeInterval = async () => Number(await db.getSetting('sizeIntervalDays', SIZE_INTERVAL)) || SIZE_INTERVAL;
+export function sizeDue(list, days, t = today()) {
+  const last = list.map((m) => m.date).filter((d) => d && d <= t).sort().pop() || null;
+  const next = last ? addDays(last, days) : null;
+  return { days, last, next, done: !!next && t < next, late: next && t > next ? daysBetween(next, t) : 0 };
+}

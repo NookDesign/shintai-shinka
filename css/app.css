@@ -1180,3 +1180,5 @@ input[type="checkbox"], input[type="radio"], input[type="range"] { accent-color:
 .ln-row { display: flex; align-items: center; gap: 10px; min-height: 48px; } .ln-d { flex: 0 0 74px; font-size: 12px; color: var(--muted); } .ln-t { flex: 1; min-width: 0; } .ln-t b { display: block; font-size: 14px; line-height: 1.5; } .ln-t small { font-size: 12px; color: var(--muted); } .ln-s { font-size: 12px; color: var(--muted); white-space: nowrap; } .ln-s.on { color: var(--ok); font-weight: 700; }
 .ln-stat { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; text-align: center; } .ln-stat div { padding: 10px 4px; border-radius: 12px; background: var(--card-sub); border: 1px solid var(--line); } .ln-stat b { display: block; font-size: 24px; } .ln-stat small { font-size: 12px; color: var(--muted); }
 .tab-nav ~ .card.full + .card.full { margin-top: 14px; }
+.ht-size { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 10px; }
+.ht-size .btn { flex: none; }

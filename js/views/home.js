@@ -2,9 +2,9 @@
 // 同じ数字は1か所だけに出す（体重＝現在地の「身体」）。食事・睡眠・体調は初期設定では出さない（v0.31.0 本人指示）。出す項目は js/homeLayout.js で本人が選べる。
 // ホームで直接保存するのは「プロテイン・マルトデキストリン」のワンタップ記録（js/quickSupp.js）だけ。ほかは各画面の正本を読んで要点だけ表示し、詳細は各画面へ移動する。
 import * as db from '../db.js';
-import { exerciseMap, personalBest, nutritionForDate } from '../data.js';
+import { exerciseMap, personalBest, nutritionForDate, getSizeInterval, sizeDue } from '../data.js';
 import { today, h, esc, fmt, toast, jpDate, jpDateFull, dayHour, dayClock } from '../util.js';
-import { weightForm, sizeForm, suppTargetForm } from '../forms.js';
+import { weightForm, sizeForm, sizeIntervalForm, suppTargetForm } from '../forms.js';
 import { loadTrainerContext, dailyCard } from '../trainerUI.js';
 import { recoveryForm } from './recovery.js';
 import { todayCards } from '../todayMenu.js';
@@ -19,11 +19,12 @@ import { KINDS, STEP, isQuick, quickTotals, tapQuick, targetText, targetState, g
 export async function renderHome(c) {
   const t = today();
   const rerender = () => renderAgain(c);
-  const [weights, sessions, exMap, todayMeas, todayRec, nut, nutTargets, todayMeals] = await Promise.all([
-    db.getAll('weights'), db.getAll('sessions'), exerciseMap(), db.getByDate('measurements', t), db.getByDate('recovery', t), nutritionForDate(t), db.getSetting('nutritionTargets', null), db.getByDate('meals', t),
+  const [weights, sessions, exMap, allMeas, todayRec, nut, nutTargets, todayMeals] = await Promise.all([
+    db.getAll('weights'), db.getAll('sessions'), exerciseMap(), db.getAll('measurements'), db.getByDate('recovery', t), nutritionForDate(t), db.getSetting('nutritionTargets', null), db.getByDate('meals', t),
   ]);
   const rec = todayRec[0] || null;
   const show = await getHomeLayout();
+  const size = sizeDue(allMeas, await getSizeInterval(), t); // 最後の測定から設定の日数以内は「済」
 
   // 入力の動作（今日の達成状況のボタン）
   const act = {
@@ -84,7 +85,7 @@ export async function renderHome(c) {
     ['training', '🏋', '筋トレ', sessions.some((s) => s.date === today() && (s.entries || []).length)],
     show.meal && ['meal', '🍚', '食事', todayMeals.some((m) => !isQuick(m))], // プロテイン・マルトだけの日は「食事」を済にしない
     show.sleep && ['sleep', '☾', '睡眠・体調', !!rec],
-    ['size', '📏', '身体測定', todayMeas.length > 0],
+    ['size', '📏', '身体測定', size.done],
   ].filter(Boolean);
   const done = checks.filter((x) => x[3]).length;
   const pct = Math.round((done / checks.length) * 100);
@@ -93,7 +94,8 @@ export async function renderHome(c) {
     <div class="ht-score"><span>今日の達成状況</span><b>${done}<small> / ${checks.length}</small></b><em>${pct}%</em></div>
     <div class="progress ht-bar"><div style="width:${pct}%"></div></div>
     <div class="checks ht-checks" style="grid-template-columns:repeat(${checks.length},minmax(0,1fr))">${checks.map(([k, ic, l, d]) => `<button type="button" class="check ${d ? 'done' : ''}" data-a="${k}"><span class="ic">${ic}</span><span class="cl">${l}</span><span class="cs">${d ? '✓ 済' : '記録する'}</span></button>`).join('')}</div>
-    <p class="small muted" style="margin:8px 0 0">身体測定は2週間に1回が目安。</p></div>`);
+    <div class="ht-size small muted"><span>身体測定は${size.days}日ごと。${!size.last ? '測定するとその日から数えます。' : size.done ? `次回は${jpDate(size.next)}。` : `前回は${jpDate(size.last)}。${size.late ? `予定日を${size.late}日過ぎています。` : '今日が測定日です。'}`}</span><button type="button" class="btn btn-sm btn-ghost">間隔を変更</button></div></div>`);
+  top.querySelector('.ht-size button').onclick = async () => { if (await sizeIntervalForm()) rerender(); };
   top.querySelectorAll('[data-a]').forEach((b) => { b.onclick = () => act[b.dataset.a](); });
   c.appendChild(top);
 
