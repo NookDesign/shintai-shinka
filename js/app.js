@@ -5,7 +5,7 @@ import { getPlan } from './plan.js';
 import { h, esc, today } from './util.js';
 import { initAutoUpdate } from './autoUpdate.js';
 
-export const APP_VERSION = '0.31.0';
+export const APP_VERSION = '0.32.0';
 
 // 左メニュー。cat は見出し（分類）。分類の見出しの下に、いつも全部の画面を出す（v0.27.0）。
 // 画面のID（#training など）は既存のまま（ブックマーク・下部ナビ・画面内のリンクを壊さない）。

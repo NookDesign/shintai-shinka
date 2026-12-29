@@ -1,7 +1,7 @@
 import * as db from '../db.js';
-import { weightStats, goalSteps, goalWhen } from '../data.js';
+import { weightStats, goalSteps, goalWhen, getSizeInterval } from '../data.js';
 import { h, esc, fmt, signed, jpDate, confirmDialog, toast } from '../util.js';
-import { weightForm, sizeForm, visibleSizeFields } from '../forms.js';
+import { weightForm, sizeForm, sizeIntervalForm, visibleSizeFields } from '../forms.js';
 import { periodChart } from '../charts.js';
 
 const TABS = [['weight', '体重'], ['size', '身体サイズ'], ['figure', '身体イラスト'], ['photo', '写真']];
@@ -81,7 +81,8 @@ async function weightTab(c) {
 
 async function sizeTab(c) {
   const list = await db.getAll('measurements');
-  const head = h(`<div class="row" style="margin-bottom:14px"><button class="btn btn-primary">＋ 身体サイズを記録</button></div>`);
+  const head = h(`<div class="row" style="margin-bottom:14px"><button class="btn btn-primary">＋ 身体サイズを記録</button><button class="btn btn-ghost" data-a="iv">${await getSizeInterval()}日ごと・変更</button></div>`);
+  head.querySelector('[data-a=iv]').onclick = async () => { if (await sizeIntervalForm()) rerender(c, sizeTab); };
   head.querySelector('button').onclick = async () => { if (await sizeForm()) rerender(c, sizeTab); };
   c.appendChild(head);
 
