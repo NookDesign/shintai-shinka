@@ -28,6 +28,13 @@ const it = (name, part, equipment, sets, repLo, repHi, rest, extra = {}) => ({ n
 // machine：店舗の公式設備ページの名称（2026-12-30 確認）。alts：その器具が使えない時の代替種目。uni：左右別に行う（時間の見積もり用）。step：重量の増加幅（kg）。
 const r6 = (name, part, equipment, sets, repLo, repHi, restSec, machine, extra = {}) => it(name, part, equipment, sets, repLo, repHi, restSec >= 120 ? 'big' : 'small', { restSec, rir: [...DEFAULT_RIR], step: equipment === 'ダンベル' ? 1 : 2.5, machine, ...extra });
 export const GYM_SOURCE = { url: 'https://www.anytimefitness.co.jp/okaido/facility/', checkedAt: '2026-12-30' };
+// 2026-12-31 本人指示：アイソラテラル系は定番の基本種目に置き換える（マシンは代替として残す）
+const LAT_ALTS = ['アイソラテラルフロントラットプルダウン', '懸垂'];
+const INC = { alts: ['アイソラテラルインクラインプレス'], note: 'ベンチの角度は30度前後。重量はダンベル1個分で記録する。' };
+const BASIC_SWAP = {
+  アイソラテラルフロントラットプルダウン: { name: 'ラットプルダウン', part: '背中', equipment: 'マシン', machine: 'ラットプルダウン', alts: LAT_ALTS, step: 2.5 },
+  アイソラテラルインクラインプレス: { name: 'インクラインダンベルプレス', part: '胸', equipment: 'ダンベル', machine: 'ダンベル＋アジャスタブルベンチ', step: 1, ...INC },
+};
 const WU = '本番の約50%で10回、約75%で5回';
 // 本番の推定時間（分）：1セット45秒（左右別は90秒）＋休憩＋種目の移動・準備1.5分
 export const estimateMain = (d) => Math.round((d.items || []).reduce((a, i) => a + (Number(i.sets) || 0) * ((i.uni ? 1.5 : 0.75) + restMin(i)) + 1.5, 0));
@@ -53,8 +60,8 @@ export const DEFAULT_PLAN = {
     ] }),
     0: day6({ title: '上半身の日（胸・背中・肩）', short: '上半身', purpose: '胸の厚み、背中の広がり、肩幅の強化', items: [
       r6('ベンチプレス', '胸', 'バーベル', 3, 6, 10, 150, 'パワーラック＋アジャスタブルベンチ', { startWeight: 20, warmup: WU, alts: ['チェストプレス', 'ダンベルプレス'], note: 'セーフティバーを必ず使う。フォームが崩れる前に止める。' }),
-      r6('ラットプルダウン', '背中', 'マシン', 3, 8, 12, 120, 'ラットプルダウン', { alts: ['懸垂', 'アイソラテラルフロントラットプルダウン'], note: '水曜のアイソラテラルとは別のマシン。これまでアイソラテラルで記録していた場合、前回の重量は参考にする。' }),
-      r6('アイソラテラルインクラインプレス', '胸', 'マシン', 2, 8, 12, 120, 'アイソラテラル インクラインプレス', { aliases: ['インクラインチェストプレス'], alts: ['インクラインダンベルプレス'] }),
+      r6('ラットプルダウン', '背中', 'マシン', 3, 8, 12, 120, 'ラットプルダウン', { alts: LAT_ALTS }),
+      r6('インクラインダンベルプレス', '胸', 'ダンベル', 2, 8, 12, 120, 'ダンベル＋アジャスタブルベンチ', INC),
       r6('Tバーロウ', '背中', 'マシン', 2, 8, 12, 120, 'Tバーロウ', { alts: ['ローマシン'] }),
       r6('ペクトラルフライ', '胸', 'マシン', 2, 10, 15, 90, 'ペクトラルフライ/リアデルト', { aliases: ['ペックデック'], alts: ['ケーブルフライ'] }),
       r6('ケーブルサイドレイズ', '肩', 'ケーブル', 2, 12, 20, 60, 'ケーブルクロスオーバー', { uni: true, alts: ['ダンベルサイドレイズ'], note: '左右それぞれ。' }),
@@ -69,7 +76,7 @@ export const DEFAULT_PLAN = {
     ] }),
     3: day6({ title: '引く日（背中・後ろ肩・二頭筋）', short: '引く日', purpose: '背中の厚み、肩の後部、二頭筋と腕橈骨筋（前腕の親指側）の強化', items: [
       r6('ワンハンドダンベルロウ', '背中', 'ダンベル', 3, 8, 12, 90, 'ダンベル＋アジャスタブルベンチ', { uni: true, warmup: WU, alts: ['ローマシン'], note: '左右それぞれ。' }),
-      r6('アイソラテラルフロントラットプルダウン', '背中', 'マシン', 2, 8, 12, 120, 'アイソラテラル フロントラットプルダウン', { alts: ['ラットプルダウン'] }),
+      r6('ラットプルダウン', '背中', 'マシン', 2, 8, 12, 120, 'ラットプルダウン', { alts: LAT_ALTS }),
       r6('リアデルト（ペックデック）', '肩', 'マシン', 3, 12, 20, 60, 'ペクトラルフライ/リアデルト', { aliases: ['リアデルトフライ'], alts: ['リアレイズ'], note: 'ペクトラルフライのマシンを逆向きで使う。' }),
       r6('シーテッドアームカール', '二頭筋', 'マシン', 3, 8, 12, 60, 'シーテッドアームカール', { alts: ['ダンベルカール'] }),
       r6('ダンベルハンマーカール', '二頭筋', 'ダンベル', 2, 10, 15, 60, 'ダンベル（1〜50kg）', { aliases: ['ハンマーカール'], alts: ['ケーブルのロープハンマーカール'] }),
@@ -175,6 +182,23 @@ export async function getPlan() {
     if (changed) await attachExercises(plan);
     await db.setSetting(PLAN_KEY, plan);
     if (changed) await addPlanLog('LOWER のシーテッドレッグプレスを通常のレッグプレスに変更（本人指示）。過去の記録は変更なし');
+  }
+  // 2026-12-31 本人指示：アイソラテラル系2種目を定番の種目に置き換える（1度だけ）。本人が変えたセット数・回数・休憩・余力はそのまま。
+  // 記録は変更しない。置き換え先の種目に記録があれば、それが「前回」になる
+  if (plan.version >= 6 && !plan.basicSwapped) {
+    const done = [];
+    for (const d of Object.values(plan.days || {})) d.items = (d.items || []).map((i) => {
+      if (/^水曜のアイソラテラルとは別のマシン/.test(i.note || '')) { const { note, ...rest } = i; return { ...rest, alts: LAT_ALTS }; }
+      const to = BASIC_SWAP[i.name];
+      if (!to || d.items.some((x) => x.name === to.name)) return i;
+      done.push(`${i.name}→${to.name}`);
+      const { exerciseId, aliases, note, ...rest } = i;
+      return { ...rest, ...to };
+    });
+    plan.basicSwapped = true;
+    if (done.length) await attachExercises(plan);
+    await db.setSetting(PLAN_KEY, plan);
+    if (done.length) await addPlanLog(`定番の種目に置き換え（本人指示）：${done.join('、')}。過去の記録は変更なし`);
   }
   // 2026-12-21 本人指示（自己投資：表示は日本語に統一）：英語の見出しだけを1度だけ日本語に置き換える。
   // 種目・セット数・曜日・本人が編集した見出しは変更しない（下の決まった英語表記と完全に一致するものだけ）。
