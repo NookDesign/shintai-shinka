@@ -1184,3 +1184,28 @@ input[type="checkbox"], input[type="radio"], input[type="range"] { accent-color:
 .tab-nav ~ .card.full + .card.full { margin-top: 14px; }
 .ht-size { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 10px; }
 .ht-size .btn { flex: none; }
+
+/* ---------- 筋トレ第3版（v0.35.0）：前回と今回の目標・セットの完了・部位別セット数 ---------- */
+.ex-now { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px; }
+.ex-now > div { background: var(--card-sub); border: 1px solid var(--line); border-radius: 12px; padding: 8px 10px; min-width: 0; }
+.ex-now .goal { border-color: rgba(120,189,232,.55); }
+.ex-now .k { display: block; font-size: 11px; color: var(--muted); margin-bottom: 2px; }
+.ex-now .v { display: block; font-size: 15px; font-weight: 700; line-height: 1.5; }
+.ex-now .v > span { display: block; }
+.ex-now .v small { font-size: 11px; font-weight: 400; color: var(--muted); margin-left: 6px; }
+.ex-now .goal .v { color: var(--accent); font-size: 17px; }
+.ex-sug, .ex-plan { font-size: 12px; color: var(--muted); margin: 0 0 6px; line-height: 1.6; }
+.ex-sug { color: var(--text); }
+.ex-plan b { color: var(--text); }
+.ex-more { margin: 0 0 8px; font-size: 12px; } .ex-more summary { color: var(--accent); cursor: pointer; padding: 4px 0; }
+.set-row select.rpe { padding: 10px 2px; text-align: center; text-align-last: center; appearance: none; -webkit-appearance: none; background-image: none; }
+.set-row.ok .no { color: var(--ok); font-weight: 700; font-size: 16px; }
+.set-row.ok .inp { border-color: rgba(72,201,154,.55); }
+.vol-periods { margin-bottom: 12px; } .vol-sum { margin-bottom: 12px; }
+.ps-row.vol-row { grid-template-columns: 70px 1fr 84px; } .vol-row .bar-label { font-size: 13px; white-space: nowrap; } .vol-row .vol-ind { display: block; min-height: 1.2em; }
+.vol-grid { display: grid; grid-template-columns: 1fr auto auto; gap: 6px 22px; font-size: 14px; } .vol-grid > :nth-child(3n), .vol-grid > :nth-child(3n+2) { text-align: right; } .vol-grid .vh { font-size: 11px; color: var(--muted); }
+.ev { border-top: 1px solid var(--line); padding: 10px 0 4px; margin-top: 8px; } .ev p { margin: 0 0 6px; }
+.pe-row select.inp { padding-right: 4px; }
+.set-head > :first-child { font-size: 10px; white-space: nowrap; }
+.ex-card { scroll-margin-top: calc(var(--top-gap, 0px) + 84px); }
+.pe-row select.inp { appearance: none; -webkit-appearance: none; background-image: none; }

@@ -1,6 +1,6 @@
 // 種目ごとの小さなイラスト：鍛える部位を身体の図で強調（主＝青、補助＝薄い紫）
 import { FRONT, BACK } from './views/figure.js';
-import { secondaryParts } from './plan.js';
+import { secondaryParts, deltOf } from './plan.js';
 
 const REG = {
   胸: ['front', ['chest']], 肩: ['front', ['shoulder']], 背中: ['back', ['back']],
@@ -8,7 +8,7 @@ const REG = {
   腹: ['front', ['waist']], 脚: ['front', ['thighR', 'thighL']], ふくらはぎ: ['back', ['calfR', 'calfL']],
 };
 export function muscleIcon(ex) {
-  const main = REG[ex?.part];
+  const main = deltOf(ex) === 'rear' ? ['back', ['shoulder']] : REG[ex?.part];
   if (!main) return '';
   const side = main[0];
   const sec = secondaryParts(ex).map((p) => REG[p]).filter((r) => r && r[0] === side).flatMap((r) => r[1]);

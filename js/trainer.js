@@ -343,7 +343,7 @@ export function textWithout(r, hide) {
 const tg = (ctx) => ctx.targets;
 // 計画上の筋トレ日（休息日・計画なし・計画採用前は null）
 function planDayOf(ctx, date) {
-  const P = ctx.plan; if (!P || date < (P.adoptedAt || date)) return null;
+  const P = ctx.plan; if (!P || date < (P.scheduleSince || P.adoptedAt || date)) return null;
   const d = P.days?.[parseDate(date).getDay()];
   return d && !d.rest && (d.items || []).length ? d : null;
 }
@@ -428,7 +428,7 @@ export function evaluateWeek(ctx, wkStart) {
   if (prs) good.push(`自己ベスト更新 ${prs}回。`);
   if (K && nd.length && kcalOkDays >= 5) good.push(`カロリー達成 ${kcalOkDays}/${nd.length}日。`);
   if (pTarget && nd.length && pOkDays >= 5) good.push(`タンパク質達成 ${pOkDays}/${nd.length}日。`);
-  const P = ctx.plan && wkStart >= (ctx.plan.adoptedAt || wkStart) ? ctx.plan : null; // 計画の採用週（途中から開始）は従来の判定
+  const P = ctx.plan && wkStart >= (ctx.plan.scheduleSince || ctx.plan.adoptedAt || wkStart) ? ctx.plan : null; // 計画の採用週（途中から開始）は従来の判定
   const pTarget5 = P?.weeklyTarget || null, pMin = P?.weeklyMin || 2;
   // 計画あり：今日以降に残っている予定日（未実施）を足しても最低ラインに届かなければ指摘
   const remainPlanned = P ? days.filter((d) => d >= todayStr && !ctx.sessionsBy[d]?.length && planDayOf(ctx, d) && !planDayOf(ctx, d).optional && !menuMoved(ctx, d)).length : 0;

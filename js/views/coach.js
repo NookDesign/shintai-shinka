@@ -1,10 +1,11 @@
 // 専属トレーナー専用画面（下部ナビ「コーチ」）：今日の評価・筋トレ指導・評価の履歴（週次分析は成長・進捗の画面）
 import * as db from '../db.js';
-import { BODY_PARTS, lastRecord, suggestNext, setRpe } from '../data.js';
+import { BODY_PARTS, lastRecord, suggestNext, setRpe, rirText, withPlanItem } from '../data.js';
 import { h, esc, today, addDays, jpDate, daysBetween, dayOf, dayTime } from '../util.js';
 import { evaluateDay, trainingOfDay, settingsFor, GRADE_LABEL } from '../trainer.js';
 import { loadTrainerContext, dailyCard } from '../trainerUI.js';
 import { answer, looksLikeQuestion, QUICK_GROUPS, GREETING, CHAT_KEY, CHAT_MAX, proactive } from '../coachChat.js';
+import { planItem } from '../plan.js';
 import { extractRecords, saveRecords } from '../chatRecords.js';
 
 const gradeCls = { excellent: 'green', good: 'blue', improve: 'warn', fail: 'red', na: 'muted', pending: 'muted' };
@@ -54,11 +55,11 @@ function trainingCoach(ctx, t) {
   const rows = tr.entries.map((e) => {
     const [lbl, cls] = ST[e.status] || ['—', ''];
     const ex = ctx.exMap[e.exerciseId];
-    const sug = suggestNext(lastRecord(ctx.sessions, e.exerciseId), ex, { failureOk: !!ctx.plan && ctx.plan.intensity !== 'rir' });
+    const sug = suggestNext(lastRecord(ctx.sessions, e.exerciseId), withPlanItem(ex, planItem(ctx.plan, e.exerciseId)), { failureOk: !!ctx.plan && ctx.plan.intensity !== 'rir' });
     const sess = (ctx.sessionsBy[lastDate] || []).flatMap((s) => s.entries || []).find((x) => x.exerciseId === e.exerciseId);
     const rpes = (sess?.sets || []).map(setRpe).filter((x) => x != null);
     return `<div class="tc-row"><div class="row" style="justify-content:space-between;gap:6px"><b>${esc(e.name)}</b><span class="badge ${cls}">${lbl}${e.stall ? '・停滞' : ''}</span></div>
-      <div class="small">今回 ${e.cur.topW ? e.cur.topW + 'kg' : '自重'} 合計${e.cur.reps}回${rpes.length ? `・きつさ最大${Math.max(...rpes)}` : ''}${e.prev ? `<span class="muted">／前回 ${e.prev.topW ? e.prev.topW + 'kg' : '自重'} 合計${e.prev.reps}回（${jpDate(e.prev.date)}）</span>` : ''}</div>
+      <div class="small">今回 ${e.cur.topW ? e.cur.topW + 'kg' : '自重'} 合計${e.cur.reps}回${rpes.length ? `・余力 最小${rirText(10 - Math.max(...rpes))}` : ''}${e.prev ? `<span class="muted">／前回 ${e.prev.topW ? e.prev.topW + 'kg' : '自重'} 合計${e.prev.reps}回（${jpDate(e.prev.date)}）</span>` : ''}</div>
       ${sug ? `<div class="small">次回の目安 <span class="badge badge-pred">提案</span> <span class="blue">${esc(sug.text)}</span></div>` : ''}</div>`;
   }).join('');
   // 部位ごとの回復状況（最後に鍛えた日・今日の筋肉痛）
