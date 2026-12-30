@@ -1,0 +1,99 @@
+/* 思い出アルバム：ページの編集画面（js/views/albumEdit.js）。他の画面には影響しないよう .mem-edit の中だけに当てる */
+.mem-edit { --cream: #F4EFE6; --kraft: #E5D7C4; --brown: #B98D70; --brown-d: #7F573D; --sage: #89917A; --pink: #C58F87; --ink: #34332F; --sub: #6F675B; --rule: #DED2C0;
+  position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; background: linear-gradient(#EAE1D3 calc(100% - 69px - var(--safe-b)), #FBF7EF 0); color: var(--ink); color-scheme: light; overflow: hidden; overscroll-behavior: none;
+  padding-top: calc(var(--top-gap) + var(--safe-t)); -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.mem-edit [hidden] { display: none !important; }
+.mem-edit button { border: 0; background: none; color: inherit; padding: 0; margin: 0; font: inherit; cursor: pointer; touch-action: manipulation; }
+.mem-edit button:disabled { opacity: .3; cursor: default; }
+.mem-edit button:focus-visible { outline: 2px solid var(--brown-d); outline-offset: 2px; }
+.mem-edit svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; display: block; }
+.mem-edit .me-ic { width: 44px; height: 44px; flex: none; display: grid; place-items: center; border-radius: 50%; font-size: 20px; }
+.mem-edit .me-ic:active, .mem-edit .me-tools button:active { background: rgba(185,141,112,.18); }
+
+.mem-edit .me-head { display: flex; align-items: center; gap: 2px; padding: 0 8px 4px 14px; min-height: 48px; flex: none; }
+.mem-edit .me-done { min-height: 44px; padding: 0 20px; border-radius: 22px; background: var(--brown-d); color: #FFFDF8; font-weight: 600; font-size: 15px; }
+.mem-edit .me-status { flex: 1; min-width: 0; padding: 0 10px; font-size: 12px; color: var(--sub); white-space: nowrap; }
+.mem-edit .me-status.ng { color: #9A4238; font-weight: 600; }
+.mem-edit .me-err { flex: none; display: flex; align-items: center; gap: 10px; margin: 0 14px 6px; padding: 4px 4px 4px 14px; border-radius: 12px; background: #F6E3DE; color: #7E3329; font-size: 13px; line-height: 1.45; }
+.mem-edit .me-err span { flex: 1; }
+.mem-edit .me-err button { min-height: 44px; padding: 0 12px; font-weight: 600; white-space: nowrap; }
+
+/* ページ */
+.mem-edit .me-stage { position: relative; flex: 1 1 0; min-height: 0; display: grid; place-items: center; overflow: hidden; touch-action: none; }
+.mem-edit .me-page { position: relative; flex: none; box-shadow: 0 8px 26px rgba(82,58,36,.22), 0 1px 3px rgba(82,58,36,.18); background: var(--cream); }
+.mem-edit .me-page canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+.mem-edit .me-sel { position: absolute; left: 0; top: 0; border: 1.5px solid var(--brown-d); border-radius: 3px; box-shadow: 0 0 0 1px rgba(255,253,248,.8); pointer-events: none; }
+.mem-edit .me-sel.crop { border-color: #FFFDF8; box-shadow: 0 0 0 2000px rgba(52,44,34,.5); }
+.mem-edit .me-handle { position: absolute; left: -14px; top: -14px; width: 28px; height: 28px; border-radius: 50%; background: var(--brown-d); color: #FFFDF8; display: grid; place-items: center; box-shadow: 0 0 0 2px #FFFDF8, 0 2px 6px rgba(60,40,24,.35); pointer-events: none; }
+.mem-edit .me-handle svg { width: 15px; height: 15px; stroke-width: 2.4; transform: scaleX(-1); }
+.mem-edit .me-spine { position: absolute; top: 0; bottom: 0; width: 6.67%; pointer-events: none; }
+.mem-edit .me-spine[data-side=left] { right: 0; border-left: 1.5px dashed var(--pink); } .mem-edit .me-spine[data-side=right] { left: 0; border-right: 1.5px dashed var(--pink); }
+.mem-edit .me-spine span { position: absolute; top: 12px; white-space: nowrap; padding: 4px 12px; border-radius: 14px; background: #FFFDF8; color: #8E4F46; font-size: 12px; box-shadow: 0 2px 8px rgba(82,58,36,.18); }
+.mem-edit .me-spine[data-side=left] span { right: calc(100% + 8px); } .mem-edit .me-spine[data-side=right] span { left: calc(100% + 8px); }
+
+.mem-edit .me-nav { flex: none; display: flex; justify-content: center; align-items: center; gap: 18px; height: 50px; }
+.mem-edit .me-no { min-width: 78px; text-align: center; line-height: 1.25; }
+.mem-edit .me-no b { display: block; font-size: 15px; font-weight: 600; letter-spacing: .04em; font-variant-numeric: tabular-nums; }
+.mem-edit .me-no small { font-size: 11px; color: var(--sub); }
+
+/* 道具 */
+.mem-edit .me-tools { flex: none; background: #FBF7EF; border-top: 1px solid var(--rule); overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; padding-bottom: var(--safe-b); touch-action: pan-x; }
+.mem-edit .me-tools::-webkit-scrollbar, .mem-edit .me-decos::-webkit-scrollbar { display: none; }
+.mem-edit .me-tools.more { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 40px), rgba(0,0,0,.15)); mask-image: linear-gradient(to right, #000 calc(100% - 40px), rgba(0,0,0,.15)); }
+.mem-edit .me-row { display: flex; min-width: max-content; max-width: 720px; margin: 0 auto; padding: 5px 6px; }
+.mem-edit .me-tools button { flex: 1 0 auto; min-width: 50px; height: 58px; padding: 0 4px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; border-radius: 12px; font-size: 11px; line-height: 1.2; white-space: nowrap; color: #4B463D; touch-action: pan-x; }
+.mem-edit .me-tools button.on { background: var(--kraft); color: #5F3F2B; font-weight: 600; }
+.mem-edit .me-tools button.ok { color: #5C664C; font-weight: 600; }
+.mem-edit .me-tools button.del { color: #9A5048; }
+
+.mem-edit .me-panel { flex: none; position: relative; background: #FBF7EF; border-top: 1px solid var(--rule); border-radius: 16px 16px 0 0; padding: 10px 0 6px; }
+.mem-edit .me-panel + .me-tools { border-top-color: transparent; } .mem-edit .me-panel[hidden] + .me-tools { border-top-color: var(--rule); }
+.mem-edit .me-pb { max-width: 620px; margin: 0 auto; padding: 0 56px 0 16px; min-height: 52px; display: flex; flex-direction: column; justify-content: center; gap: 8px; }
+.mem-edit .me-pc { position: absolute; right: 8px; top: 10px; color: var(--sub); }
+.mem-edit .me-panel[data-p=crop] .me-pb { padding-right: 16px; }
+.mem-edit .me-hint { margin: 0; font-size: 12px; color: var(--sub); }
+.mem-edit .me-sl-h { display: flex; justify-content: space-between; font-size: 12px; color: var(--sub); } .mem-edit .me-sl-h output { color: var(--ink); font-variant-numeric: tabular-nums; }
+.mem-edit .me-sl-b { display: flex; align-items: center; gap: 4px; } .mem-edit .me-sl-b .me-chip { margin-left: 4px; }
+.mem-edit input[type=range] { -webkit-appearance: none; appearance: none; flex: 1; min-width: 0; width: 100%; height: 44px; margin: 0; background: none; touch-action: pan-y; }
+.mem-edit input[type=range]::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(to right, var(--brown) var(--p, 0%), var(--rule) var(--p, 0%)); }
+.mem-edit input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 28px; height: 28px; margin-top: -12px; border-radius: 50%; background: #FFFDF8; border: 1.5px solid var(--brown); box-shadow: 0 1px 4px rgba(82,58,36,.25); }
+.mem-edit .me-sw { display: flex; flex-wrap: wrap; margin: 0 -4px 0 -8px; }
+.mem-edit .me-sw button { flex: 0 0 auto; width: 44px; height: 44px; display: grid; place-items: center; }
+.mem-edit .me-sw i { width: 32px; height: 32px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(82,58,36,.22); }
+.mem-edit .me-sw button[aria-pressed=true] i { box-shadow: inset 0 0 0 1px rgba(82,58,36,.22), 0 0 0 2.5px #FBF7EF, 0 0 0 4.5px var(--brown-d); }
+.mem-edit .me-chips { display: flex; flex-wrap: wrap; gap: 6px; } .mem-edit .me-chips.eq .me-chip { flex: 1 1 0; padding: 0 2px; }
+.mem-edit .me-chip { min-height: 44px; padding: 0 13px; border-radius: 12px; border: 1px solid var(--rule); background: #FFFDF8; font-size: 13px; white-space: nowrap; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.mem-edit .me-chip svg { width: 19px; height: 19px; }
+.mem-edit .me-chip[aria-pressed=true] { background: var(--kraft); border-color: var(--brown); font-weight: 600; }
+.mem-edit .me-decos { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; margin: 0 -8px 0 -16px; padding: 0 0 0 16px; }
+.mem-edit .me-deco { flex: none; width: 70px; padding: 4px 0 6px; border-radius: 12px; display: flex; flex-direction: column; align-items: center; font-size: 11px; touch-action: pan-x; }
+.mem-edit .me-deco canvas { width: 70px; height: 52.5px; } .mem-edit .me-deco[aria-pressed=true] { background: var(--kraft); }
+.mem-edit .me-pg { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.mem-edit .me-pg button { min-height: 46px; display: flex; align-items: center; justify-content: center; gap: 6px; border: 1px solid var(--rule); border-radius: 12px; background: #FFFDF8; font-size: 13px; }
+.mem-edit .me-pg svg { width: 19px; height: 19px; } .mem-edit .me-pg .del { color: #9A5048; }
+
+/* 写真を選ぶ */
+.mem-edit .me-sheet { position: absolute; inset: 0; z-index: 2; background: rgba(52,44,34,.42); display: flex; align-items: flex-end; justify-content: center; }
+.mem-edit .me-sheet-in { width: 100%; max-width: 720px; max-height: calc(100% - var(--safe-t) - var(--top-gap) - 60px); display: flex; flex-direction: column; background: #FBF7EF; border-radius: 20px 20px 0 0; padding: 8px 14px 0; }
+.mem-edit .me-sheet-h { flex: none; display: flex; align-items: center; justify-content: space-between; font-size: 15px; }
+.mem-edit .me-sheet-b { overflow-y: auto; overscroll-behavior: contain; padding-bottom: calc(18px + var(--safe-b)); }
+.mem-edit .me-sheet h4 { margin: 14px 0 8px; font-size: 13px; font-weight: 600; } .mem-edit .me-sheet h4 small { margin-left: 8px; color: var(--sub); font-weight: 400; }
+.mem-edit .me-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; }
+.mem-edit .me-grid button { position: relative; aspect-ratio: 1; border-radius: 6px; background: var(--kraft); }
+.mem-edit .me-grid img { width: 100%; height: 100%; object-fit: contain; display: block; border-radius: 6px; -webkit-user-drag: none; }
+.mem-edit .me-grid span { position: absolute; left: 4px; bottom: 4px; padding: 1px 7px; border-radius: 8px; background: rgba(255,253,248,.92); font-size: 11px; }
+.mem-edit .me-grid .now { box-shadow: 0 0 0 2.5px var(--brown-d); }
+
+/* 編集中に出る確認・入力・お知らせも、同じ紙の色にする */
+body.mem-editing { overflow: hidden; }
+body.mem-editing .modal-wrap { background: rgba(52,44,34,.5); }
+body.mem-editing .modal-wrap:has(textarea, input) { align-items: flex-start; padding-top: calc(var(--top-gap) + var(--safe-t) + 20px); }
+body.mem-editing .modal-wrap .modal { background: #FBF7EF; border-color: #DED2C0; color: #34332F; color-scheme: light; }
+body.mem-editing .modal-wrap .modal h3 { color: #34332F; } body.mem-editing .modal-wrap .modal .muted, body.mem-editing .modal-wrap .modal .field label { color: #6F675B; }
+body.mem-editing .modal-wrap .modal .modal-actions { background: #FBF7EF; flex-wrap: wrap; }
+body.mem-editing .modal-wrap .modal .field :is(input, textarea) { background: #FFFDF8; border-color: #DED2C0; color: #34332F; font-size: 16px; }
+body.mem-editing .modal-wrap .modal .field :is(input, textarea):focus { border-color: #B98D70; box-shadow: 0 0 0 3px rgba(185,141,112,.2); }
+body.mem-editing .modal-wrap .modal .btn { min-height: 44px; padding-left: 13px; padding-right: 13px; background: transparent; border-color: #DED2C0; color: #34332F; }
+body.mem-editing .modal-wrap .modal .btn-primary { background: #7F573D; border-color: #7F573D; color: #FFFDF8; }
+body.mem-editing .modal-wrap .modal .btn-danger { background: #F6E3DE; border-color: #DDB4AC; color: #8E3E34; }
+body.mem-editing .toast { background: #FFFDF8; border-color: #DED2C0; color: #34332F; box-shadow: 0 6px 20px rgba(82,58,36,.22); bottom: auto; top: calc(var(--top-gap) + var(--safe-t) + 40px); width: max-content; max-width: calc(100vw - 40px); font-size: 14px; }

@@ -19,7 +19,7 @@ export function isNewer(a, b) {
 }
 
 async function isBusy() {
-  if (document.querySelector('.modal-wrap, .celebrate')) return true;
+  if (document.querySelector('.modal-wrap, .celebrate, [data-keep]')) return true;
   if (/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '')) return true;
   if (edited || Date.now() - lastTouch < TOUCH_MS) return true;
   const { id, params } = getRoute();

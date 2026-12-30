@@ -47,6 +47,13 @@ const MIGRATIONS = [
     db.createObjectStore('syncMeta', { keyPath: 'k' });
     db.createObjectStore('syncTrash', { keyPath: 'id' });
   },
+  // v7（v0.33.0）：思い出アルバム（js/albumStore.js）。albums＝アルバムとページ、albumPhotos＝写真の情報と一覧用の小さい画像、albumFiles＝元の写真（:orig）と表示用（:view）。
+  // 写真の容量が大きいため、下の STORES には入れない（端末の同期・JSONバックアップの対象外）。既存ストアには触れない。
+  (db) => {
+    db.createObjectStore('albums', { keyPath: 'id' });
+    db.createObjectStore('albumPhotos', { keyPath: 'id' }).createIndex('albumId', 'albumId', { unique: false });
+    db.createObjectStore('albumFiles', { keyPath: 'id' }).createIndex('albumId', 'albumId', { unique: false });
+  },
 ];
 export const DB_VERSION = MIGRATIONS.length;
 export const STORES = ['settings', 'weights', 'measurements', 'exercises', 'sessions', 'meals', 'mealTemplates', 'recovery', 'trainerLogs', 'photos', 'rebuild'];

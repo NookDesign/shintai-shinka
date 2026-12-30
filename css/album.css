@@ -1,0 +1,60 @@
+/* 思い出アルバム（js/views/album.js）。この画面の中だけの配色。アプリ全体のネイビーは変えない */
+.mem { --cream: #F4EFE6; --kraft: #E5D7C4; --brown: #B98D70; --brown-d: #7F573D; --ink: #34332F; --sub: #6F675B; --rule: #DED2C0; --hand: "AlbumHand", "Hiragino Maru Gothic ProN", sans-serif; color-scheme: light; color: var(--ink); }
+.main:has(> div > .mem) { background: #F4EFE6; max-width: none; min-height: 100dvh; }
+.main .mem { max-width: 1000px; margin: 0 auto; }
+.mem [hidden], .mem input[type=file] { display: none; }
+.mem svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; display: block; }
+.mem button, .mem-cover button, .mem-export button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+.mem button:disabled { opacity: .3; } .mem button:focus-visible { outline: 2px solid var(--brown-d); outline-offset: 2px; }
+.mem .mb { display: inline-flex; align-items: center; justify-content: center; min-height: 46px; padding: 8px 18px; border-radius: 10px; background: #FFFDF8; border: 1px solid #D3C3AD; font-weight: 600; font-size: 15px; line-height: 1.4; text-align: center; cursor: pointer; }
+.mem .mb-main { background: var(--brown-d); border-color: var(--brown-d); color: #FFFDF8; } .mem .big { width: 100%; min-height: 54px; font-size: 17px; }
+.mem .mb:active { transform: scale(.98); }
+.mem .mb-ic { width: 44px; height: 44px; display: grid; place-items: center; flex: none; }
+
+.mem-top { padding: 14px 0 18px; } .mem-top h1 { margin: 0; font: 400 34px/1.35 var(--hand); color: var(--ink); } .mem-top p { margin: 4px 0 0; font-size: 13px; color: var(--sub); }
+.mem-new { width: 100%; min-height: 54px !important; font-size: 17px !important; } @media (min-width: 700px) { .mem-new { width: auto; min-width: 280px; } }
+.mem-empty { padding: 34px 20px; text-align: center; color: var(--sub); line-height: 1.8; }
+.mem-shelf { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 24px 18px; margin: 24px 0 8px; }
+.mem-book { text-align: left; min-width: 0; } .mem-book .cov { display: grid; place-items: center; aspect-ratio: 3/4; background: var(--kraft); box-shadow: 0 6px 16px rgba(82,58,36,.2), inset 5px 0 6px -4px rgba(82,58,36,.3); overflow: hidden; } .mem-book canvas { width: 100%; height: 100%; display: block; } .mem-book i { color: var(--brown); }
+.mem-book b { display: block; margin-top: 10px; font-size: 15px; line-height: 1.45; overflow-wrap: anywhere; } .mem-book small { font-size: 12px; color: var(--sub); }
+.mem-foot { margin-top: 34px; padding-top: 18px; border-top: 1px dashed #CDBCA5; font-size: 13px; line-height: 1.75; color: var(--sub); } .mem-foot h2 { margin: 0 0 6px; font-size: 15px; color: var(--ink); } .mem-foot p { margin: 0 0 8px; } .mem-btns { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; color: var(--ink); }
+
+.mem-bar { display: flex; align-items: center; gap: 6px; margin: -6px 0 10px -10px; } .mem-bar > b { flex: 1; min-width: 0; font-size: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mem-seg { display: flex; flex: none; border: 1px solid #D3C3AD; border-radius: 10px; overflow: hidden; } .mem-seg button { min-height: 44px; padding: 0 12px; font-size: 13px; } .mem-seg .on { background: var(--kraft); font-weight: 700; }
+.mem-sum { margin: 10px 0 0; font-size: 13px; line-height: 1.7; color: var(--sub); } .mem-sum b { color: var(--ink); }
+.mem-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 8px; margin-top: 12px; }
+.mt { position: relative; aspect-ratio: 1; background: var(--kraft, #E5D7C4); } .mt img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.mt em { position: absolute; left: 4px; bottom: 4px; min-width: 20px; padding: 0 5px; border-radius: 10px; background: #F6E3DE; color: #7E3329; font: 700 12px/20px sans-serif; text-align: center; }
+.mt > button { position: absolute; right: 0; top: 0; width: 44px; height: 44px; display: grid; place-items: start end; padding: 4px !important; } .mt > button svg { width: 24px; height: 24px; padding: 4px; border-radius: 50%; background: rgba(52,44,34,.72); color: #fff; stroke-width: 2.2; }
+.mem-form { margin-top: 24px; } .mf { display: block; margin-top: 16px; } .mf > span { display: block; font-size: 13px; font-weight: 600; margin-bottom: 6px; } .mf small { font-weight: 400; color: var(--sub); margin-left: 8px; }
+.mem .mf input { width: 100%; min-width: 0; min-height: 48px; padding: 10px 12px; font: inherit; font-size: 16px; color: var(--ink); background: #FFFDF8; border: 1px solid #D3C3AD; border-radius: 10px; -webkit-appearance: none; appearance: none; } .mem .mf input:focus { outline: 2px solid var(--brown); outline-offset: 0; } .mem .mf input::placeholder { color: #756C5F; }
+.mf-dates { display: grid; grid-template-columns: minmax(0,1fr) auto minmax(0,1fr); align-items: center; gap: 8px; } .mf-dates i { font-style: normal; color: var(--sub); }
+.mem-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; } .mem-chips small { width: 100%; font-size: 12px; color: #6F675B; } .mem-chips button { min-height: 44px !important; padding: 0 14px !important; border-radius: 22px; background: #E5D7C4 !important; font-size: 14px; color: #34332F; border: 0; }
+.mem-act { margin-top: 26px; display: grid; gap: 10px; } .mem-act .mem-sum { margin: 0; text-align: center; }
+.mem-prog b { display: block; font-size: 15px; font-variant-numeric: tabular-nums; } .mem-prog div { height: 8px; margin: 10px 0; border-radius: 4px; background: #E5D7C4; overflow: hidden; } .mem-prog i { display: block; height: 100%; width: 0; background: #7F573D; transition: width .2s; } .mem-prog small { font-size: 12px; color: #6F675B; }
+.mem-wait { position: fixed; inset: 0; z-index: 120; display: grid; place-items: center; background: rgba(52,44,34,.5); color: #34332F; } .mem-wait .mem-prog { width: min(320px, 84vw); padding: 22px; border-radius: 14px; background: #FBF7EF; }
+
+.mem-stage { display: flex; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; scrollbar-width: none; margin: 0 -14px; outline-offset: -2px; } .mem-stage::-webkit-scrollbar { display: none; }
+.ms { flex: 0 0 100%; min-width: 0; display: grid; place-items: center; scroll-snap-align: center; scroll-snap-stop: always; padding: 6px 0 24px; } .ms canvas { display: block; background: #EDE4D6; box-shadow: 0 8px 22px rgba(82,58,36,.24), 0 1px 3px rgba(82,58,36,.18); }
+.mem-nav { display: flex; justify-content: center; align-items: center; gap: 16px; margin-top: -10px; } .mem-nav span { min-width: 70px; text-align: center; font-size: 15px; font-variant-numeric: tabular-nums; }
+.mem-tools { display: grid; grid-template-columns: repeat(5, 1fr); max-width: 520px; margin: 6px auto 0; } .mem-tools button { display: grid; justify-items: center; gap: 4px; padding: 8px 0 !important; min-height: 58px; font-size: 12px; white-space: nowrap; border-radius: 12px; } .mem-tools button:active { background: var(--kraft); }
+.mem-sub { display: flex; justify-content: center; flex-wrap: wrap; gap: 0 18px; margin-top: 8px; } .mem .mem-link { min-height: 44px; padding: 0 8px; font-size: 13px; color: var(--sub); text-decoration: underline; text-underline-offset: 3px; }
+.mc-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; } .mc-row canvas { width: 100%; display: block; } .mem-cover button { border: 0; } .mem-cover .on { outline: 3px solid #7F573D; outline-offset: 2px; } .mem-cover .mem-grid { max-height: 200px; overflow-y: auto; padding: 5px; }
+.mem-export { display: grid; } .mem-export .mx { text-align: left; min-height: 58px; padding: 8px 2px; border-bottom: 1px solid #DED2C0; } .mx b, .mx small { display: block; } .mx small { font-size: 12.5px; color: #6F675B; }
+
+/* アルバムから開いた小窓も同じ紙の色に */
+body:has(.main .mem) .modal-wrap { background: rgba(52,44,34,.5); }
+body:has(.main .mem) .modal-wrap:has(textarea, input) { align-items: flex-start; padding-top: calc(var(--top-gap) + var(--safe-t) + 20px); }
+body:has(.main .mem) .modal-wrap .modal { background: #FBF7EF; border-color: #DED2C0; color: #34332F; color-scheme: light; }
+body:has(.main .mem) .modal-wrap .modal h3 { color: #34332F; } body:has(.main .mem) .modal-wrap .modal .muted, body:has(.main .mem) .modal-wrap .modal .field label { color: #6F675B; }
+body:has(.main .mem) .modal-wrap .modal .modal-actions { background: #FBF7EF; flex-wrap: wrap; }
+body:has(.main .mem) .modal-wrap .modal .field :is(input, textarea) { background: #FFFDF8; border-color: #DED2C0; color: #34332F; font-size: 16px; }
+body:has(.main .mem) .modal-wrap .modal .field :is(input, textarea):focus { border-color: #B98D70; box-shadow: 0 0 0 3px rgba(185,141,112,.2); }
+body:has(.main .mem) .modal-wrap .modal .btn { min-height: 44px; padding-left: 13px; padding-right: 13px; background: transparent; border-color: #DED2C0; color: #34332F; }
+body:has(.main .mem) .modal-wrap .modal .btn-primary { background: #7F573D; border-color: #7F573D; color: #FFFDF8; }
+body:has(.main .mem) .modal-wrap .modal .btn-danger { background: #F6E3DE; border-color: #DDB4AC; color: #8E3E34; }
+body:has(.main .mem) .toast { background: #FFFDF8; border-color: #DED2C0; color: #34332F; box-shadow: 0 6px 20px rgba(82,58,36,.22); bottom: auto; top: calc(var(--top-gap) + var(--safe-t) + 40px); width: max-content; max-width: calc(100vw - 40px); font-size: 14px; }
+
+/* 閉じている左メニューの影が、明るい紙の端に出ないように */
+body:not(.menu-open):has(.main .mem) .sidebar { box-shadow: none; }
+body:has(.main .mem) .tabbar { box-shadow: none; }
