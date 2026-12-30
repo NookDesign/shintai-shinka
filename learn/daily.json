@@ -148,5 +148,70 @@
   "ask": "いくらまで減っても、落ち着いて続けられる？",
   "checked": "2026-12-30",
   "asOf": "2026-12"
+ },
+ {
+  "id": "daily-20261231",
+  "day": "2026-12-31",
+  "cat": "心理学・意思決定",
+  "title": "「やめる」より「始める」目標",
+  "lead": "新年の目標は「しない」より「する」で書いた人の方が続いた。",
+  "art": "<path d=\"M30 82l66-34 26 34z\" fill=\"#A6B3C5\"/><path d=\"M30 82h92v34H30z\" fill=\"#344258\"/><path d=\"M30 95h92\" stroke=\"#A6B3C5\" stroke-width=\"7\"/><circle cx=\"88\" cy=\"42\" r=\"10\" fill=\"#4B8FC4\"/><path d=\"M34 30l84 92M118 30l-84 92\" stroke=\"#F1F5F9\" stroke-width=\"8\" stroke-linecap=\"round\"/><path d=\"M142 76h34m-13-13l13 13-13 13\" fill=\"none\" stroke=\"#78BDE8\" stroke-width=\"7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M242 46c-14-12-44-8-44 26 0 28 20 52 34 52 5 0 7-3 10-3s5 3 10 3c14 0 34-24 34-52 0-34-30-38-44-26z\" fill=\"#F3B95F\"/><path d=\"M242 46c0-12 2-20 8-28\" fill=\"none\" stroke=\"#A6B3C5\" stroke-width=\"6\" stroke-linecap=\"round\"/><path d=\"M250 30c6-16 22-18 34-14-4 14-18 22-34 14z\" fill=\"#48C99A\"/><path d=\"M222 82l14 15 27-31\" fill=\"none\" stroke=\"#243247\" stroke-width=\"8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>",
+  "visual": {
+   "type": "compare",
+   "title": "1年後に「うまくいった」と答えた人",
+   "left": {
+    "ic": "🚫",
+    "t": "やめる型 47.1%",
+    "items": [
+     "お菓子をやめる",
+     "夜ふかししない"
+    ]
+   },
+   "right": {
+    "ic": "🌱",
+    "t": "始める型 58.9%",
+    "items": [
+     "果物を食べる",
+     "0時に布団に入る"
+    ]
+   },
+   "note": "割合はスウェーデンの研究。目標の文は一部こちらで作った例"
+  },
+  "points": [
+   "新年の目標を立てた約1,000人を、1年間追いかけたスウェーデンの研究。",
+   "うまくいったと答えた人は、1月は約89％、12月は約55％まで減った。",
+   "差は小さめで、結果は本人の申告。書き方だけが理由とは言い切れない。"
+  ],
+  "why": "「しない」だけでは、代わりに何をするかが決まらない。「する」で書くと、今日の行動がそのまま見える。",
+  "you": "「在庫をためない」は「毎週日曜に3着出品する」に。「サボらない」は「火曜に胸の種目を3セット」に言いかえられる。",
+  "quiz": {
+   "q": "「始める型」の目標はどれ？",
+   "choices": [
+    "毎朝、水を1杯飲む",
+    "ジュースをやめる",
+    "むだ遣いをしない"
+   ],
+   "a": 0,
+   "why": "「何をするか」が書いてあるのが始める型。残り2つはやめる型。"
+  },
+  "src": [
+   {
+    "label": "PLOS ONE 新年の目標の大規模実験（2020年・英語）",
+    "url": "https://journals.plos.org/plosone/article?id=10.1371/journal.pone.0234097"
+   },
+   {
+    "label": "ストックホルム大学 研究の紹介（英語）",
+    "url": "https://www.su.se/english/news/articles/2022-02-07-how-to-succeed-in-keeping-your-new-years-resolution?cache=ti"
+   }
+  ],
+  "kw": [
+   "新年の抱負",
+   "目標設定",
+   "習慣化",
+   "行動心理学"
+  ],
+  "action": "来年の目標を1つ、「〜する」の形で書く。",
+  "ask": "来年やめたいことの代わりに、何を始める？",
+  "checked": "2026-12-31"
  }
 ]
