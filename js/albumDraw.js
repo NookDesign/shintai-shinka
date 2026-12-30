@@ -78,10 +78,27 @@ function tape(g, it) {
   g.closePath(); g.globalAlpha *= 0.82; g.fillStyle = colorOf(it.color); g.fill();
   g.save(); g.clip(); g.fillStyle = 'rgba(255,255,255,.22)'; for (let x = -w / 2 - h; x < w / 2; x += 18) { g.beginPath(); g.moveTo(x, h / 2); g.lineTo(x + h, -h / 2); g.lineTo(x + h + 7, -h / 2); g.lineTo(x + 7, h / 2); g.fill(); } g.restore();
 }
-export const STICKERS = { flower: '花', star: '星', heart: 'ハート', leaf: '葉', sparkle: 'きらめき', stamp: '切手' };
-function sticker(g, it) {
-  const c = colorOf(it.color); g.scale(it.size / 100, it.size / 100); g.lineJoin = g.lineCap = 'round'; g.lineWidth = 5; g.strokeStyle = c; g.fillStyle = c;
-  const soft = () => { const a = g.globalAlpha; g.globalAlpha = a * 0.38; g.fill(); g.globalAlpha = a; g.stroke(); };
+export const STICKERS = { bouquet: '花束', flower: '花', star: '星', heart: 'ハート', leaf: '葉', sparkle: 'きらめき', stamp: '切手' };
+// シールは白いフチ付きの切り抜き風。1回目で白いフチと影、2回目で絵を描く
+function sticker(g, it, k = 1) {
+  if (it.kind !== 'stamp' && !it.flat) { g.save(); shadow(g, k, 7, 3, 0.3); shape(g, it, true); g.restore(); }
+  shape(g, it, false);
+}
+function bouquet(g, it, cut) {
+  const c = colorOf(it.color), P = (fill, line) => { g.fillStyle = fill; g.fill(); if (cut) { g.lineWidth = 13; g.strokeStyle = '#FFFEFB'; } else { g.lineWidth = 1.6; g.strokeStyle = line; } g.stroke(); };
+  const W = '#FFFEFB', leaf = (x, y, a, l) => { g.save(); g.translate(x, y); g.rotate(a); g.beginPath(); g.moveTo(0, 0); g.quadraticCurveTo(l * 0.5, -l * 0.34, l, 0); g.quadraticCurveTo(l * 0.5, l * 0.34, 0, 0); P(cut ? W : '#9BA886', '#69745A'); if (!cut) { g.beginPath(); g.moveTo(4, 0); g.lineTo(l * 0.85, 0); g.stroke(); } g.restore(); };
+  const fl = (x, y, r, n, a0) => { for (let i = 0; i < n; i++) { const a = a0 + (i * 2 * Math.PI) / n; g.beginPath(); g.ellipse(x + Math.cos(a) * r * 0.58, y + Math.sin(a) * r * 0.58, r * 0.52, r * 0.34, a, 0, 7); P(cut ? W : '#FBF3EA', c); } if (cut) return; g.fillStyle = c; g.globalAlpha *= 0.3; g.beginPath(); g.arc(x, y, r * 0.5, 0, 7); g.fill(); g.globalAlpha /= 0.3; g.beginPath(); g.arc(x, y, r * 0.2, 0, 7); P('#DDBD74', '#B98D70'); };
+  leaf(2, 12, 0.5, 44); leaf(-2, 14, 1.7, 42); leaf(-6, 8, 2.7, 42); leaf(6, -8, -0.75, 46); leaf(-8, -8, -2.5, 38);
+  fl(-13, 6, 27, 6, 0.3); fl(17, -10, 22, 5, 0.9); fl(12, 20, 14, 5, 0.2);
+}
+function shape(g, it, cut) {
+  const c = cut ? '#FFFEFB' : colorOf(it.color); g.save(); g.scale(it.size / 100, it.size / 100); g.lineJoin = g.lineCap = 'round';
+  if (it.kind === 'bouquet') bouquet(g, it, cut); else draw1(g, it, c, cut);
+  g.restore();
+}
+function draw1(g, it, c, cut) {
+  g.lineWidth = cut ? 20 : 5; g.strokeStyle = c; g.fillStyle = c;
+  const soft = () => { const a = g.globalAlpha; g.globalAlpha = cut ? a : a * 0.5; g.fill(); g.globalAlpha = a; g.stroke(); };
   if (it.kind === 'heart') { g.beginPath(); g.moveTo(1, 38); g.bezierCurveTo(-62, -2, -40, -46, -14, -38); g.bezierCurveTo(-4, -35, 0, -26, 1, -18); g.bezierCurveTo(6, -36, 22, -44, 36, -32); g.bezierCurveTo(54, -14, 34, 16, 1, 38); soft(); }
   else if (it.kind === 'star') { g.beginPath(); for (let i = 0; i < 10; i++) { const r = i % 2 ? 19 : 43, a = -Math.PI / 2 + i * Math.PI / 5 + (i % 3) * 0.03; g[i ? 'lineTo' : 'moveTo'](Math.cos(a) * r, Math.sin(a) * r); } g.closePath(); soft(); }
   else if (it.kind === 'leaf') { g.beginPath(); g.moveTo(-34, 38); g.quadraticCurveTo(-6, 6, 30, -40); g.stroke(); for (const [x, y, d] of [[-14, 14, 1], [2, -4, -1], [16, -22, 1], [-20, 22, -1]]) { g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + (d > 0 ? 26 : -8), y + (d > 0 ? 8 : -26), x + (d > 0 ? 30 : -24), y + (d > 0 ? -10 : -20)); g.quadraticCurveTo(x + (d > 0 ? 12 : -20), y + (d > 0 ? -8 : -2), x, y); soft(); } }
@@ -91,7 +108,7 @@ function sticker(g, it) {
     g.lineWidth = 2.5; g.setLineDash([1, 7]); g.strokeRect(-38, -48, 76, 96); g.setLineDash([]); g.lineWidth = 4; g.beginPath(); g.moveTo(-24, 24); g.lineTo(-6, -4); g.lineTo(6, 12); g.lineTo(14, 2); g.lineTo(26, 24); g.stroke(); g.beginPath(); g.arc(13, -20, 7, 0, 7); g.stroke();
   } else { // 花
     for (let i = 0; i < 5; i++) { const a = -Math.PI / 2 + i * Math.PI * 0.4; g.beginPath(); g.ellipse(Math.cos(a) * 24, Math.sin(a) * 24, 20, 14, a, 0, 7); soft(); }
-    g.beginPath(); g.arc(0, 0, 9, 0, 7); g.fillStyle = '#F4EFE6'; g.fill(); g.stroke();
+    g.beginPath(); g.arc(0, 0, 9, 0, 7); g.fillStyle = cut ? c : '#F4EFE6'; g.fill(); g.stroke();
   }
 }
 function ticket(g, it, k) {
@@ -100,7 +117,7 @@ function ticket(g, it, k) {
   shadow(g, k, 8, 3, 0.2); g.fillStyle = COLORS.kraft; g.fill(); noShadow(g);
   g.strokeStyle = COLORS.brown; g.lineWidth = 2; g.strokeRect(16, 12, w - 32, h - 24);
   g.setLineDash([5, 6]); g.beginPath(); g.moveTo(w - 58, 12); g.lineTo(w - 58, h - 12); g.stroke(); g.setLineDash([]);
-  g.save(); g.translate(w - 37, h / 2); sticker(g, { kind: 'star', size: 26, color: 'brown' }); g.restore();
+  g.save(); g.translate(w - 37, h / 2); shape(g, { kind: 'star', size: 26, color: 'brown' }, false); g.restore();
   const tw = w - 58 - 36, rows = [it.place, it.date].filter(Boolean);
   g.fillStyle = COLORS.ink; g.textBaseline = 'middle'; g.textAlign = 'center';
   if (!rows.length) { g.strokeStyle = COLORS.brown; g.lineWidth = 2; for (const y of [0.36, 0.5, 0.64]) { g.beginPath(); g.moveTo(34, h * y); g.lineTo(26 + tw - 6, h * y); g.stroke(); } return; }
@@ -135,17 +152,21 @@ function photo(g, it, k, img) {
 }
 
 // ---------- ページ ----------
+function plate(g, it, k, h) { // 文字の下に敷く細いラベル
+  g.font = `${it.size}px ${fontOf(it.font)}`; const w = Math.min(it.w, Math.max(...wrapText(g, it.text, it.w).map((l) => g.measureText(l).width))) + 32;
+  shadow(g, k, 5, 2, 0.25); g.fillStyle = it.plate; g.fillRect(-w / 2, -h / 2 - 2, w, h + 4); noShadow(g);
+}
 export function drawItem(g, it, k, getImg) {
   const mid = it.type === 'tape' || it.type === 'sticker', h = it.type === 'text' ? measure(it) : it.h;
   g.save(); g.globalAlpha = it.opacity ?? 1;
   g.translate(mid ? it.x : it.x + it.w / 2, mid ? it.y : it.y + h / 2); g.rotate((it.rot || 0) * Math.PI / 180);
   if (it.type === 'photo') photo(g, it, k, getImg(it.photoId));
   else if (it.type === 'tape') tape(g, it);
-  else if (it.type === 'sticker') sticker(g, it);
+  else if (it.type === 'sticker') sticker(g, it, k);
   else if (it.type === 'ticket') ticket(g, it, k);
   else if (it.type === 'note') noteCard(g, it, k);
   else if (it.type === 'label') { g.translate(-it.w / 2, -it.h / 2); shadow(g, k, 9, 3, 0.18); g.fillStyle = it.color; g.fillRect(0, 0, it.w, it.h); noShadow(g); g.strokeStyle = 'rgba(185,141,112,.55)'; g.lineWidth = 2; g.strokeRect(12, 12, it.w - 24, it.h - 24); }
-  else if (it.type === 'text') { g.font = `${it.size}px ${fontOf(it.font)}`; g.fillStyle = it.color || COLORS.ink; drawLines(g, wrapText(g, it.text, it.w), -it.w / 2, -h / 2, it.w, it.size, it.align); }
+  else if (it.type === 'text') { if (it.plate) plate(g, it, k, h); g.font = `${it.size}px ${fontOf(it.font)}`; g.fillStyle = it.color || COLORS.ink; drawLines(g, wrapText(g, it.text, it.w), -it.w / 2, -h / 2, it.w, it.size, it.align); }
   g.restore();
 }
 // g に x から幅 px のページを1枚描く。getImg(photoId) は読み込み済みの画像か null
