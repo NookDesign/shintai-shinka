@@ -379,7 +379,7 @@ export async function flowCard(onChange) {
 }
 async function flowForm(k) {
   const L = await getLife(), T = flowTimes(L), it = FLOW_ITEMS[k], x = T[k];
-  const time = (n, label, v, end = false) => `<div class="field" style="flex:1 1 0"><label>${label}</label>${timeSel(n, v, { end })}</div>`;
+  const time = (n, label, v, end = false) => `<div class="field" style="flex:1 1 0"><label>${label}</label>${timeSel(n, v, { end, list: false })}</div>`;
   const row = (...xs) => `<div class="row" style="gap:8px">${xs.join('')}</div>`;
   const num = (n, label, v) => `<div class="field" style="flex:1 1 0"><label>${label}</label><input type="number" inputmode="decimal" step="0.5" min="0" name="${n}" value="${v}"></div>`;
   const auto = { gym: !L.gymStart && '起床の5分後', bizAm: !(L.bizAmStart || L.bizAmEnd) && '筋トレの後から出発準備まで', bizPm: !(L.bizPmStart || L.bizPmEnd) && '本業の終わりから就寝まで' }[k];

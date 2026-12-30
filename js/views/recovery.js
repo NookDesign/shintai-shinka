@@ -85,7 +85,7 @@ export async function recoveryForm(existing = null) {
     <div class="row" style="gap:8px"><div class="field" style="flex:1.3 1 0"><label>日付（起床した日）</label><input type="date" name="date" value="${esc(r.date)}" max="${today()}"></div>
     <div class="field" style="flex:1 1 0"><label>仮眠（分）</label><input type="number" inputmode="numeric" name="nap" placeholder="例 40" value="${r.napMin ?? ''}"></div></div>
     <div class="row rc-time" style="gap:8px"><div class="field" style="flex:1 1 0"><label>就寝</label>${timeSel('bed', r.bedTime, { empty: true, end: true })}</div>
-    <div class="field" style="flex:1 1 0"><label>起床</label>${timeSel('wake', r.wakeTime, { empty: true })}</div>
+    <div class="field" style="flex:1 1 0"><label>起床</label>${timeSel('wake', r.wakeTime, { empty: true, now: true })}</div>
     <div class="field" style="flex:0.6 1 0"><label>夜の睡眠</label><div class="calc" data-calc>—</div></div></div>
     <p class="small muted" style="margin:0 0 6px">1日は5:00〜29:00です。夜0時以降に寝た時は 24〜28 時（翌1:30 は 25:30）を選びます。</p>
     ${scaleRow('fatigue', '疲労', r.fatigue)}${useMap ? `<div class="rc-row"><span class="rc-lbl">筋肉痛</span><span class="small muted rc-map">身体マップ：${esc(Object.entries(r.soreMap).filter(([, v]) => v >= 1).map(([k, v]) => `${k} ${LEVELS[v]}`).join('・') || 'なし')}</span></div>` : `${scaleRow('soreness', '筋肉痛', r.soreness)}

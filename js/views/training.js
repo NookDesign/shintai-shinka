@@ -1,6 +1,6 @@
 import * as db from '../db.js';
 import { BODY_PARTS, EQUIPMENT, exerciseMap, lastRecord, personalBest, similarRecords, suggestNext, detectPR, entryVolume, sessionVolume, monthlyStats, partFrequency, lastTrainedByPart, epley, repRange, setRpe } from '../data.js';
-import { h, esc, today, addDays, jpDate, num, toast, modal, confirmDialog, daysBetween, weekStart, signed, groupTabs, calendarToday, dayTime, dayClock, to24, timeSel, bindTimeSel, setTimeSel } from '../util.js';
+import { h, esc, today, addDays, jpDate, num, toast, modal, confirmDialog, daysBetween, weekStart, signed, groupTabs, calendarToday, dayTime, dayClock, to24, timeSel, bindTimeSel } from '../util.js';
 import { soreFold } from '../soremap.js';
 import { periodChart, barList, barChart } from '../charts.js';
 import { todayCards, itemLine, getTodayMenu } from '../todayMenu.js';
@@ -134,6 +134,8 @@ async function editor(c, editId, params = {}) {
   let restored = false;
   if (original) { if (draft && draft.editId === original.id && draft.state) { state = draft.state; restored = true; } }
   else if (draft && draft.state && (draft.state.entries || []).length && (draft.state.date >= today() || hasUnsaved(draft.state) || isContinuing(draft))) { state = draft.state; restored = true; }
+  // 開始・終了だけ先に入れて閉じた今日の下書き：時刻を引き継ぐ（種目はまだ無いので、メニューの読み込みは通常どおり）
+  else if (draft?.state && draft.state.date === today() && (draft.state.startTime || draft.state.endTime)) state = draft.state;
   // 「保存する」を押さないまま日付が変わった下書き。捨てずに、その日の記録として保存できるようにする
   const past = restored && !original && state.date < today();
   const unsavedPast = past && hasUnsaved(state);
@@ -219,8 +221,8 @@ async function editor(c, editId, params = {}) {
   const meta = h(`<div class="card"><div class="row">
     <div class="field"><label>日付</label><input type="date" name="date" value="${state.date}" max="${today()}"></div></div>
     ${!original && state.date === today() && state.date !== calendarToday() ? `<p class="small muted" style="margin:0 0 8px">1日は5:00〜29:00なので、翌朝5時までは${jpDate(state.date)}の記録になります。</p>` : ''}
-    <div class="time-row"><div class="field"><label>開始<button type="button" class="time-now" data-now="start">今</button></label>${timeSel('start', state.startTime, { empty: true })}</div>
-    <div class="field"><label>終了<button type="button" class="time-now" data-now="end">今</button></label>${timeSel('end', state.endTime, { empty: true, end: true })}</div>
+    <div class="time-row"><div class="field"><label>開始</label>${timeSel('start', state.startTime, { empty: true, now: true })}</div>
+    <div class="field"><label>終了</label>${timeSel('end', state.endTime, { empty: true, end: true, now: true })}</div>
     <div class="field"><label>所要時間</label><div class="dur-box"></div></div></div>
     <div class="field manual-dur" style="display:none"><label>所要時間（分・開始と終了がない場合）</label><input type="number" inputmode="numeric" name="dur" placeholder="未入力可" value="${state.durationMin ?? ''}"></div>
     <p class="small muted plan-time" style="margin:0 0 8px"></p>
@@ -239,10 +241,9 @@ async function editor(c, editId, params = {}) {
     if (d != null) state.durationMin = d; else state.durationMin = num(meta.querySelector('[name=dur]').value);
     const pd = plan.days[state.planDow ?? dowOf(state.date)];
     const planned = gymMinutes(pd) || plan.plannedMin || null;
-    meta.querySelector('.dur-box').innerHTML = state.durationMin != null ? `${state.durationMin}分${planned ? `<small>予定${planned}分との差 ${state.durationMin - planned >= 0 ? '+' : '−'}${Math.abs(state.durationMin - planned)}分</small>` : ''}` : (st ? '<small>終了時に「今」を押す</small>' : '<small>開始時に「今」を押す</small>');
+    meta.querySelector('.dur-box').innerHTML = state.durationMin != null ? `${state.durationMin}分${planned ? `<small>予定${planned}分との差 ${state.durationMin - planned >= 0 ? '+' : '−'}${Math.abs(state.durationMin - planned)}分</small>` : ''}` : (st ? '<small>終了したら「今の時間にする」を押す</small>' : '<small>開始する時に「今の時間にする」を押す</small>');
     meta.querySelector('.plan-time').textContent = pd?.time ? `${timeText(pd)}。時間内に終わらない時はフォームや休憩を削らず、補助種目を減らして調整。` : '';
   };
-  meta.querySelectorAll('[data-now]').forEach((b) => { b.onclick = () => { setTimeSel(meta, b.dataset.now, dayTime(new Date())); calcDur(); changed(); }; });
   meta.querySelectorAll('[name=start],[name=end],[name=dur],[name=note]').forEach((i) => i.addEventListener('input', () => { calcDur(); state.note = meta.querySelector('[name=note]').value; changed(); }));
   meta.querySelector('[name=sfat]').onchange = (e) => { state.fatigue = e.target.value ? Number(e.target.value) : null; changed(); };
   meta.querySelector('[name=disc]').oninput = (e) => { state.discomfort = e.target.value; changed(); };

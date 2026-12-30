@@ -686,7 +686,7 @@ input, select, textarea { font-size: max(16px, 1em); }
 .time-row .field:last-child { grid-column: 1 / -1; }
 .time-row .dur-box { height: auto; min-height: 24px; }
 .time-row .field { margin-bottom: 6px; }
-.time-now { font-size: 11px; color: var(--blue); background: none; border: 0; padding: 0 0 0 6px; cursor: pointer; }
+
 .dur-box { height: 48px; display: flex; flex-direction: column; justify-content: center; font-weight: 700; color: var(--blue); line-height: 1.2; }
 .dur-box small { font-weight: 500; font-size: 11px; color: var(--muted); }
 .sum-hero { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 8px; text-align: center; }
@@ -775,9 +775,11 @@ input, select, textarea { font-size: max(16px, 1em); }
 .sched-stack { display: flex; flex-direction: column; gap: 14px; }
 .sched-stack > .page-head { margin-bottom: 6px; }
 .sched-stack > .card, .sched-stack > .grid { margin: 0; }
-.tsel { display: flex; align-items: center; gap: 4px; }
+.tsel { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 .tsel select { flex: 1 1 0; min-width: 0; font-size: 16px; padding-left: 8px; padding-right: 4px; text-align: center; }
-@media (max-width: 520px) { .rc-time { flex-wrap: wrap; } .rc-time .field { flex: 1 1 40% !important; } .rc-time .field:last-child { flex: 1 1 100% !important; } }
+@media (max-width: 520px) { .rc-time { flex-wrap: wrap; align-items: flex-start; } .rc-time .field { flex: 1 1 40% !important; } .rc-time .field:last-child { flex: 1 1 100% !important; } }
+/* 「今の時間にする」：欄の下に幅いっぱい（指で押せる44px） */
+.tsel .time-now { flex: 1 1 100%; min-height: 44px; margin-top: 4px; padding: 0 6px; border: 1px solid var(--blue); border-radius: 12px; background: rgba(120, 189, 232, .12); color: var(--blue); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
 .tsel span { color: var(--muted); font-weight: 700; }
 
 /* v0.9.0：左メニュー8項目＋身体管理の小項目（身体管理を開いている間だけ表示） */
