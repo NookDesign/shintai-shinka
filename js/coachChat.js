@@ -4,11 +4,11 @@
 // ・数値の推定（ご飯1合・プロテイン1杯など）は「推定」と明記する。
 // ・answer() が返すのは吹き出しの配列 [{ text, link?: { href, label } }]。会話の履歴は setting coachChat に保存。
 import * as db from './db.js';
-import { lastRecord, suggestNext, getGoals, requiredPace } from './data.js';
+import { lastRecord, suggestNext, withPlanItem, getGoals, requiredPace } from './data.js';
 import { today, addDays, weekStart, jpDate, avg, dayHour } from './util.js';
 import { loadTrainerContext } from './trainerUI.js';
 import { evaluateDay, dayNutrition } from './trainer.js';
-import { getPlan, todayAdvice, isTrainingDay, itemName, weekReport, DOW_JP, REST_TEXT, dowOf } from './plan.js';
+import { getPlan, todayAdvice, isTrainingDay, itemName, weekReport, DOW_JP, restText, dowOf } from './plan.js';
 import { getTodayMenu } from './todayMenu.js';
 import { findExercise } from './chatRecords.js';
 import * as adv from './coachAdvisor.js';
@@ -74,7 +74,7 @@ export async function loadChatData(now = new Date()) {
     const done = Math.max(doneSets[i.exerciseId] || 0, ...names.map((n) => doneNames[n] || 0));
     const complete = !!doneFlag[i.exerciseId] || done >= i.sets;
     const ex = ctx.exMap[i.exerciseId];
-    const sug = suggestNext(lastRecord(ctx.sessions, i.exerciseId, { beforeDate: addDays(tt, -1) }), ex ? { ...ex, repLo: i.repLo, repHi: i.repHi } : null, { failureOk: plan.intensity !== 'rir' });
+    const sug = suggestNext(lastRecord(ctx.sessions, i.exerciseId, { beforeDate: addDays(tt, -1) }), withPlanItem(ex, i), { failureOk: plan.intensity !== 'rir' });
     return { ...i, name: itemName(i, ctx.exMap), done, left: complete ? 0 : Math.max(0, i.sets - done), complete, sug };
   });
   const day = evaluateDay(ctx, t, { final: false });
@@ -237,7 +237,7 @@ function ansMenu(d) {
   const { adv, items } = d;
   if (!d.trainingDay) return [B(`今日は休息日（${adv.plan.purpose || '回復を優先'}）。メニューはない。`)];
   if (!d.sched.train && d.menuDow == null && !d.started) return [B(`【結論】今日（${DOW_JP[dowOf(d.tt)]}）の筋トレは${d.sched.trainWhy}。予定メニューは「${adv.plan.title}」だが、今日はやらない。`), B(d.sched.notes.join('\n') || (adv.plan.optional ? '今週は週4回の設定。余裕があれば「生活スケジュール」で週5回に切り替えれば土曜も予定に入る。' : '休んだ分は翌日に詰め込まない。'), { href: '#schedule', label: '生活スケジュール' })];
-  const out = [B(`今日のメニューは「${adv.plan.title}」。\n${items.map((i) => `・${i.name} ${i.sets}セット×${i.repLo}〜${i.repHi}回${i.rest ? `（${REST_TEXT[i.rest]}）` : ''}${i.done ? `　済${Math.min(i.done, i.sets)}/${i.sets}` : ''}`).join('\n')}`, { href: `#training?new=1&plan=1&menu=${d.menuDow ?? dowOf(d.tt)}`, label: '記録する' })];
+  const out = [B(`今日のメニューは「${adv.plan.title}」。\n${items.map((i) => `・${i.name} ${i.sets}セット×${i.repLo}〜${i.repHi}回${restText(i) ? `（${restText(i)}）` : ''}${i.done ? `　済${Math.min(i.done, i.sets)}/${i.sets}` : ''}`).join('\n')}`, { href: `#training?new=1&plan=1&menu=${d.menuDow ?? dowOf(d.tt)}`, label: '記録する' })];
   const notes = adv.notes.filter((x) => !x.startsWith('今日の予定「'));
   if (notes.length) out.push(B(notes.map((x) => '・' + x).join('\n')));
   return out;
@@ -372,7 +372,7 @@ const DID = /(やった|やってきた|やりました|終わった|おわっ�
 function todayByName(d) {
   const by = new Map();
   const add = (e) => { const ex = d.ctx.exMap[e.exerciseId]; if (!ex) return; const sets = (e.sets || []).filter((x) => Number(x.reps) > 0); if (!sets.length) return;
-    const g = by.get(ex.name) || { ex, sets: [] }; g.sets.push(...sets.map((x) => ({ weight: Number(x.weight) || 0, reps: Number(x.reps) }))); by.set(ex.name, g); };
+    const g = by.get(ex.name) || { ex, sets: [] }; g.sets.push(...sets.map((x) => ({ weight: Number(x.weight) || 0, reps: Number(x.reps), ...(x.rpe != null ? { rpe: x.rpe } : {}) }))); by.set(ex.name, g); };
   d.todaySessions.filter((s) => !d.draft?.id || s.id !== d.draft.id).forEach((s) => s.entries.forEach(add));
   (d.draft?.entries || []).forEach(add);
   return by;
@@ -384,7 +384,7 @@ function judgeExercise(d, g) {
   const topW = Math.max(...g.sets.map((x) => x.weight));
   const reps = g.sets.reduce((a, x) => a + x.reps, 0);
   const item = d.items.find((i) => i.name === g.ex.name);
-  const exR = item ? { ...g.ex, repLo: item.repLo, repHi: item.repHi } : g.ex;
+  const exR = withPlanItem(g.ex, item);
   const sug = suggestNext({ date: d.tt, sets: g.sets }, exR, { failureOk: d.plan.intensity !== 'rir' });
   let verdict;
   if (!prev) verdict = '初回の記録だ。これが基準になる。次からはこの数字を超えにいく。';
@@ -462,11 +462,11 @@ function ansLift(d, ex) {
   const lo = item?.repLo || ex.repLo || 8, hi = item?.repHi || ex.repHi || 12;
   const top = pr.last.sets.filter((x) => (Number(x.weight) || 0) === pr.last.top);
   const allHi = top.length >= (item?.sets || 1) && top.every((x) => Number(x.reps) >= hi);
-  const sug = suggestNext({ date: pr.last.date, sets: pr.last.sets }, { ...ex, repLo: lo, repHi: hi }, { failureOk: d.plan.intensity !== 'rir' });
+  const sug = suggestNext({ date: pr.last.date, sets: pr.last.sets }, withPlanItem({ ...ex, repLo: lo, repHi: hi }, item), { failureOk: d.plan.intensity !== 'rir' });
   return [
-    B(`【結論】${allHi ? `上げていい。${sug ? sug.text : ''}` : `まだ上げない。${pr.last.top}kgのまま回数を伸ばす。`}`),
+    B(`【結論】${sug?.up ? `上げていい。${sug.text}` : `まだ上げない。${sug ? sug.text : `${pr.last.top}kgのまま回数を伸ばす。`}`}`),
     B(`【記録】前回（${jpDate(pr.last.date)}）${pr.last.sets.map((x) => `${Number(x.weight) || 0}kg×${x.reps}`).join(' / ')}\n目標 ${item?.sets || '—'}セット×${lo}〜${hi}回。${allHi ? '全セットで上限に届いている。' : `上限${hi}回に届いていないセットがある。`}`),
-    B(`【ルール】全セットで上限回数に届いたら、最小単位（ダンベル1〜2kg・マシン/バーベル2.5kg前後）で上げる。上げた後もフォームを崩さない。フォームが崩れた回は数えない。${ex.name.includes('ベンチ') ? '\nベンチはセーフティを必ず設定。' : ''}`),
+    B(`【ルール】全セットで上限回数に届いたら、余力（あと1〜2回）を守れていれば、器具の最小刻みで上げる。上げた後は下限の回数から再スタート。上げた後もフォームを崩さない。フォームが崩れた回は数えない。${ex.name.includes('ベンチ') ? '\nベンチはセーフティを必ず設定。' : ''}`),
   ];
 }
 // 今日、何を意識するか

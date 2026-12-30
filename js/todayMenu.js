@@ -3,10 +3,10 @@
 import * as db from './db.js';
 import { exerciseMap } from './data.js';
 import { h, esc, today, jpDate } from './util.js';
-import { getPlan, todayAdvice, isTrainingDay, itemName, menuChoices, dowOf, DOW_JP, REST_TEXT } from './plan.js';
+import { getPlan, todayAdvice, isTrainingDay, itemName, menuChoices, dowOf, DOW_JP, restText, itemRir } from './plan.js';
 import { soreMapCard } from './soremap.js';
 
-export const itemLine = (i, exMap, done = false) => `<div class="li plan-item"><div class="grow"><div class="t">${esc(itemName(i, exMap))}${done ? ' <span class="green small">✓ 済</span>' : ''}</div><div class="s">${i.sets}セット × ${i.repLo}〜${i.repHi}回${i.rest ? `・${REST_TEXT[i.rest] || ''}` : ''}${i.startWeight ? `・基準 ${i.startWeight}kg` : ''}</div>${i.warmup ? `<div class="s plan-note">ウォームアップ：${esc(i.warmup)}（本番に数えない）</div>` : ''}${i.note ? `<div class="s plan-note">${esc(i.note)}</div>` : ''}</div></div>`;
+export const itemLine = (i, exMap, done = false, full = false) => `<div class="li plan-item"><div class="grow"><div class="t">${esc(itemName(i, exMap))}${done ? ' <span class="green small">✓ 済</span>' : ''}</div><div class="s">${i.sets}セット × ${i.repLo}〜${i.repHi}回${restText(i) ? `・${restText(i)}` : ''}${i.startWeight ? `・基準 ${i.startWeight}kg` : ''}${full ? `・余力${itemRir(i).join('〜')}` : ''}</div>${full ? `<div class="s">${i.machine ? `<span class="badge badge-real">店舗</span> ${esc(i.machine)}` : '<span class="badge">自分で追加</span>'}${i.alts?.length ? `<br><span class="badge">代替</span> ${esc(i.alts.join('・'))}` : ''}</div>` : ''}${i.warmup ? `<div class="s plan-note">ウォームアップ：${esc(i.warmup)}（本番に数えない）</div>` : ''}${i.note ? `<div class="s plan-note">${esc(i.note)}</div>` : ''}</div></div>`;
 
 export async function getTodayMenu(plan, t = today()) {
   const s = await db.getSetting('todayMenu', null);

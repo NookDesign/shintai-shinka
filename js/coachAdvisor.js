@@ -3,8 +3,8 @@
 // ・推定値（ご飯・プロテイン・時間の見積り）は「推定」と明記する。
 // ・本人方針：余力1〜2回（2026-12-15）／週4回 土 下半身・日 上半身・火 押す日・水 引く日、脚は週1回／目標日に合わせた増量／睡眠を削らない／休んだ分を翌日に詰め込まない。
 import { addDays, weekStart, jpDate, avg } from './util.js';
-import { lastRecord, suggestNext } from './data.js';
-import { setsByPart, plannedSetsByPart, planDay, isTrainingDay, menuChoices, DOW_JP, WEEK_ORDER, dowOf, itemName, REST_TEXT, plannedMinutes } from './plan.js';
+import { lastRecord, suggestNext, withPlanItem } from './data.js';
+import { setsByPart, plannedSetsByPart, planDay, isTrainingDay, menuChoices, DOW_JP, WEEK_ORDER, dowOf, itemName, restText, restMin, scheduleSince, plannedMinutes } from './plan.js';
 import { loadLifeData, daySchedule, weekSummary, hm, hShort } from './life.js';
 import { dayNutrition } from './trainer.js';
 
@@ -99,7 +99,7 @@ export async function diagnose(d) {
   // 筋トレ頻度
   const ws = weekSummary(life, plan, t, t);
   const prevWs = weekSummary(life, plan, addDays(weekStart(t), -7), t);
-  if (prevWs.trainedCount < 4 && weekStart(t) > (plan.adoptedAt || t) && addDays(weekStart(t), -7) >= weekStart(plan.adoptedAt || t)) add({ area: '筋トレ', level: 'mid', title: '先週の筋トレが週4回に届いていない', fact: `先週 ${prevWs.trainedCount}回（目標 週4回）。`, action: '休んだ分を翌日に詰め込まず、今週は土・日・火・水の4回を確実にやる。' });
+  if (prevWs.trainedCount < 4 && weekStart(t) > (scheduleSince(plan) || t) && addDays(weekStart(t), -7) >= weekStart(scheduleSince(plan) || t)) add({ area: '筋トレ', level: 'mid', title: '先週の筋トレが週4回に届いていない', fact: `先週 ${prevWs.trainedCount}回（目標 週4回）。`, action: '休んだ分を翌日に詰め込まず、今週は土・日・火・水の4回を確実にやる。' });
   // 部位のトレーニング量（計画開始から7日以上たってから。直近14日 実績 vs 計画）
   const from = [addDays(t, -13), plan.adoptedAt || t].sort().pop();
   const spanDays = Math.round((new Date(t) - new Date(from)) / 86400000) + 1;
@@ -118,7 +118,8 @@ export async function diagnose(d) {
   const stalls = [], ups = [], ready = [];
   for (const it of mainItems(plan)) {
     const pr = exerciseProgress(ctx, it.exerciseId, t);
-    const atTop = pr.n && pr.last.sets.filter((x) => (Number(x.weight) || 0) === pr.last.top).length >= it.sets && pr.last.sets.filter((x) => (Number(x.weight) || 0) === pr.last.top).every((x) => Number(x.reps) >= it.repHi);
+    // 全セットで上限の回数に届き、目標の余力を守れている時だけ（次回の目安と同じ判定）
+    const atTop = pr.n && suggestNext({ date: pr.last.date, sets: pr.last.sets }, withPlanItem(ctx.exMap[it.exerciseId], it), { failureOk: plan.intensity !== 'rir' })?.up;
     if (atTop && pr.last.top > 0) { ready.push(`${itemName(it, ctx.exMap)}（${pr.last.top}kg×${it.repHi}回を全セット達成）`); continue; }
     if (pr.n >= 3 && pr.stall >= 2) stalls.push(`${itemName(it, ctx.exMap)}（${pr.stall}回連続で伸びなし・${pr.last.top}kg×${pr.last.topReps}回）`);
     if (pr.n >= 2 && pr.last.top > pr.first.top) ups.push(itemName(it, ctx.exMap));
@@ -225,10 +226,10 @@ export function ansGoal(d, g) {
 export function ansTime(d) {
   const p = d.adv.plan;
   if (!isTrainingDay(p)) return [B('【結論】今日は休養日。時間の調整は不要。')];
-  const est = (i) => { const rest = i.rest === 'big' ? 2.5 : 1.5; return Math.round(i.sets * (0.75 + rest)); };
+  const est = (i) => Math.round(i.sets * ((i.uni ? 1.5 : 0.75) + restMin(i)) + 1.5);
   const rows = (p.items || []).map((i, k) => ({ i, k, m: est(i) }));
   const total = rows.reduce((a, x) => a + x.m, 0);
-  const out = [B(`【結論】今日の「${p.title}」は約${total}分（推定：1セット約45秒＋休憩${REST_TEXT.big.replace('休憩 ', '')}または${REST_TEXT.small.replace('休憩 ', '')}）。本番の枠は${p.time?.main || 48}分（ジム利用は最大60分）。${total <= (p.time?.main || 48) + 2 ? '休憩を守ってもほぼ収まる。' : '少し超える。'}`)];
+  const out = [B(`【結論】今日の「${p.title}」は約${total}分（推定：1セット約45秒＋種目ごとの休憩＋移動1.5分）。本番の枠は${p.time?.main || 48}分（ジム利用は最大60分）。${total <= (p.time?.main || 48) + 2 ? '休憩を守ってもほぼ収まる。' : '少し超える。'}`)];
   out.push(B(`【種目ごとの目安】\n${rows.map((x) => `・${itemName(x.i, d.ctx.exMap)} ${x.i.sets}セット → 約${x.m}分`).join('\n')}`));
   out.push(B(`【時間内に終わらない時】\n・削らない：メイン種目（最初の1〜2種目）と、必要な休憩・フォーム\n・調整する：最後の補助種目のセットを1つ減らす（例：${itemName(rows[rows.length - 1].i, d.ctx.exMap)}）\n・準備を速くする：次の種目のマシンを休憩中に確認しておく\n・休んだ種目を翌日に回さない`));
   return out;
@@ -236,7 +237,7 @@ export function ansTime(d) {
 
 // 短時間でやりたい：今日のメニューの残りから、指定の時間（なければ30分）に収まる短縮版を組む
 // ・削る順番：補助種目のセット → 補助種目 → メイン種目の3セット目。メイン種目と休憩・フォーム・ウォームアップは削らない
-// ・時間は推定（1セット約45秒＋休憩 大きな種目2.5分・補助1.5分）
+// ・時間は推定（1セット約45秒＋休憩 種目ごとの設定）
 export function minutesFromText(text) {
   const n = String(text).replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xFEE0));
   const h = n.match(/(\d+(?:\.\d+)?)\s*時間/); const m = n.match(/(\d+)\s*分/);
@@ -248,7 +249,7 @@ export function ansShort(d, minutes = null) {
   const p = d.adv.plan;
   if (d.rec && (d.rec.sick || d.rec.condition === 1)) return [B('【結論】今日は短時間でもやらない。体調不良の記録がある。回復が最優先だ。')];
   if (!isTrainingDay(p)) return [B(`【結論】今日は休息日（${p.purpose || '回復を優先'}）。短時間でもやらない。休んだ分を別の日に詰め込む必要もない。`), B('どうしても動きたいなら散歩か軽いストレッチまで。食事と睡眠は休むな。')];
-  const est = (i, n) => n * (0.75 + (i.rest === 'big' ? 2.5 : 1.5));
+  const est = (i, n) => n * ((i.uni ? 1.5 : 0.75) + restMin(i));
   const left = d.items.filter((i) => i.left > 0);
   if (!left.length) return [B('【結論】今日のメニューはもう全部終わっている。追加はしない。あとは食べて寝ろ。')];
   const full = Math.round(left.reduce((a, i) => a + est(i, i.left), 0));
@@ -266,7 +267,7 @@ export function ansShort(d, minutes = null) {
   const doIt = pick.filter((x) => x.n > 0), cut = pick.filter((x) => x.n < x.i.left);
   if (!doIt.length) { const f = left[0]; return [B(`【結論】${budget}分ではウォームアップを入れると1セットも組めない。やるなら「${itemName(f, d.ctx.exMap)}」だけを2セット。時間を作れる日に回し、今日は食事と睡眠を優先しろ。`)]; }
   const sets = doIt.reduce((a, x) => a + x.n, 0), plannedSets = left.reduce((a, i) => a + i.left, 0);
-  const out = [B(`【結論】${budget}分ならこれをやる（推定 約${Math.round(used)}分${warm ? `＋ウォームアップ${warm}分` : ''}、計画の${plannedSets}セット中${sets}セット）。\n${doIt.map((x) => `・${itemName(x.i, d.ctx.exMap)} ${x.n}セット×${x.i.repLo}〜${x.i.repHi}回（${REST_TEXT[x.i.rest] || ''}）${x.i.sug ? `\n　→ ${x.i.sug.text}` : x.i.startWeight ? `\n　→ 初回は${x.i.startWeight}kgから` : ''}`).join('\n')}`, { href: `#training?new=1&plan=1&menu=${d.menuDow ?? dowOf(d.tt)}`, label: 'このメニューで記録する' })];
+  const out = [B(`【結論】${budget}分ならこれをやる（推定 約${Math.round(used)}分${warm ? `＋ウォームアップ${warm}分` : ''}、計画の${plannedSets}セット中${sets}セット）。\n${doIt.map((x) => `・${itemName(x.i, d.ctx.exMap)} ${x.n}セット×${x.i.repLo}〜${x.i.repHi}回（${restText(x.i)}）${x.i.sug ? `\n　→ ${x.i.sug.text}` : x.i.startWeight ? `\n　→ 初回は${x.i.startWeight}kgから` : ''}`).join('\n')}`, { href: `#training?new=1&plan=1&menu=${d.menuDow ?? dowOf(d.tt)}`, label: 'このメニューで記録する' })];
   if (cut.length) out.push(B(`【今日は削る】\n${cut.map((x) => `・${itemName(x.i, d.ctx.exMap)}：${x.n ? `${x.i.left - x.n}セット減らす` : 'やらない'}`).join('\n')}\n削った分は翌日に詰め込まない。次の同じメニューの日に戻せばいい。`));
   out.push(B('【守ること】削るのはセット数と補助種目だけ。ウォームアップ・休憩・フォームは削らない（休憩を削ると回数が落ちて、結局記録が伸びない）。強度は計画どおり、あと1〜2回できる所（余力1〜2回）まで。記録は短縮した内容のまま正直に残せ。'));
   return out;
@@ -280,11 +281,11 @@ export function ansTrainPart(d, label) {
   const cands = menuChoices(plan).filter((m) => m.items.some((i) => keys.includes(ctx.exMap[i.exerciseId]?.part || i.part)));
   // 曜日に合うメニュー（今日の予定がその部位を含めばそれ。胸は火＝胸・三頭、日＝ベンチ重点）
   const today = cands.find((m) => m.dow === dow);
-  const pick = today || (label === '肩' ? cands.find((m) => m.dow === 4) : cands[0]);
+  const pick = today || (label === '肩' ? cands.find((m) => m.dow === 2) : cands[0]);
   const lastPart = ctx.sessions.filter((s) => s.date < t && (s.entries || []).some((e) => keys.includes(ctx.exMap[e.exerciseId]?.part))).map((s) => s.date).sort().pop();
   const gap = lastPart ? Math.round((new Date(t) - new Date(lastPart)) / 86400000) : null;
   const out = [B(`【結論】${today ? `今日（${DOW_JP[dow]}）は予定どおり「${today.title}」。これをやる。` : `今日の予定は「${planDay(plan, t).title}」。${label}をやるなら基準は${DOW_JP[pick.dow]}曜の「${pick.title}」。`}`)];
-  out.push(B(`${pick.title}：\n${pick.items.map((i) => `・${itemName(i, ctx.exMap)} ${i.sets}×${i.repLo}〜${i.repHi}（${REST_TEXT[i.rest] || ''}）`).join('\n')}`, { href: `#training?new=1&plan=1&menu=${pick.dow}`, label: 'このメニューで記録' }));
+  out.push(B(`${pick.title}：\n${pick.items.map((i) => `・${itemName(i, ctx.exMap)} ${i.sets}×${i.repLo}〜${i.repHi}（${restText(i)}）`).join('\n')}`, { href: `#training?new=1&plan=1&menu=${pick.dow}`, label: 'このメニューで記録' }));
   if (!today) {
     out.push(B(`【メニューとの関係】${gap != null ? `最後に${label}をやったのは${gap}日前（${jpDate(lastPart)}）。` : `${label}の記録はまだない。`}${gap != null && gap < 2 ? '48時間たっていないので今日は休ませる。' : ''}予定外に入れると週の負荷と回復の順番が崩れる。入れ替えるなら、その週の${DOW_JP[pick.dow]}曜を代わりに休みにする（同じ部位を週に重ねない）。`));
     out.push(B('【注意】休んだ分を翌日に詰め込まない。予定の部位に他の部位を足すなら、時間内に収まる範囲で補助種目1つまで。'));

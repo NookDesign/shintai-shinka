@@ -237,32 +237,56 @@ export function repRange(ex) {
 // セットのRPE（主観的なきつさ 6〜10。未入力は null）
 export const setRpe = (s) => { const v = Number(s?.rpe); return s?.rpe != null && s.rpe !== '' && v >= 1 && v <= 10 ? v : null; };
 
-// 次回の目安（ダブルプログレッション：種目ごとの目標回数範囲。RPEがあれば考慮）
-// ex は種目オブジェクト（旧呼び出しの器具名文字列も受け付ける）
-// opts.failureOk: 限界まで追い込む方針（RPE10を想定内として扱う）
+// 余力（RIR）の表示。保存は従来どおり rpe（＝10−余力）。4以上は rpe 6 で保存する
+export const setRir = (s) => { const v = setRpe(s); return v == null ? null : 10 - v; };
+export const rirText = (rir) => (rir == null ? '' : rir >= 4 ? '4以上' : `${rir}`);
+
+// 次回の目安（ダブルプログレッション）。提案だけで、重量は本人がボタンを押すまで変えない。
+// ex は種目オブジェクト（旧呼び出しの器具名文字列も受け付ける）。計画の種目は planSets（計画セット数）・rir（目標余力 [下,上]）・step（重量の増加幅）を足して渡す
+// opts.failureOk: 限界まで追い込む方針（余力0を想定内として扱う）
+// 戻り値：{ text, weight, reps, sets, repsBySet, up } up＝重量アップの提案
 export function suggestNext(last, ex, opts = {}) {
   if (!last || !last.sets.length) return null;
-  const equipment = typeof ex === 'string' ? ex : ex?.equipment;
-  const [lo, hi] = repRange(typeof ex === 'string' ? null : ex);
+  const o = typeof ex === 'string' ? { equipment: ex } : ex || {};
+  const [lo, hi] = repRange(o);
+  const [rirLo] = Array.isArray(o.rir) ? o.rir : [1, 2];
   const sets = last.sets.filter((s) => Number(s.reps) > 0);
   if (!sets.length) return null;
   const topW = Math.max(...sets.map((s) => Number(s.weight) || 0));
   const top = sets.filter((s) => (Number(s.weight) || 0) === topW);
-  const minReps = Math.min(...top.map((s) => Number(s.reps)));
-  const rpes = top.map(setRpe).filter((x) => x != null);
-  const maxRpe = rpes.length ? Math.max(...rpes) : null;
-  const n = sets.length;
-  const rpeNote = maxRpe != null ? `（前回きつさ最大${maxRpe}）` : '';
-  if (topW === 0) return { text: `自重：各セット ${minReps + 1}回以上を目指す（${n}セット）${rpeNote}`, weight: 0, reps: minReps + 1, sets: n };
-  if (minReps >= hi) {
-    if (!opts.failureOk && maxRpe != null && maxRpe >= 10) return { text: `全セット${hi}回達成。ただし限界（きつさ10）だったので ${topW}kg のまま${hi}回を余裕を持ってこなす`, weight: topW, reps: hi, sets: n };
-    const inc = equipment === 'ダンベル' ? 1 : 2.5;
-    return { text: `全セット${hi}回達成 → ${topW + inc}kg × ${lo}回 × ${n}セットに挑戦${rpeNote}`, weight: topW + inc, reps: lo, sets: n };
+  const n = Number(o.planSets) > 0 ? Number(o.planSets) : sets.length;
+  const reps = top.map((s) => Number(s.reps));
+  const minReps = Math.min(...reps);
+  const rirs = top.map(setRir).filter((x) => x != null);
+  const minRir = rirs.length ? Math.min(...rirs) : null;
+  const tooHard = !opts.failureOk && minRir != null && minRir < rirLo;
+  const easy = rirs.length === top.length && minRir >= 3;
+  const note = minRir != null ? `（前回の余力 最小${rirText(minRir)}）` : '';
+  const W = topW ? `${topW}kg` : '自重';
+  const out = (text, weight, list, up = false) => ({ text, weight, reps: list[0], sets: n, repsBySet: list, up });
+  // 計画セット分の前回の回数（足りない分は一番少ない回数、または下限で補う）
+  const base = Array.from({ length: n }, (_, i) => reps[i] ?? Math.max(lo, minReps));
+  if (topW > 0 && top.length >= n && minReps >= hi) {
+    if (tooHard) return out(`全セット${hi}回達成。ただし余力${rirText(minRir)}だったので、${W}のまま${hi}回を余力${rirLo}回以上でこなす`, topW, base.map(() => hi));
+    const step = Number(o.step) > 0 ? Number(o.step) : o.equipment === 'ダンベル' ? 1 : 2.5;
+    const w = Math.round((topW + step) * 100) / 100;
+    return out(`全セット${hi}回達成 → ${w}kg × ${lo}回 × ${n}セットに挑戦${minRir == null ? '（前回の余力が未記録。余裕がなかったなら据え置く）' : note}`, w, base.map(() => lo), true);
   }
-  if (minReps < lo) return { text: `目標${lo}〜${hi}回の下限に届いていない → ${topW}kg のまま各セット${lo}回を目指す。2回続けて届かなければ重量を5〜10%下げる${rpeNote}`, weight: topW, reps: lo, sets: n };
-  if (maxRpe != null && maxRpe <= 7) return { text: `前回は余裕あり（きつさ${maxRpe}）→ ${topW}kg で各セット ${Math.min(hi, minReps + 2)}回を目指す${opts.failureOk ? '。限界まで出し切る' : ''}`, weight: topW, reps: Math.min(hi, minReps + 2), sets: n };
-  return { text: `${topW}kg のまま、各セット ${minReps + 1}回を目指す（目標${lo}〜${hi}回・${n}セット）${rpeNote}`, weight: topW, reps: minReps + 1, sets: n };
+  if (topW > 0 && minReps < lo) return out(`目標${lo}〜${hi}回の下限に届いていない → ${W}のまま各セット${lo}回を目指す。2回続けて届かなければ前の重量に戻す（5〜10%下げる）${note}`, topW, base.map((r) => Math.max(lo, r)));
+  if (topW > 0 && tooHard) return out(`${W}のまま、前回と同じ回数（${base.join('・')}回）を余力${rirLo}回以上でこなす${note}`, topW, base);
+  // 回数を増やす：余力3以上なら各セット2回、それ以外は少ないセットから1回ずつ（8・7・6 → 8・8・7 → 8・8・8 → 9・8・8）
+  const cap = topW > 0 ? hi : Infinity;
+  const mx = Math.max(...base);
+  let list;
+  if (easy) list = base.map((r) => Math.min(cap, r + 2));
+  else if (base.every((r) => r >= mx || r >= cap)) { let used = false; list = base.map((r) => (!used && r < cap ? ((used = true), r + 1) : r)); }
+  else list = base.map((r) => (r < mx ? r + 1 : r));
+  const short = top.length < n && topW > 0 ? `前回は${W}が${top.length}セット。まず${n}セットそろえる：` : '';
+  // plain：目標の欄を見れば分かる通常の目安（記録画面では文章を省く）
+  return { ...out(`${short}${W}のまま ${list.join('・')}回を目指す（目標${lo}〜${hi}回・${n}セット）${note}`, topW, list), plain: !short };
 }
+// 計画の種目の設定を、次回の目安の計算に渡す形にする
+export const withPlanItem = (ex, item) => (item ? { ...ex, equipment: item.equipment || ex?.equipment, repLo: item.repLo, repHi: item.repHi, planSets: item.sets, rir: item.rir, step: item.step } : ex);
 
 export async function monthlyStats(ym = monthKey(today())) {
   const sessions = (await db.getAll('sessions')).filter((s) => monthKey(s.date) === ym);
