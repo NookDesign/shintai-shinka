@@ -145,7 +145,16 @@ async function renderChat(c) {
     log.forEach(append);
   };
   draw();
-  toBottom(false);
+  // 開いた時は一番新しい発言（一番下）を見せる。画面に載る前・アイコン読み込み後でもずれないよう数回合わせる（自分で動かしたらやめる）
+  let moved = false;
+  const stop = () => { moved = true; };
+  ['touchstart', 'wheel'].forEach((ev) => window.addEventListener(ev, stop, { once: true, passive: true }));
+  const jump = () => { if (!moved && wrap.isConnected) window.scrollTo(0, document.documentElement.scrollHeight); };
+  let tries = 0;
+  const first = () => { if (!wrap.isConnected && tries++ < 60) { requestAnimationFrame(first); return; } jump(); };
+  requestAnimationFrame(first);
+  [100, 300, 700].forEach((ms) => setTimeout(jump, ms));
+  box.querySelectorAll('img').forEach((im) => { if (!im.complete) im.addEventListener('load', jump, { once: true }); });
 
   let busy = false;
   const ask = async (q) => {
