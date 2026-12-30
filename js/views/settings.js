@@ -108,7 +108,7 @@ export async function renderSettings(c) {
     <p class="small ${days === null || days > 7 ? 'red' : 'muted'}">最終バックアップ：${lastBackup ? `${dateTime(lastBackup)}（${days}日前）` : 'まだ一度もありません'}</p>
     <p class="small muted">${syncOn ? 'データはこの端末と、同期している端末に保存されています。' : 'データはこの端末のブラウザ内にだけ保存されます。'}機種変更やブラウザのデータ消去に備えて、週1回はJSONを書き出し、ファイルアプリやiCloud Driveに保存してください。</p>
     <div class="row"><button class="btn btn-primary" data-a="json">JSONで書き出す</button><button class="btn" data-a="csv">CSVで書き出す</button><label class="btn">JSONから復元<input type="file" accept="application/json,.json" hidden></label></div>
-    <p class="small muted" style="margin-bottom:0">復元は「追加・上書き」方式です。同じ記録は上書きされ、端末にだけある記録は消えません。</p></div>`);
+    <p class="small muted" style="margin-bottom:0">復元は「追加・上書き」方式です。同じ記録は上書きされ、端末にだけある記録は消えません。思い出アルバムの写真は容量が大きいためここには含まれず、<a href="#album">思い出アルバム</a>の画面で別にバックアップします。</p></div>`);
   bc.querySelector('[data-a=json]').onclick = async () => {
     const data = await db.exportAll();
     download(`shintai-shinka-backup-${today()}.json`, JSON.stringify(data, null, 1));
