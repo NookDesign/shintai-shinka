@@ -1,8 +1,9 @@
 // 思い出アルバム：一覧（#album）・作成（?make=ID）・見る（?id=ID）。ページの編集は albumEdit.js、書き出しは albumExport.js
 import { h, esc, toast, modal, confirmDialog, jpDateFull, dayOf } from '../util.js';
-import { PW, PH, COVERS, buildAlbum, coverPage, coverCandidates, dateLabel, dateRange, photoDay, similarGroups, sortPhotos, unitsOf, paginate } from '../albumLayout.js';
+import { PW, PH, COVERS, LAYOUT, buildAlbum, coverPage, coverCandidates, dateLabel, dateRange, photoDay, selectPhotos, sortPhotos, unitsOf, paginate } from '../albumLayout.js';
 import { drawPage, loadFonts } from '../albumDraw.js';
 import * as st from '../albumStore.js';
+import { markSimilar } from '../albumSimilar.js';
 
 const ic = (p) => `<svg viewBox="0 0 24 24" aria-hidden="true">${p}</svg>`;
 const I = {
@@ -25,7 +26,20 @@ export async function renderAlbum(c, params) {
   const id = params.id || params.make, album = id ? await st.getAlbum(id) : null;
   if (!album) return renderList(w);
   const photos = await st.photosOf(album.id);
-  return params.make || !album.pages.length ? renderMake(w, album, photos) : renderView(w, album, photos, Number(params.p) || 0);
+  if (album.pages.length && (album.lay || 1) < LAYOUT) upgrade(w, album, photos, params); else open(w, album, photos, params);
+}
+const open = (w, album, photos, params) => (params.make || !album.pages.length ? renderMake(w, album, photos) : renderView(w, album, photos, Number(params.p) || 0));
+// 似た写真に印を付けて保存する（写真は消さない）
+async function mark(photos, onTick) { for (const p of await markSimilar(photos, st.loadThumb, onTick)) await st.savePhoto(p); }
+// 前の版で作ったアルバムを、新しい配置に直す。書いた文は残り、1つ前の配置に戻せる
+async function upgrade(w, album, photos, params) {
+  w.innerHTML = '<div class="mem-prog" data-keep role="status" style="margin-top:30px"><b>新しい配置に直しています</b><div><i></i></div><small>写真はそのまま残ります。前の配置にも戻せます。</small></div>';
+  try {
+    await mark(photos, (d, t) => { const i = w.querySelector('.mem-prog i'); if (i) i.style.width = `${(d / t) * 100}%`; });
+    rebuild(album, photos, album.seed || 1); await st.saveAlbum(album);
+    const n = selectPhotos(photos).out.length; if (w.isConnected) toast(`新しい配置にしました${n ? `（似た写真${n}枚を外しました）` : ''}`);
+  } catch (e) { console.error(e); toast(st.friendly(e), 'err'); }
+  w.innerHTML = ''; open(w, album, photos, params);
 }
 
 // ---------- 一覧 ----------
@@ -88,20 +102,24 @@ function renderMake(w, album, photos0) {
     if (mine) {
       job.onTick = tick; pick.innerHTML = '<div class="mem-prog" data-keep role="status"><b></b><div><i></i></div><small>読み込んだ分から保存しています。このまま画面を開いておいてください。</small></div>'; tick(job);
     } else {
-      const sorted = sortPhotos(photos), sim = similarGroups(photos), simOf = new Map(sim.flatMap((g, i) => g.map((id) => [id, i + 1]))), nod = photos.filter((p) => !p.takenAt).length, dayN = new Set(photos.map(photoDay).filter(Boolean)).size;
+      const { use, out } = selectPhotos(photos), nod = use.filter((p) => !p.takenAt).length, dayN = new Set(use.map(photoDay).filter(Boolean)).size;
       pick.innerHTML = `<label class="mb ${photos.length ? '' : 'mb-main big'}">${photos.length ? '写真を追加' : '写真をまとめて選ぶ'}<input type="file" accept="image/*" multiple hidden></label>
-        ${photos.length ? `<p class="mem-sum"><b>${photos.length}枚</b>${dayN ? `・${dayN}日分` : ''}${nod ? `・撮影日の記録なし ${nod}枚（最後に並べます）` : ''}</p>${sim.length ? `<p class="mem-sum">似ている写真が${sim.length}組あります（同じ番号）。自動では外しません。</p>` : ''}<div class="mem-grid"></div>` : '<p class="mem-sum">選んだ写真は、撮影した順に自動で並びます。</p>'}`;
-      const g = pick.querySelector('.mem-grid');
-      if (g) for (const p of sorted) {
-        const el = h(`<div class="mt"><img src="${st.thumbUrl(p)}" alt="${esc(p.takenAt ? jpDateFull(dayOf(p.takenAt)) : '撮影日の記録なし')}の写真" loading="lazy">${simOf.has(p.id) ? `<em>${simOf.get(p.id)}</em>` : ''}<button aria-label="この写真を外す">${I.x}</button></div>`);
-        el.querySelector('button').onclick = guard(() => drop(p)); g.appendChild(el);
-      }
+        ${photos.length ? `<p class="mem-sum"><b>使う写真 ${use.length}枚</b>${dayN ? `・${dayN}日分` : ''}${nod ? `・撮影日の記録なし ${nod}枚（最後に並べます）` : ''}</p><div class="mem-grid" data-g="use"></div>` : '<p class="mem-sum">選んだ写真は撮影した順に並びます。似た写真は、良さそうな1枚だけを使います。</p>'}
+        ${out.length ? `<p class="mem-sum mem-out"><b>外した写真 ${out.length}枚</b>　似ている写真などです。タップすると戻せます。</p><div class="mem-grid" data-g="out"></div><button class="mem-link" data-a="purge">外した写真をアプリから消して容量を空ける</button>` : ''}`;
+      const pg = pick.querySelector('[data-a=purge]'); if (pg) pg.onclick = guard(() => drop(out));
+      const cell = (p, box, used) => {
+        const when = p.takenAt ? jpDateFull(dayOf(p.takenAt)) : '撮影日の記録なし';
+        const el = h(`<div class="mt ${used ? '' : 'off'}"><img src="${st.thumbUrl(p)}" alt="${esc(when)}の写真" loading="lazy">${used ? `<button class="rm" aria-label="アルバムから外す">${I.x}</button>` : '<button class="put" aria-label="この写真をアルバムに戻す"><span>戻す</span></button>'}</div>`);
+        el.querySelector('button').onclick = guard(() => choose(p, !used));
+        box.appendChild(el);
+      };
+      for (const [k, l] of [['use', use], ['out', out]]) { const g = pick.querySelector(`[data-g=${k}]`); if (g) for (const p of sortPhotos(l)) cell(p, g, k === 'use'); }
       pick.querySelector('input').onchange = (e) => { const files = [...e.target.files]; e.target.value = ''; if (files.length) add(files); };
     }
     act.innerHTML = '';
     if (mine) return;
-    if (!photos.length) return;
-    const units = paginate(photos), sp = units.filter((x) => x.length > 2).length, si = units.length - sp;
+    const { use } = selectPhotos(photos); if (!use.length) return;
+    const units = paginate(use), sp = units.filter((x) => x.length > 1).length, si = units.length - sp;
     if (had) {
       const keep = h('<button class="mb">配置はそのままで、名前・日付・場所だけ反映</button>'); keep.onclick = guard(async () => { applyInfo(album, photos, old); await save(); go(`id=${album.id}`); }); act.appendChild(keep);
     }
@@ -118,14 +136,21 @@ function renderMake(w, album, photos0) {
   }
   async function refresh() {
     photos = await st.photosOf(album.id);
+    if (photos.length) { act.innerHTML = ''; pick.innerHTML = '<div class="mem-prog" data-keep role="status"><b>似た写真を調べています</b><div><i></i></div></div>'; await mark(photos, (d, t) => { const i = pick.querySelector('.mem-prog i'); if (i) i.style.width = `${(d / t) * 100}%`; }); }
     if (album.dateSource !== 'user') { const r = dateRange(photos); album.dateFrom = r.from; album.dateTo = r.to; album.dateSource = r.from ? 'photo' : null; }
     showDates(); chips(); drawPick(); await save();
   }
-  async function drop(p) {
-    if (!(await confirmDialog('写真を外す', 'このアルバムから外します。iPhoneの写真アプリの写真は消えません。', '外す'))) return;
-    await st.removePhoto(p.id);
-    for (const pg of album.pages) pg.items = pg.items.filter((i) => i.photoId !== p.id);
-    if (album.coverPhotoId === p.id) album.coverPhotoId = null;
+  async function choose(p, on) { // 使う・使わない。外す時は、似た写真が代わりに入ってこないようにまとめて外す
+    const l = on ? [p] : photos.filter((q) => q === p || (p.sim && q.sim === p.sim && q.keep == null));
+    for (const q of l) { q.keep = on; await st.savePhoto(q); }
+    drawPick();
+  }
+  async function drop(l) {
+    if (!(await confirmDialog('外した写真を消す', `外した写真${l.length}枚を、アプリの中から消します。元に戻せません。iPhoneの写真アプリの写真は消えません。`, '消す'))) return;
+    const ids = new Set(l.map((p) => p.id));
+    for (const id of ids) await st.removePhoto(id);
+    for (const pg of [...album.pages, ...(album.prev?.pages || [])]) pg.items = pg.items.filter((i) => !ids.has(i.photoId));
+    if (ids.has(album.coverPhotoId)) album.coverPhotoId = null;
     await refresh();
   }
   async function make() {
@@ -141,11 +166,11 @@ function renderMake(w, album, photos0) {
 }
 function rebuild(album, photos, seed) {
   if (album.pages.length) album.prev = { pages: album.pages, seed: album.seed, edited: !!album.edited };
-  album.seed = seed; album.pages = buildAlbum(album, photos, seed); album.edited = false; album.status = 'done';
+  album.seed = seed; album.pages = buildAlbum(album, photos, seed); album.edited = false; album.status = 'done'; album.lay = LAYOUT;
 }
-const coverPhotoOf = (album, photos) => photos.find((p) => p.id === (album.coverPhotoId || album.pages[0]?.items.find((i) => i.type === 'photo')?.photoId)) || coverCandidates(photos)[0];
+const coverPhotoOf = (album, photos) => photos.find((p) => p.id === (album.coverPhotoId || album.pages[0]?.items.find((i) => i.type === 'photo')?.photoId)) || coverCandidates(selectPhotos(photos).use)[0];
 function applyInfo(album, photos, old) {
-  if (!album.edited) album.pages[0] = coverPage(album, coverPhotoOf(album, photos), album.seed);
+  if (!album.edited) album.pages[0] = coverPage(album, coverPhotoOf(album, photos), album.seed, selectPhotos(photos).use);
   else for (const [role, text] of [['title', album.title], ['date', dateLabel(album.dateFrom, album.dateTo)], ['place', album.place]]) { const it = album.pages[0].items.find((i) => i.role === role); if (it) it.text = text; }
   if (old.place !== album.place) for (const p of album.pages.slice(1)) for (const it of p.items) {
     if (it.role === 'place' && it.text === old.place) it.text = album.place;
@@ -246,20 +271,20 @@ async function noteDialog(it) {
 
 // ---------- 表紙を選ぶ ----------
 async function coverDialog(album, photos) {
-  let style = album.coverStyle, photo = coverPhotoOf(album, photos);
+  const { use, out } = selectPhotos(photos); let style = album.coverStyle, photo = coverPhotoOf(album, photos);
   const body = h(`<div class="mem-cover"><div class="mc-row"></div><p class="muted small">写真（良さそうな順。自動の候補です）</p><div class="mem-grid"></div>${album.edited ? '<p class="muted small">表紙に加えた編集は、新しい表紙に置き換わります。</p>' : ''}</div>`), row = body.querySelector('.mc-row'), grid = body.querySelector('.mem-grid');
   await loadFonts();
   const draw = async () => {
-    const img = await st.loadImage(photo.id);
-    row.querySelectorAll('button').forEach((b) => { const cv = b.querySelector('canvas'), px = 220; cv.width = px; cv.height = px * PH / PW; drawPage(cv.getContext('2d'), coverPage({ ...album, coverStyle: b.dataset.s }, photo, album.seed), px, () => img); b.classList.toggle('on', b.dataset.s === style); });
+    const pg = coverPage(album, photo, album.seed, use), imgs = new Map(); for (const i of pg.items) if (i.type === 'photo') imgs.set(i.photoId, await st.loadImage(i.photoId));
+    row.querySelectorAll('button').forEach((b) => { const cv = b.querySelector('canvas'), px = 220; cv.width = px; cv.height = px * PH / PW; drawPage(cv.getContext('2d'), coverPage({ ...album, coverStyle: b.dataset.s }, photo, album.seed, use), px, (id) => imgs.get(id)); b.classList.toggle('on', b.dataset.s === style); });
     grid.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.p === photo.id));
   };
   for (const c of COVERS) { const b = h(`<button type="button" data-s="${c.id}"><canvas></canvas><small>${c.name}</small></button>`); b.onclick = () => { style = c.id; draw(); }; row.appendChild(b); }
-  for (const p of coverCandidates(photos)) { const b = h(`<button type="button" class="mt" data-p="${p.id}"><img src="${st.thumbUrl(p)}" alt="表紙にする写真" loading="lazy"></button>`); b.onclick = () => { photo = p; draw(); }; grid.appendChild(b); }
+  for (const p of [...coverCandidates(use), ...coverCandidates(out)]) { const b = h(`<button type="button" class="mt" data-p="${p.id}"><img src="${st.thumbUrl(p)}" alt="表紙にする写真" loading="lazy"></button>`); b.onclick = () => { photo = p; draw(); }; grid.appendChild(b); }
   draw();
   const r = await modal({ title: '表紙を選ぶ', body, actions: [{ label: 'キャンセル', value: false }, { label: 'この表紙にする', cls: 'btn-primary', value: true }] });
   if (!r) return false;
-  album.coverStyle = style; album.coverPhotoId = photo.id; album.pages[0] = coverPage(album, photo, album.seed); return true;
+  album.coverStyle = style; album.coverPhotoId = photo.id; album.pages[0] = coverPage(album, photo, album.seed, use); return true;
 }
 
 // ---------- 書き出し・バックアップ ----------
