@@ -38,22 +38,26 @@ export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&a
 export function h(html) { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild; }
 
 // 時刻の入力（5:00〜29:00・5分刻み。記録済みの半端な分もそのまま選べる）。値は name の隠し入力に 25:30 の形で入る
-export function timeSel(name, value = '', { empty = false, end = false } = {}) {
+// 「時」の一覧の上に「今の時間」を出す（list: false で出さない）。now: true は欄の下に「今の時間にする」ボタンも出す
+export function timeSel(name, value = '', { empty = false, end = false, now = false, list = true } = {}) {
   const v = dayMin(value, end), hh = v == null ? null : Math.floor(v / 60), mm = v == null ? null : v % 60;
   const mins = Array.from({ length: 12 }, (_, i) => i * 5);
   if (mm != null && !mins.includes(mm)) { mins.push(mm); mins.sort((a, b) => a - b); }
-  return `<div class="tsel" data-end="${end ? 1 : ''}"><select data-h aria-label="時">${empty || hh == null ? `<option value="" ${hh == null ? 'selected' : ''}>--</option>` : ''}${Array.from({ length: 25 }, (_, i) => i + DAY_START).map((x) => `<option value="${x}" ${x === hh ? 'selected' : ''}>${x}</option>`).join('')}</select><span>:</span><select data-m aria-label="分">${mins.map((x) => `<option value="${x}" ${x === mm ? 'selected' : ''}>${pad(x)}</option>`).join('')}</select><input type="hidden" name="${name}" value="${v == null ? '' : `${pad(hh)}:${pad(mm)}`}"></div>`;
+  return `<div class="tsel" data-end="${end ? 1 : ''}"><select data-h aria-label="時">${empty || hh == null ? `<option value="" ${hh == null ? 'selected' : ''}>--</option>` : ''}${list ? '<option value="now">今の時間</option>' : ''}${Array.from({ length: 25 }, (_, i) => i + DAY_START).map((x) => `<option value="${x}" ${x === hh ? 'selected' : ''}>${x}</option>`).join('')}</select><span>:</span><select data-m aria-label="分">${mins.map((x) => `<option value="${x}" ${x === mm ? 'selected' : ''}>${pad(x)}</option>`).join('')}</select><input type="hidden" name="${name}" value="${v == null ? '' : `${pad(hh)}:${pad(mm)}`}">${now ? '<button type="button" class="time-now">今の時間にする</button>' : ''}</div>`;
 }
 export function bindTimeSel(root) {
   root.querySelectorAll('.tsel').forEach((t) => {
     const hs = t.querySelector('[data-h]'), ms = t.querySelector('[data-m]'), inp = t.querySelector('input');
+    const setNow = () => { inp.value = dayTime(new Date()); inp.dispatchEvent(new Event('change', { bubbles: true })); inp.dispatchEvent(new Event('input', { bubbles: true })); };
     const upd = (e) => {
       e?.stopPropagation(); // 選択欄そのものの変更は伝えず、隠し入力の input だけを知らせる
+      if (hs.value === 'now') return setNow();
       if (hs.value === '29') ms.value = '0'; // 1日の終わりは 29:00 まで
       inp.value = hs.value === '' ? '' : `${pad(hs.value)}:${pad(ms.value)}`; inp.dispatchEvent(new Event('input', { bubbles: true }));
     };
     hs.onchange = upd; ms.onchange = upd;
-    // 下書きの復元や「今」ボタンで値が入った時（change）は、選択欄を値に合わせる
+    const nb = t.querySelector('.time-now'); if (nb) nb.onclick = setNow;
+    // 下書きの復元や「今の時間」で値が入った時（change）は、選択欄を値に合わせる
     inp.addEventListener('change', () => {
       const v = dayMin(inp.value, !!t.dataset.end);
       hs.value = v == null ? '' : String(Math.floor(v / 60));
@@ -63,7 +67,6 @@ export function bindTimeSel(root) {
     });
   });
 }
-export function setTimeSel(root, name, value) { const i = root.querySelector(`.tsel input[name="${name}"]`); i.value = value; i.dispatchEvent(new Event('change', { bubbles: true })); }
 
 // トースト
 export function toast(msg, type = 'ok') {
