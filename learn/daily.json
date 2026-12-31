@@ -213,5 +213,79 @@
   "action": "来年の目標を1つ、「〜する」の形で書く。",
   "ask": "来年やめたいことの代わりに、何を始める？",
   "checked": "2026-12-31"
+ },
+ {
+  "id": "daily-20270101",
+  "day": "2027-01-01",
+  "cat": "マーケティング・営業",
+  "title": "福袋は「余り物」から始まった？",
+  "lead": "売れ残りの袋は、選んだ品の袋に変わって話題を集めた。",
+  "art": "<path d=\"M30 116h260\" stroke=\"#344258\" stroke-width=\"4\" stroke-linecap=\"round\"/><path d=\"M58 52c0-24 34-24 34 0\" fill=\"none\" stroke=\"#A6B3C5\" stroke-width=\"5\" stroke-linecap=\"round\"/><path d=\"M40 52h70l6 64H34z\" fill=\"#4B8FC4\"/><text x=\"75\" y=\"99\" font-size=\"36\" font-weight=\"700\" text-anchor=\"middle\" fill=\"#F1F5F9\">?</text><path d=\"M134 82h34m-13-13l13 13-13 13\" fill=\"none\" stroke=\"#78BDE8\" stroke-width=\"7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M206 62V24h12q8 9 16 0h12l16 11-8 13-8-4v18z\" fill=\"#48C99A\"/><path d=\"M206 24l-14 11 7 13 7-4z\" fill=\"#48C99A\"/><path d=\"M256 62l6-26q12-8 22 2l-5 24z\" fill=\"#78BDE8\"/><path d=\"M190 58h100l7 58H183z\" fill=\"#F3B95F\"/><rect x=\"204\" y=\"72\" width=\"72\" height=\"32\" rx=\"5\" fill=\"#F1F5F9\"/><path d=\"M212 82h38M212 94h26\" stroke=\"#A6B3C5\" stroke-width=\"5\" stroke-linecap=\"round\"/><path d=\"M256 88l5 6 9-12\" fill=\"none\" stroke=\"#48C99A\" stroke-width=\"5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M176 34l-8-6M172 50h-10M304 34l8-6M306 50h9\" stroke=\"#F3B95F\" stroke-width=\"4\" stroke-linecap=\"round\"/>",
+  "visual": {
+   "type": "timeline",
+   "title": "福袋の中身はこう変わった",
+   "items": [
+    {
+     "y": "江戸時代",
+     "t": "呉服店が着物の端切れを袋に入れて安売り"
+    },
+    {
+     "y": "昭和後期",
+     "t": "洋服や雑貨などの売れ残りが多かった"
+    },
+    {
+     "y": "1980年代",
+     "t": "良い品・人気の品を集めた袋へ",
+     "hi": true
+    },
+    {
+     "y": "今",
+     "t": "ネット販売や、中身が見える袋も多い"
+    }
+   ],
+   "note": "始まりには、ほかの説もある"
+  },
+  "points": [
+   "江戸時代の呉服店が、着物の端切れを袋で安く売ったのが始まりとされる。",
+   "2025年の調査では、買う時に重視するのは価格が61.1％で一番多い。",
+   "「中身がわかっていること」も49.7％。約半分の人が重視していた。"
+  ],
+  "why": "まとめて売る時に効くのは、安さだけではない。買う人が「自分に使える」と分かることも、選ばれる理由になる。",
+  "you": "古着のまとめ売りも「余り物の寄せ集め」より、サイズや雰囲気をそろえた組み合わせに。全部の写真と状態ものせると、中身が伝わる。",
+  "quiz": {
+   "q": "古着3着のまとめ売り。今日の学びに一番合うのは？",
+   "choices": [
+    "中身は届くまで秘密にする",
+    "売れ残りを順番に3着入れる",
+    "サイズをそろえ全部の写真をのせる"
+   ],
+   "a": 2,
+   "why": "使える品だと分かる組み合わせが、選ばれる理由になる。"
+  },
+  "src": [
+   {
+    "label": "東武鉄道 マンスリーとーぶ 2026年1月号「福袋の歴史をたどる」",
+    "url": "https://www.tobu.co.jp/monthly/lifestyle/202601.html"
+   },
+   {
+    "label": "くふう生活者総合研究所 福袋の調査（2025年・5,403名）",
+    "url": "https://prtimes.com/main/html/rd/p/000000497.000046400.html"
+   },
+   {
+    "label": "和樂web 福袋の始まりの諸説",
+    "url": "https://intojapanwaraku.com/rock/travel-rock/64066/"
+   }
+  ],
+  "kw": [
+   "福袋",
+   "初売り",
+   "まとめ売り",
+   "百貨店",
+   "消費者調査"
+  ],
+  "action": "手持ちの服から、サイズか雰囲気がそろう2〜3着を組んでみる。",
+  "ask": "中身が分かる安心と、開ける楽しみ。どちらを売りたい？",
+  "checked": "2027-01-01",
+  "asOf": "2025-12"
  }
 ]
