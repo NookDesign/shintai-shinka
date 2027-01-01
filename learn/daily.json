@@ -287,5 +287,90 @@
   "ask": "中身が分かる安心と、開ける楽しみ。どちらを売りたい？",
   "checked": "2027-01-01",
   "asOf": "2025-12"
+ },
+ {
+  "id": "daily-20270102",
+  "day": "2027-01-02",
+  "cat": "独立の制度",
+  "title": "副業20万円以下、申告はゼロ？",
+  "lead": "所得税の申告がいらない時も、住民税の申告は必要。",
+  "art": "<text x=\"104\" y=\"22\" font-size=\"16\" font-weight=\"700\" text-anchor=\"middle\" fill=\"#F1F5F9\">所得税</text><rect x=\"64\" y=\"34\" width=\"80\" height=\"96\" rx=\"6\" fill=\"#243247\" stroke=\"#4B8FC4\" stroke-width=\"6\"/><path d=\"M104 34v96M64 82h80\" stroke=\"#4B8FC4\" stroke-width=\"5\"/><text x=\"244\" y=\"22\" font-size=\"16\" font-weight=\"700\" text-anchor=\"middle\" fill=\"#F1F5F9\">住民税</text><rect x=\"204\" y=\"34\" width=\"80\" height=\"96\" rx=\"6\" fill=\"#243247\" stroke=\"#48C99A\" stroke-width=\"6\"/><path d=\"M214 34v96M224 34v96M234 34v96M244 34v96M254 34v96M264 34v96M274 34v96M204 44.666666666666664h80M204 55.33333333333333h80M204 66h80M204 76.66666666666666h80M204 87.33333333333334h80M204 98h80M204 108.66666666666667h80M204 119.33333333333333h80\" stroke=\"#48C99A\" stroke-width=\"2.5\"/><circle cx=\"22\" cy=\"82\" r=\"13\" fill=\"#F3B95F\"/><path d=\"M17 75l5 7 5-7M22 82v8M17 84h10\" fill=\"none\" stroke=\"#243247\" stroke-width=\"2.5\" stroke-linecap=\"round\"/><path d=\"M42 82h12m-8-8l8 8-8 8\" fill=\"none\" stroke=\"#A6B3C5\" stroke-width=\"5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"124\" cy=\"58\" r=\"13\" fill=\"#F3B95F\"/><path d=\"M119 51l5 7 5-7M124 58v8M119 60h10\" fill=\"none\" stroke=\"#243247\" stroke-width=\"2.5\" stroke-linecap=\"round\"/><path d=\"M156 82h34m-8-8l8 8-8 8\" fill=\"none\" stroke=\"#A6B3C5\" stroke-width=\"5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"244\" cy=\"82\" r=\"13\" fill=\"#F3B95F\"/><path d=\"M239 75l5 7 5-7M244 82v8M239 84h10\" fill=\"none\" stroke=\"#243247\" stroke-width=\"2.5\" stroke-linecap=\"round\"/>",
+  "visual": {
+   "type": "flow",
+   "title": "会社員の副業のもうけ、どこに申告？",
+   "steps": [
+    {
+     "ic": "🧮",
+     "t": "もうけを出す",
+     "s": "1年の売上 − かかった費用"
+    },
+    {
+     "ic": "📏",
+     "t": "20万円と比べる",
+     "s": "売上ではなく「もうけ」で見る"
+    },
+    {
+     "ic": "🏢",
+     "t": "超えたら税務署へ",
+     "s": "確定申告をすれば、住民税の分も済む"
+    },
+    {
+     "ic": "🏠",
+     "t": "以下なら市区町村へ",
+     "s": "確定申告をしないなら住民税を申告"
+    }
+   ],
+   "note": "給与が1か所で年末調整が済んだ会社員の場合"
+  },
+  "points": [
+   "会社員は、給料以外のもうけが20万円以下なら原則、確定申告はいらない。",
+   "住民税にはこの「20万円以下なら省略」がない。市区町村へ申告する。",
+   "医療費控除などで確定申告をするなら、20万円以下のもうけも書く。"
+  ],
+  "why": "「20万円以下は税金ゼロ」と覚えると、住民税の申告がもれる。国に出す税と、市区町村に出す税は決まりが別。",
+  "you": "自分が着ていた普段着を売ったお金は、原則として税金がかからない。売るために仕入れた服は、もうけを計算する。",
+  "quiz": {
+   "q": "会社員が副業で15万円もうけた。確定申告はしない。次にすることは？",
+   "choices": [
+    "市区町村へ住民税の申告",
+    "何もしなくてよい",
+    "20万円になるまで待つ"
+   ],
+   "a": 0,
+   "why": "住民税には「20万円以下なら省略」の決まりがないため。"
+  },
+  "src": [
+   {
+    "label": "国税庁 No.1900 給与所得者で確定申告が必要な人",
+    "url": "https://www.nta.go.jp/taxes/shiraberu/taxanswer/shotoku/1900.htm"
+   },
+   {
+    "label": "国税庁 No.1900 確定申告を要しない場合の意義（Q&A）",
+    "url": "https://www.nta.go.jp/taxes/shiraberu/taxanswer/shotoku/1900_qa.htm"
+   },
+   {
+    "label": "国税庁 No.1906 ネットオークション等の副収入",
+    "url": "https://www.nta.go.jp/taxes/shiraberu/taxanswer/shotoku/1906.htm"
+   },
+   {
+    "label": "名古屋市 副収入がある場合の市民税・県民税の申告",
+    "url": "https://www.city.nagoya.jp/kurashi/zeikin/1035069/1012012/1012022/1033974/1012026.html"
+   },
+   {
+    "label": "神戸市 住民税の申告（個人）",
+    "url": "https://www.city.kobe.lg.jp/a83576/kurashi/tax/shikenminze/shinkoku/index.html"
+   }
+  ],
+  "kw": [
+   "確定申告",
+   "住民税",
+   "副業",
+   "20万円",
+   "フリマアプリ"
+  ],
+  "action": "2026年の売上と費用を書き出し、もうけを1つの数字にする。",
+  "ask": "もうけが小さいうちから記録すると、後で何が楽になる？",
+  "checked": "2027-01-02",
+  "asOf": "2027-01"
  }
 ]
