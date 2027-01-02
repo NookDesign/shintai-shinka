@@ -5,7 +5,7 @@ import { getPlan } from './plan.js';
 import { h, esc, today } from './util.js';
 import { initAutoUpdate } from './autoUpdate.js';
 
-export const APP_VERSION = '0.35.1';
+export const APP_VERSION = '0.36.0';
 
 // 左メニュー。cat は見出し（分類）。分類の見出しの下に、いつも全部の画面を出す（v0.27.0）。
 // 画面のID（#training など）は既存のまま（ブックマーク・下部ナビ・画面内のリンクを壊さない）。
@@ -27,6 +27,8 @@ const ROUTES = [
   { id: 'mind', cat: '人生・成長', label: '思考・自己成長', ic: '💡', mod: './views/mind.js', fn: 'renderMind' },
   { id: 'album', cat: '人生・成長', label: '思い出アルバム', ic: '📷', mod: './views/album.js', fn: 'renderAlbum' },
   { id: 'learn', cat: '人生・成長', label: '今日の学び', ic: '📖', mod: './views/learn.js', fn: 'renderLearn' },
+  { id: 'people', cat: '大切な人', label: '恩返しする人', ic: '🎁', mod: './views/people.js', fn: 'renderPeople' },
+  { id: 'notices', label: 'お知らせ', mod: './views/notices.js', fn: 'renderNotices', parent: 'people' }, // ホーム右上のベルから開く
   { id: 'settings', cat: '設定', label: 'マイページ', ic: '⚙', mod: './views/settings.js', fn: 'renderSettings' },
   { id: 'calendar', label: 'カレンダー連携', mod: './views/calSync.js', fn: 'renderCalendar', parent: 'settings' }, // マイページから開く（メニューには出さない）
   { id: 'sync', label: '端末の同期', mod: './views/sync.js', fn: 'renderSync', parent: 'settings' },
@@ -50,6 +52,29 @@ tabbar.setAttribute('aria-label', '下部メニュー');
 tabbar.innerHTML = TABBAR.map((t) => `<a href="${t.to || '#' + t.id}" data-tab="${t.id}"><svg viewBox="0 0 24 24" aria-hidden="true">${t.svg}</svg><span>${esc(t.label)}</span></a>`).join('');
 document.body.appendChild(tabbar);
 document.body.classList.add('has-tabbar');
+
+// ホーム右上のベル（お知らせ）。幅の狭い画面は上部バーの右端、広い画面はホームの一番上に出す（css/notices.css）
+const newBell = () => h('<a class="nt-bell" href="#notices" aria-label="お知らせ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15z"/><path d="M10 21h4M12 5V3.2"/></svg><span class="nt-count" aria-hidden="true" hidden></span></a>');
+const topBell = newBell(), homeBar = h('<div class="nt-bar"></div>');
+homeBar.appendChild(newBell());
+document.querySelector('.topbar').appendChild(topBell);
+function showUnread(n) {
+  for (const b of [topBell, homeBar.firstElementChild]) {
+    b.setAttribute('aria-label', n ? `お知らせ（未確認${n}件）` : 'お知らせ');
+    const el = b.querySelector('.nt-count');
+    el.hidden = !n; el.textContent = n > 99 ? '99+' : n || '';
+  }
+}
+// 記念日のお知らせを今日の分まで作り、ベルの件数を合わせる。失敗しても画面の表示は止めない
+let noticeTimer = null;
+function updateNotices(wait = 0) {
+  clearTimeout(noticeTimer);
+  noticeTimer = setTimeout(() => import('./people.js').then((m) => m.refreshNotices()).then(showUnread).catch((e) => console.warn('お知らせを更新できませんでした', e)), wait);
+}
+const NOTICE_TABLES = ['people', 'anniversaries', 'person_notices']; // people.js の T.people・T.anniv・T.notice
+// table が無い知らせは、まとめて取り込んだ時
+window.addEventListener('db-change', (e) => { const d = e.detail; if (d?.store === 'rebuild' && (!d.table || NOTICE_TABLES.includes(d.table))) updateNotices(300); });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') updateNotices(); });
 
 function buildNav() {
   let cat = null;
@@ -83,6 +108,7 @@ async function render() {
   nav.querySelectorAll('a').forEach((a) => a.classList.toggle('active', a.dataset.id === navId));
   tabbar.querySelectorAll('a').forEach((a) => a.classList.toggle('active', a.dataset.tab === tab));
   document.body.classList.remove('rm-theme');
+  document.body.classList.toggle('at-home', r.id === 'home');
   document.getElementById('topTitle').textContent = r.label;
   document.title = `${r.label}｜自己投資`;
   document.body.classList.remove('menu-open');
@@ -96,11 +122,12 @@ async function render() {
     container.innerHTML = `<div class="card"><h3>表示エラー</h3><p class="muted small">${esc(e.message)}</p></div>`;
   }
   if (token !== renderToken) return;
-  main.replaceChildren(container);
+  main.replaceChildren(...(r.id === 'home' ? [homeBar] : []), container);
   window.scrollTo(0, 0);
   // 「コーチ」タブ：ホームのトレーナー評価へ移動
   if (params.to) { const el = document.getElementById(params.to); if (el) { const d = el.closest('details'); if (d) d.open = true; } if (el) setTimeout(() => el.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60); }
   scheduleAchievementCheck();
+  updateNotices();
 }
 
 // 実績の新規達成チェック（記録の追加・変更のあと）。達成していれば1度だけ演出を表示

@@ -1083,6 +1083,10 @@ input[type="checkbox"], input[type="radio"], input[type="range"] { accent-color:
 .hs-todo summary b { margin-left: auto; color: var(--accent); font-size: 14px; }
 .hs-todo summary::after { content: '▾'; color: var(--accent); margin-left: 8px; }
 .hs-todo[open] summary::after { content: '▴'; }
+/* 記念日（恩返しする人から自動で出る行） */
+.hs-plan.hs-anniv { border-style: solid; }
+.hs-anniv .hs-l em { display: block; font-style: normal; font-size: 12px; font-weight: 700; color: var(--c); }
+.hs-filter { display: flex; flex-wrap: nowrap; } .hs-filter button { flex: 1 1 auto; min-height: 42px; padding: 7px 4px; white-space: nowrap; }
 .wd-plans { display: flex; flex-direction: column; gap: 5px; }
 .wd-plans:empty { display: none; }
 .wd-plan { text-align: left; font: inherit; font-size: 14px; font-weight: 800; color: #fff; border: 1px solid var(--c); border-left-width: 4px; border-radius: 8px; padding: 6px 9px; min-height: 36px; background: var(--card-solid); background: color-mix(in srgb, var(--c) 20%, var(--card-solid)); cursor: pointer; overflow-wrap: anywhere; }

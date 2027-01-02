@@ -8,8 +8,10 @@ import { getSetting } from './db.js';
 import { today, dayOf, dayMin, dayClock, dayStamp } from './util.js';
 import { loadEvents, isTaskaDoneLog, normTitle, classify, catOf, isStale } from './calendarSync.js';
 import { eventsBetween } from './views/time.js';
+import { loadPeople, occurrencesBetween } from './people.js';
 
 const MEET = 'meet';
+export const ANNIV = 'anniv', ANNIV_COLOR = '#F29BC4'; // 記念日（恩返しする人）。ほかの予定と見分ける専用の色
 // 23:59 は「24時」の代わりに入れている時刻（本人のルール、2026-12-22。Taska に 24:00 が無いため）なので、画面では 24:00 と出す。保存データは変えない
 export const clock = (t, end = false) => (t === '23:59' ? '24:00' : dayClock(t, end));
 const bare = (s) => normTitle(s).replace(/(さん|様|くん|ちゃん)$/, '');
@@ -80,9 +82,9 @@ function expandRange(p) {
 }
 
 export async function loadAgenda() {
-  const [{ list, prefs }, events, meetings, life] = await Promise.all([loadEvents(), rows('events'), getSetting('meetings', []), getSetting('lifePlan', null)]);
+  const [{ list, prefs }, events, meetings, life, dear] = await Promise.all([loadEvents(), rows('events'), getSetting('meetings', []), getSetting('lifePlan', null), loadPeople()]);
   const people = [...new Set([...(life?.people || []), ...meetings.map((m) => m.with)].filter(Boolean))];
-  return { taska: list.map(fromTaska).flatMap(expandRange), events, meetings, prefs, people, lastSyncAt: prefs.lastSyncAt, stale: isStale(prefs) };
+  return { taska: list.map(fromTaska).flatMap(expandRange), events, meetings, dear, prefs, people, lastSyncAt: prefs.lastSyncAt, stale: isStale(prefs) };
 }
 
 // 同じ予定か：Taska から登録した面談（calId）、同じタスク名、または「面談」で相手の名前が一致
@@ -122,6 +124,10 @@ export function agendaBetween(ag, from, to) {
     p.color = p.cat === 'work' ? '#A6B3C5' : catOf(p.cat)[2]; // 本業の色は枠・時刻には暗いため明るくする
     p.meet = p.cat === MEET;
     if (p.meet && p.with === undefined) p.with = personOf(p.title, ag.people);
+  }
+  // 記念日（恩返しする人）：終日の予定として、その日のいちばん上に出す。予定としては保存しない。ほかの予定とはまとめない
+  for (const o of occurrencesBetween(ag.dear, from, to)) {
+    plans.push({ src: ANNIV, id: `anniv:${o.anniv.id}:${o.date}`, date: o.date, t: null, e: null, title: o.title, ic: o.ic, nth: o.nth, cat: ANNIV, done: false, ref: o.anniv, person: o.person, sort: -2, state: o.date < t0 ? 'past' : 'plan', color: ANNIV_COLOR, meet: false });
   }
   plans.sort((a, b) => a.date.localeCompare(b.date) || a.sort - b.sort);
   return { plans, todo: tk.filter((y) => y.todo).map((y) => y.ref) };
