@@ -11,6 +11,7 @@ export const SECTIONS = {
   mind: { label: '思考・自己成長', tables: { reviews: '日報・振り返り', review_domains: '振り返りの分野別評価', review_links: '日報と記録のつながり', report_facts: '日報から読み取った内容', learning_logs: '学び・読書の記録', self_analysis: '自己分析', growth_issues: '課題と改善点' } },
   money: { label: 'お金・資産管理', tables: { accounts: '口座', money_tx: '収支', categories: '収支のカテゴリ', budgets: '予算', recurring_items: '固定費・定期の収支', monthly_plans: '月の計画', loans: '借入', loan_payments: '返済履歴', loan_balances: '借入残高', loan_draws: '借入の追加', asset_snapshots: '資産の記録', parse_keywords: '自動分類のキーワード', quick_presets: 'よく使う入力' } },
   time: { label: '時間管理', tables: { tasks: 'タスク', events: '予定', event_categories: '予定のカテゴリ', habits: '習慣', habit_logs: '習慣の記録', focus_sessions: '集中した時間', time_logs: '時間の記録' } },
+  people: { label: '恩返しする人', tables: { people: '人物', anniversaries: '記念日', person_memories: '思い出・感謝', gratitude_goals: '恩返しの目標', person_notices: 'お知らせ' } },
   other: { label: 'その他', tables: { settings: 'REBUILDの設定', media: '画像', audit_log: '変更の履歴' } },
 };
 const TABLE_LABEL = Object.fromEntries(Object.values(SECTIONS).flatMap((s) => Object.entries(s.tables)));

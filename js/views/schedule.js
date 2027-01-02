@@ -5,7 +5,7 @@ import { getPlan, DOW_JP, dowOf, isTrainingDay, trainedTitle, menuDoneDate } fro
 import { exerciseMap } from '../data.js';
 import { loadLifeData, daySchedule, weekSummary, daysUntil, setDayPlan, setWeekMode, addBizLog, deleteBizLog, saveMeeting, deleteMeeting, hm, hShort, slotOf, SLOT_JP, FLOW_ITEMS, flowTimes, flowLabel, flowHidden, saveFlowItem, resetFlowItem, getLife, saveLife } from '../life.js';
 import { recoveryForm } from './recovery.js';
-import { loadAgenda, agendaOn, agendaBetween, clock, syncText, topicOf } from '../agenda.js';
+import { loadAgenda, agendaOn, agendaBetween, clock, syncText, topicOf, ANNIV, ANNIV_COLOR } from '../agenda.js';
 import { catOf } from '../calendarSync.js';
 
 const KIND_IC = { wake: '☀', gym: '🏋', biz: '💼', prep: '🚪', work: '🍽', meet: '🤝', bed: '☾' };
@@ -99,6 +99,7 @@ async function dayForm(date) {
 const LEGEND = ['meet', 'move', 'trip', 'money', 'other'];
 export const colorLegend = () => h(`<div class="cat-legend small" style="display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;margin:10px 0 2px;color:var(--muted)">
   ${LEGEND.map((id) => { const c = catOf(id); return `<span style="white-space:nowrap">${CAT_IC[id]} <span style="color:${c[2]}">${esc(c[1])}</span></span>`; }).join('')}
+  <span style="white-space:nowrap">🎂 <span style="color:${ANNIV_COLOR}">記念日</span></span>
   <span style="white-space:nowrap"><span style="color:var(--green)">✓</span> 完了</span>
   <span style="flex-basis:100%">色は自動。予定をタップすると変えられます。</span></div>`);
 // ---- 予定の部品（目立たせる行・詳細を開く） ----
@@ -107,8 +108,16 @@ const planSub = (p) => [
   p.range || '', 
   p.state === 'done' ? ((p.taska || p.ref)?.auto_done ? '完了（自動）' : '完了') : p.state === 'past' ? '時刻を過ぎています' : '',
 ].filter(Boolean).map(esc).join('・');
+// 記念日の行（恩返しする人から自動で出す。タップで人物の詳細へ）。from：予定画面では、どこから来た予定かを添える
+function annivRow(p, { from = false } = {}) {
+  const el = h(`<button type="button" class="hs-row hs-plan hs-anniv ${p.state}" style="--c:${p.color}"><span class="hs-t">終日</span><span class="hs-ic">${p.ic}</span>
+    <span class="hs-l"><em>記念日${p.nth ? `・${esc(p.nth)}` : ''}</em>${esc(p.title)}<small>${from ? '恩返しする人から自動反映' : p.ref.kind === 'other' ? '大切な日' : 'お祝い・感謝を伝える'}</small></span><span class="hs-go">›</span></button>`);
+  el.onclick = (e) => { e.stopPropagation(); openPlan(p); };
+  return el;
+}
 // plain：枠なしの控えめな行（ホームの「1日の流れ」用。先頭に目立つ枠があるため）。head：ホームの先頭の枠（24:00 の予定は「今日中・期限 24:00」と出す）
 export function planRow(p, onChange, { dayLabel = false, plain = false, head = false } = {}) {
+  if (p.src === ANNIV) return annivRow(p, { from: !head });
   const until = head && p.midnight;
   const time = until ? '今日中' : dayLabel && !p.t && p.src === 'taska' && p.ref.kind === 'reminder' ? '終日' : planTime(p);
   const el = h(`<button type="button" class="hs-row ${plain ? 'hs-plain' : 'hs-plan'} ${p.state}" style="--c:${p.color}">
@@ -118,6 +127,7 @@ export function planRow(p, onChange, { dayLabel = false, plain = false, head = f
   return el;
 }
 export async function openPlan(p, onChange) {
+  if (p.src === ANNIV) { location.hash = `#people?id=${encodeURIComponent(p.person.id)}`; return; }
   if (p.src === 'meet') { if (await meetingForm(p.date, p.ref)) onChange(); return; }
   if (p.src === 'event') { const { eventForm } = await import('./time.js'); await eventForm(p.ref, null); return; }
   const { calDetail } = await import('./calSync.js');
@@ -164,7 +174,8 @@ export async function todayPlanCard(onChange, { menuEl = null, home = false, sho
   });
   // 1日の流れの中に予定を時刻順で入れる。時刻が決まっていない予定は「今日中」のまま、その日の終わりに置く（時刻は作らない）
   // ホームでは、見落とさないように予定だけを先頭にもまとめて出す
-  const flowPlans = plans.map((p) => ({ m: p.t ? p.sort : 23 * 60 + 59, o: 0, el: planRow(p, onChange, { plain: home }) }));
+  // 記念日は終日なので先頭に1回だけ出す（ホームは上の枠にあるので流れの中には重ねない）
+  const flowPlans = plans.filter((p) => !(home && p.src === ANNIV)).map((p) => ({ m: p.src === ANNIV ? -1 : p.t ? p.sort : 23 * 60 + 59, o: 0, el: planRow(p, onChange, { plain: home }) }));
   const dayFlow = [...flowPlans, ...flow].sort((a, b) => a.m - b.m || a.o - b.o);
   const heads = home ? [...plans.filter((p) => !p.done), ...plans.filter((p) => p.done)].map((p) => ({ el: planRow(p, onChange, { head: true }) })) : [];
   const rows = [...heads, ...(home && showFlow ? [{ el: h('<div class="hs-day hs-flowhead"><span>1日の流れ</span><a class="small" href="#schedule?tab=habits">毎日の時間を変更 ›</a></div>') }] : []), ...(showFlow ? dayFlow : [])];
@@ -194,7 +205,7 @@ export async function todayPlanCard(onChange, { menuEl = null, home = false, sho
       list.innerHTML = '';
       if (r === 'day') { dayNodes.forEach((n) => list.appendChild(n)); return; }
       const from = r === 'week' ? t : addDays(t, 1), to = r === 'week' ? addDays(t, 6) : addDays(t, 60);
-      const ps = agendaBetween(ag, from, to).plans;
+      const ps = agendaBetween(ag, from, to).plans.filter((p) => p.src !== ANNIV || p.date === t); // ホームに出す記念日は当日だけ（本人の仕様 2027-01-02）。先の分は「予定・タスク」で見る
       if (!ps.length) { list.appendChild(h(`<p class="small muted" style="margin:6px 0">${r === 'week' ? '今週' : 'これから60日'}の予定はありません。</p>`)); return; }
       let day = null;
       for (const p of ps) {
@@ -230,16 +241,16 @@ export async function renderPlanTab(c, params = {}) {
   // 予定（面談・アプリの予定・Taska）とタスクを、日付順の1つの一覧にする。表示するだけで保存先はそれぞれ元のまま
   const [T, { taskaRow }] = await Promise.all([import('./time.js'), import('./calSync.js')]);
   const { tasks } = await T.load();
-  const show = ['meet', 'task', 'done'].includes(params.show) ? params.show : 'all';
+  const show = ['meet', 'task', 'anniv', 'done'].includes(params.show) ? params.show : 'all';
   const { plans, todo } = agendaBetween(ag, t, addDays(t, 27));
-  const later = agendaBetween(ag, addDays(t, 28), addDays(t, 400)).plans.filter((p) => p.src === 'taska'); // 4週間より先は Taska とタスクだけ（繰り返しの予定で埋めない）
+  const later = agendaBetween(ag, addDays(t, 28), addDays(t, 400)).plans.filter((p) => p.src === 'taska' || (p.src === ANNIV && p.date < addDays(t, 365))); // 4週間より先は Taska・タスクと、1年先までの記念日だけ（繰り返しの予定で埋めない）
   const reminders = ag.taska.map((x) => x.ref).filter((x) => x.kind === 'reminder');
   const open = tasks.filter((x) => x.status !== 'done');
   const isTask = (p) => p.src === 'taska' && p.ref.kind === 'reminder' && !p.meet;
   // 1件 = { d: 日付（なしは空）, m: 並び順, el }
   const upcoming = [
-    ...[...plans, ...later].filter((p) => show === 'all' || (show === 'meet' ? p.meet : isTask(p))).map((p) => ({ d: p.date, m: p.sort, el: () => planRow(p, rerender, { dayLabel: p.date !== t }) })),
-    ...(show === 'meet' ? [] : [
+    ...[...plans, ...later].filter((p) => show === 'all' || (show === 'meet' ? p.meet : show === 'anniv' ? p.src === ANNIV : isTask(p))).map((p) => ({ d: p.date, m: p.sort, el: () => planRow(p, rerender, { dayLabel: p.date !== t }) })),
+    ...(show === 'meet' || show === 'anniv' ? [] : [
       ...open.filter((x) => !x.due_date || x.due_date >= t).map((x) => ({ d: x.due_date || '', m: 3000 + x.priority, el: () => T.taskRow(x, t) })),
       ...todo.filter((x) => x.kind === 'reminder' && x.status !== 'done').map((x) => ({ d: x.date, m: 4000, el: () => taskaRow(x) })),
     ]),
@@ -248,7 +259,7 @@ export async function renderPlanTab(c, params = {}) {
     ...open.filter((x) => x.due_date && x.due_date < t).map((x) => ({ d: x.due_date, el: () => T.taskRow(x, t) })),
     ...reminders.filter((x) => x.status !== 'done' && x.date < t).map((x) => ({ d: x.date, el: () => taskaRow(x, { showDate: true }) })),
   ].sort((a, b) => b.d.localeCompare(a.d));
-  const FILTERS = [['all', 'すべて'], ['meet', '面談'], ['task', 'タスク'], ['done', '完了済み']];
+  const FILTERS = [['all', 'すべて'], ['meet', '面談'], ['task', 'タスク'], ['anniv', '記念日'], ['done', '完了済み']];
   const uc = h(`<div class="card"><h2><span>予定とタスク</span></h2>
     <div class="row life-acts" style="margin:0 0 10px"><button class="btn btn-sm btn-primary" data-a="ev">＋予定</button><button class="btn btn-sm btn-primary" data-a="task">＋タスク</button><button class="btn btn-sm" data-a="meet">＋面談</button></div>
     <div class="seg hs-filter">${FILTERS.map(([k, l]) => `<button class="${k === show ? 'active' : ''}" data-f="${k}">${l}</button>`).join('')}</div>
@@ -264,7 +275,7 @@ export async function renderPlanTab(c, params = {}) {
     if (done.length > 200) list.appendChild(h('<p class="small muted">新しい200件までを表示しています。</p>'));
     if (!done.length) list.innerHTML = '<p class="muted small">完了したタスクはありません。</p>';
   } else {
-    if (late.length && show !== 'meet') {
+    if (late.length && show !== 'meet' && show !== 'anniv') {
       const det = h(`<details class="hs-todo"><summary><span>期限切れのタスク</span><b>${late.length}件</b></summary><div></div></details>`);
       late.slice(0, 200).forEach((x) => det.lastElementChild.appendChild(x.el()));
       if (late.length > 200) det.lastElementChild.appendChild(h('<p class="small muted">新しい200件までを表示しています。</p>'));
@@ -275,7 +286,7 @@ export async function renderPlanTab(c, params = {}) {
       if (x.d !== day) { day = x.d; list.appendChild(h(`<div class="hs-day ${day === t ? 'today' : ''}">${day ? `${jpDate(day)}${day === t ? '・今日' : day === addDays(t, 1) ? '・明日' : ''}` : '期限なし'}</div>`)); }
       list.appendChild(x.el());
     }
-    if (!upcoming.length) list.innerHTML = `<p class="muted small">これからの${{ all: '予定・タスク', meet: '面談・打ち合わせ', task: 'タスク' }[show]}はありません。</p>`;
+    if (!upcoming.length) list.innerHTML = `<p class="muted small">これからの${{ all: '予定・タスク', meet: '面談・打ち合わせ', task: 'タスク', anniv: '記念日' }[show]}はありません。${show === 'anniv' ? '<a href="#people">「恩返しする人」</a>に登録すると、ここに自動で出ます。' : ''}</p>`;
   }
   if (reminders.length) uc.insertBefore(h('<p class="small muted" style="margin:8px 0 0">Taskaの項目の完了・編集は、Taskaで行うと次の同期で反映されます。</p>'), uc.querySelector('.hs-foot'));
   uc.querySelectorAll('[data-f]').forEach((b) => { b.onclick = () => { location.hash = `#schedule?tab=plan${b.dataset.f === 'all' ? '' : `&show=${b.dataset.f}`}`; }; });
@@ -323,7 +334,7 @@ export async function renderPlanTab(c, params = {}) {
       : `<div class="wd-l muted">生活スケジュールの期間外${s.actual.trained ? `・<span class="green">✓ 筋トレ ${esc(didTitle)}</span>` : ''}${rec?.sleepMin != null ? `・睡眠 ${hm(rec.sleepMin)}` : ''}</div>`}
       </div></div>`);
     for (const p of wk.filter((x) => x.date === s.date)) {
-      const b = h(`<button type="button" class="wd-plan ${p.state}" style="--c:${p.color}">${p.state === 'done' ? '✓ ' : ''}${p.t ? `${esc(clock(p.t))} ` : ''}${esc(p.title)}</button>`);
+      const b = h(`<button type="button" class="wd-plan ${p.state}" style="--c:${p.color}">${p.state === 'done' ? '✓ ' : ''}${p.src === ANNIV ? `${p.ic} ` : ''}${p.t ? `${esc(clock(p.t))} ` : ''}${esc(p.title)}</button>`);
       b.onclick = (e) => { e.stopPropagation(); openPlan(p, rerender); };
       row.querySelector('.wd-plans').appendChild(b);
     }

@@ -1,0 +1,62 @@
+/* 恩返しする人（js/views/people.js）。色は app.css の共通の変数を使う。記念日だけ桃色（--c） */
+.ppl { --c: #F29BC4; max-width: 760px; overflow-wrap: anywhere; }
+.ppl.still .card { animation: none; }
+.ppl [hidden], .ppl-form [hidden] { display: none; }
+.ppl .nb { white-space: nowrap; }
+.ppl .btn { min-height: 44px; }
+.ppl .stat .value { font-size: 40px; }
+.ppl .stat .btn { margin-top: 14px; }
+.ppl-empty { line-height: 1.9; }
+
+/* 一覧 */
+.ppl-h { margin: 22px 0 10px; font-size: 16px; }
+.ppl-tools { display: grid; grid-template-columns: minmax(0, 1fr) 112px; gap: 8px; margin-bottom: 12px; }
+.ppl-tools input.inp { -webkit-appearance: none; appearance: none; }
+.ppl-tools select.inp { padding: 0 8px; }
+.ppl-list { display: grid; gap: 10px; }
+.ppl-person { display: flex; flex-direction: column; gap: 4px; padding: 16px; color: var(--text); text-decoration: none; }
+.ppl-person:active, .ppl-row:active { background: var(--card-sub); }
+.ppl-name { font-size: 18px; line-height: 1.4; }
+.ppl-rel { font-size: 13px; color: var(--muted); }
+.ppl-next { margin-top: 4px; padding-left: 10px; border-left: 3px solid var(--c); font-size: 14px; }
+.ppl-next b { color: var(--c); }
+.ppl-go { margin-top: 6px; font-size: 13px; color: var(--accent); }
+
+/* 詳細 */
+.ppl-back { display: inline-flex; align-items: center; min-height: 44px; padding-right: 16px; text-decoration: none; font-size: 15px; }
+.ppl-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin: 2px 0 14px; }
+.ppl-head h1 { flex: 1; min-width: 0; margin: 0; padding-top: 4px; font-size: 24px; line-height: 1.4; }
+.ppl-head .btn { flex: none; }
+.ppl .kv { align-items: center; min-height: 44px; }
+.ppl .kv > span:first-child { flex: none; color: var(--muted); }
+.ppl .kv > span:last-child { min-width: 0; white-space: pre-line; }
+.ppl .kv > .ppl-none { font-weight: 400; }
+.ppl .kv a { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; margin: -7px 0; }
+.ppl .card h2 { margin-bottom: 6px; }
+.ppl-row { display: flex; gap: 10px; width: 100%; min-height: 44px; padding: 13px 0; border: 0; border-top: 1px solid rgba(120,189,232,.15); background: none; text-align: left; cursor: pointer; }
+.ppl-rows > .ppl-row:first-child { border-top: 0; }
+.ppl-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.ppl-main > b { font-size: 16px; line-height: 1.5; white-space: pre-line; }
+.ppl-sub { font-size: 13px; color: var(--muted); }
+.ppl-text { font-size: 15px; white-space: pre-wrap; }
+.ppl-anniv .ppl-ic { flex: none; width: 36px; height: 36px; display: grid; place-items: center; border-radius: 10px; font-size: 19px; background: rgba(242,155,196,.16); }
+.ppl-when { font-size: 14px; color: var(--c); }
+.ppl-anniv.past .ppl-ic { opacity: .5; }
+.ppl-anniv.past .ppl-when { color: var(--muted); }
+.ppl-filter { margin: 4px 0 6px; }
+.ppl-filter .chip { min-height: 44px; padding: 6px 14px; }
+.ppl-h3 { margin: 12px 0 0 !important; padding-top: 14px; border-top: 1px solid var(--line); font-size: 14px !important; color: var(--ok); }
+.ppl-h3 + .ppl-row { border-top: 0; }
+.ppl-done { border-color: rgba(72,201,154,.5); color: var(--ok); }
+.ppl-del { display: block; margin: 28px auto 0; border-color: transparent; color: var(--danger); font-size: 14px; font-weight: 400; }
+
+/* 入力 */
+.ppl-hint { margin: -6px 0 12px; }
+.ppl-ck { display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: 15px; cursor: pointer; }
+.ppl-ck input { flex: none; width: 22px; height: 22px; margin: 0; }
+.ppl-offs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 2px 0 12px; }
+.ppl-offs .ppl-ck { padding: 0 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--card-sub); }
+.ppl-form .ppl-ck + .field { margin-top: 8px; }
+.ppl-fixed { margin-bottom: 14px; padding: 12px 14px; border-radius: 12px; background: var(--card-sub); display: flex; flex-direction: column; gap: 2px; }
+.ppl-fixed p { margin: 4px 0 0; }
+.ppl-form .form-err { margin: 8px 0 0; }
